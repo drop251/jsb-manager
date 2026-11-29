@@ -468,7 +468,7 @@ function renderWorkspace(){
         }
         async function editProposal(answer,planSettings,operation){
          if(!live()||!result.isConnected)return;
-         const edits=[...(planSettings.edits||[]),operation];
+         const edits=operation===null?(planSettings.edits||[]).slice(0,-1):[...(planSettings.edits||[]),operation];
          if(edits.length>60)return;
          const run=++requestId;
          const titleBefore=result.querySelector('#taiso-draft-title')?.value??'';
@@ -484,7 +484,7 @@ function renderWorkspace(){
           if(current.state!=='signed-in'||current.account.id!==account.id||current.account.role!==account.role){void refresh();return;}
           if(next.state!=='ready'){renderProposal(answer,planSettings,false);result.append(element('p','Modification non appliquée. Vérifiez le catalogue et réessayez.'));return;}
           renderProposal(next,nextSettings,false);
-          result.append(element('p','Modification appliquée au brouillon en cours. Enregistrez pour la conserver.'));
+          result.append(element('p',operation===null?'Dernière modification annulée. Enregistrez pour conserver cette version.':'Modification appliquée au brouillon en cours. Enregistrez pour la conserver.'));
          }catch{
           if(live()&&run===requestId){renderProposal(answer,planSettings,false);result.append(element('p','Modification refusée ou indisponible. La proposition précédente est conservée.'));}
          }finally{
@@ -535,6 +535,7 @@ function renderWorkspace(){
             result.append(section);
            }
            if(answer.organizationPending)result.append(element('p','Organisation incomplète : ajustez les paramètres ou la sélection.'));
+           if((planSettings.edits||[]).length){const undo=element('button','Annuler la dernière modification');undo.type='button';undo.addEventListener('click',()=>void editProposal(answer,planSettings,null));result.append(undo);}
            result.append(element('p','Les budgets ne sont pas des chronomètres. Vérifiez les séries, récupérations et adaptations avant utilisation. '+(loaded?'Brouillon enregistré, non validé.':'Aucune séance n’est encore enregistrée.')));
          const titleLabel=element('label','Nom du brouillon'),title=element('input');title.id='taiso-draft-title';titleLabel.htmlFor=title.id;title.maxLength=120;title.value=savedDraft?.title??'';
          const save=element('button',savedDraft?'Enregistrer les modifications':'Enregistrer le brouillon');save.type='button';
