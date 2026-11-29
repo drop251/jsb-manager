@@ -297,9 +297,10 @@ function renderWorkspace(){
    if(!live())return;
    const request=++run;prev.disabled=next.disabled=true;results.replaceChildren();feedback.textContent='Chargement du journal…';
    try{
-    const response=await fetch(location.origin+'/api/admin/journal/accounts',{method:'POST',credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify({...filters,offset:position})});
+    const response=await fetch(location.origin+'/api/admin/journal/accounts',{method:'POST',credentials:'same-origin',mode:'same-origin',referrer:location.origin+'/',referrerPolicy:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify({...filters,offset:position})});
     if(!live()||request!==run)return;
-    if(response.status===401||response.status===403){void refresh();return;}
+    if(response.status===401){void refresh();return;}
+    if(response.status===403)throw Error('Accès refusé');
     if(!response.ok)throw Error('indisponible');
     const data=await response.json(),j=data.journal;
     if(!live()||request!==run)return;
@@ -339,9 +340,10 @@ function renderWorkspace(){
    if(!live()||acting)return;
    const request=++run;previous.disabled=next.disabled=true;results.replaceChildren();feedback.textContent='Chargement des comptes…';
    try{
-    const response=await fetch(location.origin+'/api/admin/accounts/list',{method:'POST',credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify({...filters,offset:position})});
+    const response=await fetch(location.origin+'/api/admin/accounts/list',{method:'POST',credentials:'same-origin',mode:'same-origin',referrer:location.origin+'/',referrerPolicy:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify({...filters,offset:position})});
     if(!live()||request!==run)return;
-    if(response.status===401||response.status===403){void refresh();return;}
+    if(response.status===401){void refresh();return;}
+    if(response.status===403)throw Error('Accès refusé');
     if(!response.ok)throw Error('indisponible');
     const data=await response.json(),a=data.accounts;
     if(!live()||request!==run)return;
@@ -372,7 +374,7 @@ function renderWorkspace(){
        if(!window.confirm('Confirmer cette action sur '+entry.email+' ? Les sessions et liens de récupération seront révoqués.'))return;
        acting=true;confirm.disabled=true;submit.disabled=true;previous.disabled=next.disabled=true;msg.textContent='Opération en cours…';
        try{
-        const response=await fetch(location.origin+'/api/admin/accounts/action',{method:'POST',credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify({action:action.value,targetId:entry.id,expectedStatus:entry.status,expectedRevision:entry.revision,confirmationEmail:confirmation.value,reason:reason.value,confirmed:true})});
+        const response=await fetch(location.origin+'/api/admin/accounts/action',{method:'POST',credentials:'same-origin',mode:'same-origin',referrer:location.origin+'/',referrerPolicy:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify({action:action.value,targetId:entry.id,expectedStatus:entry.status,expectedRevision:entry.revision,confirmationEmail:confirmation.value,reason:reason.value,confirmed:true})});
         if(!live()||request!==run)return;
         if(response.status===401){void refresh();return;}
         if(!response.ok){msg.textContent=response.status===409?'Compte modifié depuis la consultation. Actualisez la liste.':'Action refusée. Actualisez la liste.';return;}
@@ -410,7 +412,8 @@ function renderWorkspace(){
    try{
     const response=await fetch(location.origin+'/api/admin/overview',{credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json'}});
     if(!valid())return;
-    if(response.status===401||response.status===403){void refresh();return;}
+    if(response.status===401){void refresh();return;}
+    if(response.status===403)throw Error('Accès refusé');
     if(!response.ok)throw Error('indisponible');
     const data=await response.json(),o=data.overview,a=o?.accounts;
     if(!valid())return;
@@ -546,7 +549,8 @@ function renderWorkspace(){
            if(before.state!=='signed-in'||before.account.id!==account.id||before.account.role!=='admin'){void refresh();return;}
            const response=await fetch(location.origin+'/api/admin/catalogue/publish',{method:'POST',credentials:'same-origin',mode:'same-origin',referrer:location.origin+'/',referrerPolicy:'same-origin',cache:'no-store',redirect:'error',headers:{'Accept':'application/json','Content-Type':'application/json'},body:JSON.stringify({...body,receipt:confirmation.receipt,confirmed:attest.checked,confirmationVersion:typed.value})});
            if(!live()||run!==generation)return;
-           if(response.status===401||response.status===403){void refresh();return;}
+           if(response.status===401){void refresh();return;}
+    if(response.status===403)throw Error('Accès refusé');
            if(response.status===409){state.textContent='Confirmation expirée ou catalogue modifié. Relancez l’analyse.';return;}
            if(response.status===400||response.status===429){state.textContent='Publication refusée. Relancez l’analyse avant toute nouvelle tentative.';return;}
            if(!response.ok)throw Error('Publication non confirmée');
