@@ -310,7 +310,7 @@ function renderWorkspace(){
   const date=element('p',new Intl.DateTimeFormat('fr-FR',{weekday:'long',day:'numeric',month:'long'}).format(new Date()));date.className='accueil-date';
   const subtitle=element('p','Mon espace '+label(account.role));subtitle.className='accueil-sous';
   const shortcuts=element('div');shortcuts.className='accueil-preparer';shortcuts.setAttribute('aria-label','Accès aux disciplines');
-  for(const [key,title] of workspacePages.common){const shortcut=element('button','Ouvrir '+title);shortcut.type='button';shortcut.addEventListener('click',()=>{if(!busy&&workspaceIdentity===identity)workspace.querySelector('[data-workspace-page="'+key+'"]')?.click();});shortcuts.append(shortcut);}
+  for(const [key,title] of workspacePages.common){const shortcut=element('button',key==='taiso'?'Préparer une séance Taïso':'Ouvrir '+title);shortcut.type='button';shortcut.addEventListener('click',()=>{if(!busy&&workspaceIdentity===identity){workspace.querySelector('[data-workspace-page="'+key+'"]')?.click();if(key==='taiso')workspace.querySelector('.discipline-tabs [aria-controls="discipline-generator"]')?.click();}});shortcuts.append(shortcut);}
   const hour=new Date().getHours();
   const greeting=element('h2',(hour<12?'Bonjour':hour<18?'Bon après-midi':'Bonsoir')+', mon espace.');
   intro.append(date,greeting,subtitle,shortcuts);workspace.append(intro);
@@ -371,21 +371,25 @@ function renderWorkspace(){
        if(data.journaled!==true||typeof data.generation!=='string')preparation.append(element('p','Le catalogue actif n’est pas encore éligible à la préparation versionnée.'));
        else{
         const form=element('div');form.className='session-form';
-        const makeSelect=(id,label,options,initial)=>{
+        const formHeading=element('h4','Réglages de la séance');formHeading.tabIndex=-1;formHeading.id='taiso-form-heading';form.append(formHeading);
+        function fieldGroup(title){const fieldset=element('fieldset');fieldset.className='session-fieldset';fieldset.append(element('legend',title));form.append(fieldset);return fieldset;}
+        const profileFields=fieldGroup('1. Public et durée');
+        const makeSelect=(id,label,options,initial,parent=profileFields)=>{
          const l=element('label',label),s=element('select');s.id=id;l.htmlFor=id;
          for(const name of options){const option=element('option',name);option.value=name;s.append(option);}
-         s.value=initial;const field=element('div');field.className='session-field';field.append(l,s);form.append(field);return s;
+         s.value=initial;const field=element('div');field.className='session-field';field.append(l,s);parent.append(field);return s;
         };
         const group=makeSelect('taiso-group','Groupe',['Gym douce','Training'],'Training');
         const level=makeSelect('taiso-level','Niveau maximal',['Débutant','Intermédiaire','Expert'],'Intermédiaire');
-        const mode=makeSelect('taiso-mode','Mode de dosage',['Répétitions','Durée'],'Répétitions');
         const duration=makeSelect('taiso-duration','Durée totale (minutes)',['45','60','75','90'],'60');
-        const format=makeSelect('taiso-format','Format',['Séries classiques','Circuit','EMOM','Tabata','AMRAP','Pilates / yoga','Mixte'],'Séries classiques');
-        function makeCheck(id,label,checked=false){
-         const row=element('div'),input=element('input'),l=element('label',label);row.className='session-check';input.type='checkbox';input.id=id;input.checked=checked;l.htmlFor=id;row.append(input,l);form.append(row);return input;
+        const methodFields=fieldGroup('2. Organisation du travail');
+        const mode=makeSelect('taiso-mode','Mode de dosage',['Répétitions','Durée'],'Répétitions',methodFields);
+        const format=makeSelect('taiso-format','Format',['Séries classiques','Circuit','EMOM','Tabata','AMRAP','Pilates / yoga','Mixte'],'Séries classiques',methodFields);
+        function makeCheck(id,label,checked=false,parent=form){
+         const row=element('div'),input=element('input'),l=element('label',label);row.className='session-check';input.type='checkbox';input.id=id;input.checked=checked;l.htmlFor=id;row.append(input,l);parent.append(row);return input;
         }
-        const configure=makeCheck('taiso-configure','Préciser l’organisation du corps de séance');
-        const org=element('section');org.className='exercise-group session-organization';form.append(org);
+        const configure=makeCheck('taiso-configure','Préciser l’organisation du corps de séance',false,methodFields);
+        const org=element('section');org.className='exercise-group session-organization';methodFields.append(org);
         let settingsReader=()=>undefined;
         function rebuildOrganization(){
          org.replaceChildren();
@@ -428,13 +432,14 @@ function renderWorkspace(){
         group.addEventListener('change',refreshFormats);mode.addEventListener('change',refreshFormats);
         format.addEventListener('change',rebuildOrganization);configure.addEventListener('change',rebuildOrganization);
         refreshFormats();
-        const noEquipment=makeCheck('taiso-no-equipment','Sans matériel (poids du corps et tatami)',true);
+        const conditionsFields=fieldGroup('3. Conditions de pratique');
+        const noEquipment=makeCheck('taiso-no-equipment','Sans matériel (poids du corps et tatami)',true,conditionsFields);
         const equipmentLabel=element('label','Matériel disponible (séparer par des points-virgules)'),equipment=element('input');equipment.id='taiso-equipment';equipmentLabel.htmlFor=equipment.id;equipment.maxLength=1000;equipment.disabled=true;
-        form.append(equipmentLabel,equipment);
-        const partner=makeCheck('taiso-partner','Travail en binôme autorisé');
-        const supervision=makeCheck('taiso-supervision','Encadrement présent');
-        form.append(element('h4','Contraintes à prendre en compte'));
-        const restrictions=['Genoux','Dos','Épaules','Poignets','Sauts','Passage au sol'].map((name,i)=>[name,makeCheck('taiso-constraint-'+i,name)]);
+        const equipmentField=element('div');equipmentField.className='session-wide-field';equipmentField.append(equipmentLabel,equipment);conditionsFields.append(equipmentField);
+        const partner=makeCheck('taiso-partner','Travail en binôme autorisé',false,conditionsFields);
+        const supervision=makeCheck('taiso-supervision','Encadrement présent',false,conditionsFields);
+        const restrictionFields=fieldGroup('4. Contraintes et adaptations');
+        const restrictions=['Genoux','Dos','Épaules','Poignets','Sauts','Passage au sol'].map((name,i)=>[name,makeCheck('taiso-constraint-'+i,name,false,restrictionFields)]);
         const check=element('button','Vérifier les exercices compatibles');check.type='button';
         const generate=element('button','Proposer une séance');generate.type='button';
         const result=element('div');result.id='taiso-candidate-result';result.setAttribute('role','status');
@@ -443,7 +448,7 @@ function renderWorkspace(){
         form.addEventListener('change',event=>{if(result.contains(event.target))return;requestId++;equipment.disabled=noEquipment.checked;if(noEquipment.checked)equipment.value='';level.disabled=group.value==='Gym douce';if(level.disabled)level.value='Débutant';result.replaceChildren();check.disabled=generate.disabled=false;});
         form.addEventListener('input',event=>{if(result.contains(event.target))return;requestId++;result.replaceChildren();check.disabled=generate.disabled=false;});
 
-        const library=element('section');library.className='workspace-detail';
+        const library=element('section');library.className='workspace-detail taiso-draft-library';library.id='taiso-draft-library';
         const libraryStatus=element('div');libraryStatus.setAttribute('role','status');libraryStatus.id='taiso-saved-list';
         const showSaved=element('button','Mes brouillons Taïso');showSaved.type='button';
         const newDraft=element('button','Nouvelle séance');newDraft.type='button';
@@ -723,7 +728,12 @@ function renderWorkspace(){
           try{if(vault.value.owner!==String(account.id))throw Error('Compte différent.');return vaultPatch(vault.value);}finally{vault.close();}
          });
         });
-        library.append(element('h3','Suivi et reprise'),showSaved,newDraft,editing,libraryStatus,importLabel,importFile,vaultLabel,vaultPassword,resumeVault,importStatus);
+        const libraryHeading=element('h3','Mes séances et brouillons');libraryHeading.tabIndex=-1;
+        const libraryActions=element('div');libraryActions.className='taiso-library-actions';libraryActions.append(showSaved,newDraft);
+        const offlineGroup=element('details');offlineGroup.className='taiso-offline-tools';offlineGroup.append(element('summary','Reprise hors connexion'),importLabel,importFile,vaultLabel,vaultPassword,resumeVault,importStatus);
+        library.append(libraryHeading,libraryActions,editing,libraryStatus,offlineGroup);
+        const jumpToLibrary=element('button','Mes séances et brouillons');jumpToLibrary.type='button';jumpToLibrary.className='taiso-library-jump';jumpToLibrary.addEventListener('click',()=>{if(!live())return;library.scrollIntoView({block:'start'});libraryHeading.focus({preventScroll:true});});
+        const jumpToForm=element('button','Retour aux réglages de séance');jumpToForm.type='button';jumpToForm.addEventListener('click',()=>{if(!live())return;formHeading.scrollIntoView({block:'start'});formHeading.focus({preventScroll:true});});library.append(jumpToForm);
         async function prepareDraft(isDraft){
          if(!live()||check.disabled||generate.disabled)return;
          const run=++requestId;
@@ -756,7 +766,7 @@ function renderWorkspace(){
         }
         check.addEventListener('click',()=>void prepareDraft(false));
         generate.addEventListener('click',()=>void prepareDraft(true));
-        form.append(check,generate,result);preparation.append(library,form);
+        const submitActions=element('div');submitActions.className='taiso-submit-actions';generate.className='taiso-generate-primary';submitActions.append(generate,check);form.append(submitActions,result);preparation.append(jumpToLibrary,form,library);
        }
        preparePanel.append(preparation);
       }
