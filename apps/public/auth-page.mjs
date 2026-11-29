@@ -383,6 +383,7 @@ function renderWorkspace(){
         const level=makeSelect('taiso-level','Niveau maximal',['Débutant','Intermédiaire','Expert'],'Intermédiaire');
         const duration=makeSelect('taiso-duration','Durée totale (minutes)',['45','60','75','90'],'60');
         const methodFields=fieldGroup('2. Organisation du travail');
+        const construction=makeSelect('taiso-construction','Construction de séance',['Proposition automatique','Construction manuelle'],'Proposition automatique',methodFields);
         const mode=makeSelect('taiso-mode','Mode de dosage',['Répétitions','Durée'],'Répétitions',methodFields);
         const format=makeSelect('taiso-format','Format',['Séries classiques','Circuit','EMOM','Tabata','AMRAP','Pilates / yoga','Mixte'],'Séries classiques',methodFields);
         function makeCheck(id,label,checked=false,parent=form){
@@ -391,8 +392,11 @@ function renderWorkspace(){
         const configure=makeCheck('taiso-configure','Préciser l’organisation du corps de séance',false,methodFields);
         const org=element('section');org.className='exercise-group session-organization';methodFields.append(org);
         let settingsReader=()=>undefined;
+        const organizationMemory=new Map();
+        let organizationKey=null;
         function rebuildOrganization(){
-         org.replaceChildren();
+         if(organizationKey!==null)organizationMemory.set(organizationKey,Object.fromEntries([...org.querySelectorAll('input[id]')].map(input=>[input.id,input.value])));
+         org.replaceChildren();organizationKey=null;
          if(!configure.checked){settingsReader=()=>undefined;return;}
          function fields(kind,prefix){
           org.append(element('h4',kind));
@@ -420,6 +424,9 @@ function renderWorkspace(){
          }
          if(format.value==='Mixte'){const circuit=fields('Circuit','taiso-circuit-'),pilates=fields('Pilates / yoga','taiso-pilates-');settingsReader=()=>({circuit:circuit(),pilates:pilates()});}
          else settingsReader=fields(format.value,'taiso-org-');
+         organizationKey=format.value+'|'+mode.value;
+         const remembered=organizationMemory.get(organizationKey)||{};
+         for(const input of org.querySelectorAll('input[id]'))if(Object.hasOwn(remembered,input.id))input.value=remembered[input.id];
          org.append(element('p','Ces réglages organisent le bloc ; ils ne modifient pas le dosage source. Le coach doit vérifier leur compatibilité.'));
         }
         function refreshFormats(){
@@ -442,11 +449,27 @@ function renderWorkspace(){
         const restrictions=['Genoux','Dos','Épaules','Poignets','Sauts','Passage au sol'].map((name,i)=>[name,makeCheck('taiso-constraint-'+i,name,false,restrictionFields)]);
         const check=element('button','Vérifier les exercices compatibles');check.type='button';
         const generate=element('button','Proposer une séance');generate.type='button';
+        const updateConstruction=()=>{generate.textContent=construction.value==='Construction manuelle'?'Construire une séance vide':'Proposer une séance';};
+        construction.addEventListener('change',updateConstruction);
         const result=element('div');result.id='taiso-candidate-result';result.setAttribute('role','status');
-        let requestId=0,savedDraft=null;
+        let requestId=0,savedDraft=null,lastProposal=null;
         const live=()=>!busy&&workspaceIdentity===identity&&preparation.isConnected;
-        form.addEventListener('change',event=>{if(result.contains(event.target))return;requestId++;equipment.disabled=noEquipment.checked;if(noEquipment.checked)equipment.value='';level.disabled=group.value==='Gym douce';if(level.disabled)level.value='Débutant';result.replaceChildren();check.disabled=generate.disabled=false;});
-        form.addEventListener('input',event=>{if(result.contains(event.target))return;requestId++;result.replaceChildren();check.disabled=generate.disabled=false;});
+        const restoreProposal=element('button','Restaurer la dernière proposition');restoreProposal.type='button';restoreProposal.hidden=true;
+        const proposalNotice=element('p');proposalNotice.setAttribute('role','status');
+        function invalidateProposal(){
+         requestId++;result.replaceChildren();check.disabled=generate.disabled=false;
+         restoreProposal.hidden=!lastProposal;
+         proposalNotice.textContent=lastProposal?'Réglages modifiés. La proposition précédente reste disponible en mémoire jusqu’à sa restauration, une nouvelle proposition ou la fermeture de cet espace.':'';
+        }
+        restoreProposal.addEventListener('click',()=>{
+         if(!live()||!lastProposal)return;
+         const previous=lastProposal;requestId++;
+         restoreSettings(previous.settings);renderProposal(previous.answer,previous.settings,previous.loaded);
+         const title=result.querySelector('#taiso-draft-title');if(title){title.value=previous.title;title.dispatchEvent(new Event('input',{bubbles:true}));}
+         check.disabled=generate.disabled=false;proposalNotice.textContent='Proposition et réglages précédents restaurés.';
+        });
+        form.addEventListener('change',event=>{if(result.contains(event.target))return;equipment.disabled=noEquipment.checked;level.disabled=group.value==='Gym douce';if(level.disabled)level.value='Débutant';invalidateProposal();});
+        form.addEventListener('input',event=>{if(result.contains(event.target))return;invalidateProposal();});
 
         const library=element('section');library.className='workspace-detail taiso-draft-library';library.id='taiso-draft-library';
         const libraryStatus=element('div');libraryStatus.setAttribute('role','status');libraryStatus.id='taiso-saved-list';
@@ -496,7 +519,10 @@ function renderWorkspace(){
          }
         }
         function renderProposal(answer,planSettings,loaded){
+           lastProposal={answer,settings:planSettings,loaded,title:savedDraft?.title??''};
+           restoreProposal.hidden=true;proposalNotice.textContent='';
            result.replaceChildren(element('h4','Proposition à valider · '+answer.minutes+' min'),element('p',answer.format+' · '+answer.mode+' · catalogue '+answer.version));
+           if(answer.startEmpty)result.append(element('p','Construction manuelle : sélectionnez les exercices de chaque phase. Les phases vides restent non attribuées.'));
            if(answer.missing.length)result.append(element('p','Couverture insuffisante : '+answer.missing.join(' ; ')+'. Aucun exercice manquant n’a été inventé.'));
            for(const phase of answer.phases){
             const section=element('section');section.className='exercise-group session-phase';
@@ -563,7 +589,7 @@ function renderWorkspace(){
          const feedback=element('p');feedback.id='taiso-save-status';
          const run=requestId,target=savedDraft;
          const eligible=()=>{save.disabled=!title.value.trim()||title.value.trim().length>120;};
-         eligible();title.addEventListener('input',eligible);
+         eligible();title.addEventListener('input',()=>{eligible();if(lastProposal)lastProposal.title=title.value;});
          save.addEventListener('click',async()=>{
           if(!live()||run!==requestId||save.disabled||!save.isConnected)return;
           save.disabled=true;
@@ -665,13 +691,14 @@ function renderWorkspace(){
         }
         function restoreSettings(q){
          const c=q.criteria;
-         group.value=c.groupe;mode.value=c.mode;refreshFormats();
+         organizationMemory.clear();organizationKey=null;org.replaceChildren();
+         group.value=c.groupe;mode.value=c.mode;construction.value=q.startEmpty===true?'Construction manuelle':'Proposition automatique';updateConstruction();refreshFormats();
          level.value=c.niveau;level.disabled=group.value==='Gym douce';if(level.disabled)level.value='Débutant';
          duration.value=String(q.minutes);format.value=q.format??'Séries classiques';
          noEquipment.checked=c.sansMateriel;equipment.disabled=c.sansMateriel;equipment.value=c.materiel.join('; ');
          partner.checked=c.binome;supervision.checked=c.supervision;
          for(const [name,input] of restrictions)input.checked=c.contraintes.includes(name);
-         configure.checked=!!q.organization;rebuildOrganization();
+         configure.checked=!!q.organization;organizationKey=null;rebuildOrganization();
          const fill=(prefix,values)=>{for(const [key,value] of Object.entries(values||{})){const input=org.querySelector('#'+prefix+key);if(input&&value!==null)input.value=String(value);}};
          if(format.value==='Mixte'){fill('taiso-circuit-',q.organization?.circuit);fill('taiso-pilates-',q.organization?.pilates);}
          else fill('taiso-org-',q.organization);
@@ -704,7 +731,7 @@ function renderWorkspace(){
              const response=await client.privateTaisoDraft('delete',account.id,{id:d.id,revision:d.revision});
              if(!live())return;
              if(response.state!=='ready'){historyFeedback.textContent=draftError(response);return;}
-             if(savedDraft?.id===d.id){requestId++;savedDraft=null;editing.textContent='Nouvelle séance';result.replaceChildren();check.disabled=generate.disabled=false;}
+             if(savedDraft?.id===d.id){requestId++;savedDraft=null;lastProposal=null;restoreProposal.hidden=true;proposalNotice.textContent='';editing.textContent='Nouvelle séance';result.replaceChildren();check.disabled=generate.disabled=false;}
              historyFeedback.textContent='Séance supprimée.';
              if(run===libraryRun)void listDrafts(offset>0&&libraryStatus.querySelectorAll('.taiso-history-entry').length===1?Math.max(0,offset-30):offset);
             }catch{if(live())historyFeedback.textContent='Suppression non confirmée. Actualisez la liste.';}
@@ -717,7 +744,7 @@ function renderWorkspace(){
              const read=await client.privateTaisoDraft('read',account.id,{id:d.id});
              if(!live()||run!==libraryRun||editingRun!==requestId)return;
              if(read.state!=='ready'){libraryStatus.textContent=draftError(read);return;}
-             const q=read.draft;savedDraft=q;restoreSettings(q.settings);editing.textContent='Brouillon : '+q.title+' · révision '+q.revision;
+             const q=read.draft;savedDraft=q;lastProposal=null;restoreProposal.hidden=true;proposalNotice.textContent='';restoreSettings(q.settings);editing.textContent='Brouillon : '+q.title+' · révision '+q.revision;
              if(q.stale||q.version!==data.version||q.generation!==data.generation){
               result.replaceChildren(element('p','Catalogue modifié depuis l’enregistrement. Les réglages sont repris ; générez une nouvelle proposition avant de sauvegarder.'));
              }else renderProposal(q.snapshot,q.settings,true);
@@ -740,7 +767,7 @@ function renderWorkspace(){
         // An explicit search avoids replacing a clicked history row during input blur.
         const historySearch=element('button','Rechercher une séance');historySearch.type='button';historySearch.addEventListener('click',()=>void listDrafts());historyFilters.append(historySearch);
         historyQuery.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();void listDrafts();}});
-        newDraft.addEventListener('click',()=>{if(!live())return;requestId++;libraryRun++;savedDraft=null;editing.textContent='Nouvelle séance';result.replaceChildren();libraryStatus.replaceChildren();check.disabled=generate.disabled=showSaved.disabled=false;});
+        newDraft.addEventListener('click',()=>{if(!live())return;requestId++;libraryRun++;savedDraft=null;lastProposal=null;restoreProposal.hidden=true;proposalNotice.textContent='';editing.textContent='Nouvelle séance';result.replaceChildren();libraryStatus.replaceChildren();check.disabled=generate.disabled=showSaved.disabled=false;});
 
         const importLabel=element('label','Reprendre des modifications hors connexion'),importFile=element('input');importFile.id='taiso-import-offline';importFile.type='file';importFile.accept='.json,application/json';importLabel.htmlFor=importFile.id;
         const importStatus=element('p');importStatus.id='taiso-import-status';importStatus.setAttribute('role','status');
@@ -799,7 +826,7 @@ function renderWorkspace(){
          check.disabled=generate.disabled=true;result.textContent=isDraft?'Préparation en cours…':'Vérification en cours…';
          try{
           const options={version:data.version,generation:data.generation,criteria};
-          const planSettings={...options,minutes:Number(duration.value),format:format.value,organization,seed:savedDraft?.settings?.seed??(1+crypto.getRandomValues(new Uint32Array(1))[0]%2147483646)};
+          const planSettings={...options,minutes:Number(duration.value),format:format.value,organization,...(construction.value==='Construction manuelle'?{startEmpty:true}:{}),seed:savedDraft?.settings?.seed??(1+crypto.getRandomValues(new Uint32Array(1))[0]%2147483646)};
           const answer=isDraft?await client.taisoDraft(planSettings):await client.taisoCandidates(options);
           const accountNow=await client.session();
           if(!live()||run!==requestId)return;
@@ -821,7 +848,7 @@ function renderWorkspace(){
         }
         check.addEventListener('click',()=>void prepareDraft(false));
         generate.addEventListener('click',()=>void prepareDraft(true));
-        const submitActions=element('div');submitActions.className='taiso-submit-actions';generate.className='taiso-generate-primary';submitActions.append(generate,check);form.append(submitActions,result);preparation.append(jumpToLibrary,form,library);
+        const submitActions=element('div');submitActions.className='taiso-submit-actions';generate.className='taiso-generate-primary';submitActions.append(generate,check);form.append(submitActions,proposalNotice,restoreProposal,result);preparation.append(jumpToLibrary,form,library);
        }
        preparePanel.append(preparation);
       }

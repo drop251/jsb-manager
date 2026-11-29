@@ -511,12 +511,37 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
     await page.locator('#taiso-org-recoverySeconds').fill('20');
     await page.locator('#taiso-org-repWindowSeconds').fill('30');
     await page.locator('#taiso-org-roundRestSeconds').fill('60');
+    await page.locator('#taiso-format').selectOption('Séries classiques');
+    await page.locator('#taiso-format').selectOption('Circuit');
+    assert.equal(await page.locator('#taiso-org-stations').inputValue(),'4');
+    assert.equal(await page.locator('#taiso-org-roundRestSeconds').inputValue(),'60');
     await page.getByRole('button',{name:'Proposer une séance'}).click();
     await page.locator('#taiso-candidate-result').filter({hasText:'Nombre de stations insuffisant'}).waitFor({state:'visible',timeout:15000});
+    assert.match(await page.locator('#taiso-candidate-result').textContent(),/Organisation incomplète/);
+    await page.locator('#taiso-draft-title').fill('Proposition à préserver');
+    await page.locator('#taiso-duration').selectOption('75');
+    await page.getByRole('button',{name:'Restaurer la dernière proposition',exact:true}).click();
+    assert.equal(await page.locator('#taiso-duration').inputValue(),'60');
+    assert.equal(await page.locator('#taiso-org-stations').inputValue(),'4');
+    assert.equal(await page.locator('#taiso-draft-title').inputValue(),'Proposition à préserver');
     assert.match(await page.locator('#taiso-candidate-result').textContent(),/Organisation incomplète/);
     await page.locator('#taiso-configure').uncheck();
     await page.locator('#taiso-format').selectOption('Séries classiques');
 
+    // Isolated blank-session scenario uses the same published synthetic catalogue.
+    await page.locator('#taiso-construction').selectOption('Construction manuelle');
+    await page.getByRole('button',{name:'Construire une séance vide'}).click();
+    await page.locator('#taiso-candidate-result').filter({hasText:'Construction manuelle : sélectionnez les exercices'}).waitFor({state:'visible',timeout:15000});
+    assert.equal(await page.getByRole('button',{name:'Retirer Fixture compatible',exact:true}).count(),0);
+    const blankPicker=page.locator('#taiso-candidate-result select[aria-label^="Ajouter un exercice au bloc "]');
+    await blankPicker.selectOption('JSB-TAISO-CANDIDATE-CI');
+    await page.getByRole('button',{name:/^Ajouter au bloc /}).click();
+    await page.getByRole('button',{name:'Retirer Fixture compatible',exact:true}).waitFor();
+    assert.match(await page.locator('#taiso-candidate-result').innerText(),/8 répétitions/);
+    await page.getByRole('button',{name:'Annuler la dernière modification',exact:true}).click();
+    await page.locator('#taiso-candidate-result').filter({hasText:'Dernière modification annulée'}).waitFor({state:'visible',timeout:15000});
+    assert.equal(await page.getByRole('button',{name:'Retirer Fixture compatible',exact:true}).count(),0);
+    await page.locator('#taiso-construction').selectOption('Proposition automatique');
     await page.locator('#taiso-mode').selectOption('Durée');
     await page.getByRole('button',{name:'Vérifier les exercices compatibles'}).click();
     await page.locator('#taiso-candidate-result').filter({hasText:'0 exercice(s) compatible(s) · 3 non retenu(s)'}).waitFor({state:'visible',timeout:15000});

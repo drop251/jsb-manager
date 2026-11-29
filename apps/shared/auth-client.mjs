@@ -127,16 +127,16 @@ export function createAuthClient({origin,fetchImpl,locks,allowedRoles}={}){
      v.items.some(i=>!i||['reference','name','family','dosage'].some(k=>typeof i[k]!=='string'||!i[k].trim())))throw Error('Sélection invalide');
    return {state:'ready',...v};
   }
-  async function taisoDraft({version,generation,criteria,minutes,seed,objective='',format='Séries classiques',organization,edits=[]}={}){
-   const r=await request('/api/generator/taiso/draft',{version,generation,criteria,minutes,seed,objective,format,organization,edits});
+  async function taisoDraft({version,generation,criteria,minutes,seed,objective='',format='Séries classiques',organization,edits=[],startEmpty=false}={}){
+   const r=await request('/api/generator/taiso/draft',{version,generation,criteria,minutes,seed,objective,format,organization,edits,...(startEmpty!==false?{startEmpty}:{})});
    if(r.status===409)return {state:'version-changed'};
    if(r.status===429)return {state:'rate-limited'};
    if(r.status!==200)throw Error('Proposition indisponible');
-   return checkedDraft(r.data.draft,{version,generation,criteria,minutes,seed,format,edits});
+   return checkedDraft(r.data.draft,{version,generation,criteria,minutes,seed,format,edits,startEmpty});
   }
-  function checkedDraft(d,{version,generation,criteria,minutes,seed,format='Séries classiques',edits=[]}={}){
+  function checkedDraft(d,{version,generation,criteria,minutes,seed,format='Séries classiques',edits=[],startEmpty=false}={}){
    const integer=n=>Number.isSafeInteger(n)&&n>=0;
-   if(!d||d.discipline!=='taiso'||d.version!==version||d.generation!==generation||d.minutes!==minutes||d.mode!==criteria.mode||d.seed!==seed||d.format!==format||(d.editCount??0)!==edits.length||typeof d.organizationPending!=='boolean'||d.requiresCoachReview!==true||
+   if(!d||d.discipline!=='taiso'||d.version!==version||d.generation!==generation||d.minutes!==minutes||d.mode!==criteria.mode||d.seed!==seed||d.format!==format||(d.startEmpty??false)!==startEmpty||(d.editCount??0)!==edits.length||typeof d.organizationPending!=='boolean'||d.requiresCoachReview!==true||
     !integer(d.candidateCount)||!integer(d.excludedCount)||d.candidateCount+d.excludedCount>2000||
     !Array.isArray(d.missing)||d.missing.some(x=>typeof x!=='string')||!Array.isArray(d.phases)||d.phases.length!==5||
     d.phases.some(p=>!p||(p.canAdd!==undefined&&typeof p.canAdd!=='boolean')||(p.alternatives!==undefined&&(!Array.isArray(p.alternatives)||p.alternatives.length>12||p.alternatives.some(a=>!a||typeof a.reference!=='string'||typeof a.name!=='string')))||typeof p.name!=='string'||!integer(p.minutes)||!integer(p.unallocatedMinutes)||!Array.isArray(p.exercises)||!Array.isArray(p.blocks)||p.blocks.some(b=>!b||typeof b.name!=='string'||!integer(b.minutes)||!Array.isArray(b.references)||b.references.some(r=>typeof r!=='string'||!p.exercises.some(e=>e.reference===r))||(b.alternatives!==undefined&&(!Array.isArray(b.alternatives)||b.alternatives.length>12||b.alternatives.some(a=>!a||typeof a.reference!=='string'||typeof a.name!=='string')))||!b.organization||!['pending','incomplete','budgeted'].includes(b.organization.state)||b.organization.budgetSeconds!==b.minutes*60||!Array.isArray(b.organization.issues)||(b.organization.plannedSeconds===null?b.organization.remainingSeconds!==null:(!integer(b.organization.plannedSeconds)||b.organization.remainingSeconds!==b.organization.budgetSeconds-b.organization.plannedSeconds)))||
