@@ -124,6 +124,12 @@ function planFromCandidates(selection,criteria,{minutes,seed,objective='',format
   const prescription=criteria.mode==='Durée'?{mode:'Durée',effortSeconds:Number(source.details.effortSeconds)}:{mode:'Répétitions',repetitions:Number(source.details.repetitions)};
   return {reference:source.reference,name:source.name,family:source.family,allocationMinutes,dosage:source.details.dosage,prescription,safety:source.details.safety,description:source.details.executionDescription,successCriteria:source.details.successCriteria,easier:source.details.easier,harder:source.details.harder,equipment:source.details.equipment,accessibility:source.details.accessibility};
  }
+ function alternative(e,index){
+  const summary={reference:e.id,name:e.nom};
+  // Bound the detailed offline selection independently of the online list.
+  if(index<3)summary.offline=fromSource(byReference.get(e.id),1);
+  return summary;
+ }
  function canAdd(phase,block){
   if(phase.name!=='Corps de séance'||!block||block.references.length>=block.minutes)return false;
   const blockSettings=format==='Mixte'?(block.name==='Circuit'?settings?.circuit:settings?.pilates):settings;
@@ -182,14 +188,14 @@ function planFromCandidates(selection,criteria,{minutes,seed,objective='',format
  for(const phase of phases){
   phase.unallocatedMinutes=phase.minutes-phase.exercises.reduce((n,e)=>n+e.allocationMinutes,0);
   if(phase.name!=='Corps de séance'){
-   phase.alternatives=items.filter(e=>!allUsed().has(e.id)&&phaseAllowed(e,phase)).slice(0,12).map(e=>({reference:e.id,name:e.nom}));
+   phase.alternatives=items.filter(e=>!allUsed().has(e.id)&&phaseAllowed(e,phase)).slice(0,12).map(alternative);
    phase.canAdd=phaseCanAdd(phase)&&phase.alternatives.length>0;
   }
   for(const block of phase.blocks){
    const blockSettings=format==='Mixte'?(block.name==='Circuit'?settings?.circuit:settings?.pilates):settings;
    block.organization=blockOrganization(block.name,criteria.mode,blockSettings,phase.exercises.filter(e=>block.references.includes(e.reference)),block.minutes);
    // Choices are bounded, are not prescriptions, and are rechecked on use.
-   block.alternatives=items.filter(e=>!allUsed().has(e.id)&&replacementAllowed(e,block)).slice(0,12).map(e=>({reference:e.id,name:e.nom}));
+   block.alternatives=items.filter(e=>!allUsed().has(e.id)&&replacementAllowed(e,block)).slice(0,12).map(alternative);
    block.canAdd=canAdd(phase,block)&&block.alternatives.length>0;
   }
  }

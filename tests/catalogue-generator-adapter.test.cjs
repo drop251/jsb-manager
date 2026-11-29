@@ -173,6 +173,9 @@ test('Edition Taïso : rejeu déterministe, références autorisées et recalcul
  assert.equal(block.references.length,4);
  assert.ok(block.alternatives.length>0);
  const ref=block.references[0],alternative=block.alternatives[0].reference;
+ assert.equal(block.alternatives[0].offline.reference,alternative);
+ assert.equal(block.alternatives[0].offline.prescription.repetitions,8);
+ assert.ok(block.alternatives.filter(a=>a.offline).length<=3);
  const replace={action:'replace',phase:body.name,reference:ref,replacement:alternative};
  const next=generateTaisoDraft(items,criteria,{...options,edits:[replace]});
  assert.equal(next.editCount,1);

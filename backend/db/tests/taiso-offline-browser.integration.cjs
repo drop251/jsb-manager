@@ -13,7 +13,7 @@ const fixture={
  status:'Brouillon non validé',missing:['Échauffement'],phases:[
  {name:'Mobilité',minutes:5,unallocatedMinutes:5,exercises:[],blocks:[]},
  {name:'Échauffement',minutes:8,unallocatedMinutes:8,exercises:[],blocks:[]},
- {name:'Corps de séance',minutes:35,unallocatedMinutes:30,exercises:[{reference:'JSB-TAISO-FIXTURE',name:'Fixture exercice',allocationMinutes:5,dosage:'8 répétitions',safety:'Fixture sécurité',prescription:{mode:'Répétitions',repetitions:8}}],blocks:[{name:'Séries classiques',references:['JSB-TAISO-FIXTURE'],budgetSeconds:2100,plannedSeconds:null,issues:['organization-not-configured']}]},
+ {name:'Corps de séance',minutes:35,unallocatedMinutes:30,exercises:[{reference:'JSB-TAISO-FIXTURE',name:'Fixture exercice',allocationMinutes:5,dosage:'8 répétitions',safety:'Fixture sécurité',prescription:{mode:'Répétitions',repetitions:8}}],blocks:[{name:'Séries classiques',references:['JSB-TAISO-FIXTURE'],alternatives:[{reference:'JSB-TAISO-ALTERNATIVE',name:'Fixture alternative',allocationMinutes:1,dosage:'10 répétitions',safety:'Fixture sécurité alternative',prescription:{mode:'Répétitions',repetitions:10}}],budgetSeconds:2100,plannedSeconds:null,issues:['organization-not-configured']}]},
  {name:'Retour au calme',minutes:4,unallocatedMinutes:4,exercises:[],blocks:[]},
  {name:'Étirements',minutes:8,unallocatedMinutes:8,exercises:[],blocks:[]}
  ]
@@ -42,7 +42,7 @@ for(const [name,launcher] of [['Chromium',chromium],['WebKit',webkit]])test('Lec
    });
   });
   assert.ok(await page.evaluate(()=>!!navigator.serviceWorker.controller));
-  const cache=await page.evaluate(async()=>{const c=await caches.open('jsb-manager-offline-reader-v6');return (await c.keys()).map(x=>new URL(x.url).pathname).sort();});
+  const cache=await page.evaluate(async()=>{const c=await caches.open('jsb-manager-offline-reader-v7');return (await c.keys()).map(x=>new URL(x.url).pathname).sort();});
   assert.deepEqual(cache,['/public/attendance-ui.mjs','/public/attendance-vault.mjs','/public/offline-vault.mjs','/public/offline.html','/public/offline.mjs','/shared/attendance-sync.js','/shared/auth-client.mjs']);
   assert.equal((await context.request.get(origin+'/api/session')).status(),401);
   // No fallback on a deliberate gateway denial while online.
@@ -90,7 +90,10 @@ for(const [name,launcher] of [['Chromium',chromium],['WebKit',webkit]])test('Lec
   assert.equal(await page.locator('#offline-content').textContent(),'');
   await page.locator('#vault-password').fill(phrase);await page.locator('#vault-open').click();
   await page.locator('#offline-content').filter({hasText:'Fixture exercice'}).waitFor({state:'visible'});
-  await page.getByRole('button',{name:'Retirer Fixture exercice',exact:true}).click();
+  await page.getByRole('combobox',{name:'Remplacement local de Fixture exercice'}).selectOption('JSB-TAISO-ALTERNATIVE');
+  await page.getByRole('button',{name:'Remplacer localement',exact:true}).click();
+  await page.getByRole('button',{name:'Retirer Fixture alternative',exact:true}).waitFor();
+  assert.match(await page.locator('#offline-content').textContent(),/10 répétitions/);
   await page.locator('#offline-status').filter({hasText:'1 modification(s) conservée(s)'}).waitFor({state:'visible'});
   await page.getByRole('button',{name:'Annuler la dernière modification locale'}).click();
   await page.locator('#offline-status').filter({hasText:'0 modification(s) conservée(s)'}).waitFor({state:'visible'});

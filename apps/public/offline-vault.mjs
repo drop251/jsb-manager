@@ -14,7 +14,7 @@ async function derive(password,salt){
  return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:ITERATIONS},material,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
 }
 function valid(value){
- return value&&typeof value.owner==='string'&&value.owner.length>0&&value.owner.length<=128&&value.copy?.schema==='JSB-TAISO-OFFLINE-1'&&Array.isArray(value.edits)&&Number.isSafeInteger(value.copy.baseEditCount)&&value.copy.baseEditCount>=0&&value.edits.length+value.copy.baseEditCount<=60&&value.edits.every(e=>e&&Object.keys(e).length===3&&['up','down','remove'].includes(e.action)&&typeof e.phase==='string'&&e.phase.length<=100&&typeof e.reference==='string'&&e.reference.length<=80);
+ return value&&typeof value.owner==='string'&&value.owner.length>0&&value.owner.length<=128&&value.copy?.schema==='JSB-TAISO-OFFLINE-1'&&Array.isArray(value.edits)&&Number.isSafeInteger(value.copy.baseEditCount)&&value.copy.baseEditCount>=0&&value.edits.length+value.copy.baseEditCount<=60&&value.edits.every(e=>e&&['up','down','remove','replace'].includes(e.action)&&Object.keys(e).every(k=>['action','phase','reference',...(e.action==='replace'?['replacement']:[])].includes(k))&&Object.keys(e).length===(e.action==='replace'?4:3)&&typeof e.phase==='string'&&e.phase.length<=100&&typeof e.reference==='string'&&e.reference.length<=80&&(e.action!=='replace'||(typeof e.replacement==='string'&&e.replacement.length>0&&e.replacement.length<=80)));
 }
 async function seal(key,salt,value){
  if(!valid(value))throw Error('Copie non conforme.');
