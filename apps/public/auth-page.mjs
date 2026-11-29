@@ -772,8 +772,34 @@ function renderWorkspace(){
         for(const value of options){const option=element('option',value);option.value=value;select.append(option);}
         field.append(label,select);return {field,select};
        }
-       const category=filterSelect('catalogue-category',key==='judo'?'Catégorie d’âge':'Groupe',key==='judo'?['Éveils','Pré-poussins','Poussins','Benjamins','Minimes','Cadets','Juniors','Adultes']:['Gym douce','Training'],key==='judo'?'Tous les âges':'Tous les groupes');
+       const categories=key==='judo'?['Éveils','Pré-poussins','Poussins','Benjamins','Minimes','Cadets','Juniors','Adultes']:['Gym douce','Training'];
+       let categoryValue='';
+       const categoryGroup=element('div');categoryGroup.className='catalogue-categories';categoryGroup.setAttribute('role','group');categoryGroup.setAttribute('aria-label',key==='judo'?'Catégories d’âge':'Groupes Taïso');
+       const categoryButtons=new Map();
+       function selectCategory(value){categoryValue=value;for(const [id,button] of categoryButtons)button.setAttribute('aria-pressed',String(id===value));}
+       for(const value of ['',...categories]){
+        const button=element('button',value==='Éveils'?'Éveils (4–5 ans)':value||(key==='judo'?'Tous les âges':'Tout le Taïso'));button.type='button';button.dataset.catalogueCategory=value;categoryButtons.set(value,button);categoryGroup.append(button);
+        button.addEventListener('click',()=>{selectCategory(value);filter();});
+       }
+       selectCategory('');
        const level=filterSelect('catalogue-level','Niveau',['Débutant','Intermédiaire','Expert'],'Tous les niveaux');
+       const advanced=element('details');advanced.className='catalogue-advanced';const advancedTitle=element('summary','Filtres avancés');advanced.append(advancedTitle);
+       const advancedFields=element('div');advancedFields.className='catalogue-advanced-fields';advancedFields.append(level.field);
+       const facetLabels={subfamily:'Sous-famille',equipment:'Matériel',moment:'Moment de la séance',format:'Format',sheetType:'Type de fiche',classification:'Catégorie',targetMuscles:'Muscles cibles',opposition:'Niveau d’opposition',pedagogicalRole:'Rôle pédagogique'};
+       const facetControls=new Map();
+       for(const [field,label] of Object.entries(facetLabels)){
+        const options=(data.facets||[]).filter(f=>f.field===field);
+        if(!options.length)continue;
+        const control=filterSelect('catalogue-facet-'+field,label,options.map(f=>f.value),'Tous');
+        facetControls.set(field,control.select);advancedFields.append(control.field);
+       }
+       const sort=filterSelect('catalogue-sort','Tri',[],'Nom (A à Z)');sort.select.firstChild.value='name';
+       for(const [value,title] of [['family','Famille'],['level','Niveau']]){const option=element('option',title);option.value=value;sort.select.append(option);}
+       advancedFields.append(sort.field);advanced.append(advancedFields);
+       const viewGroup=element('div');viewGroup.className='catalogue-view';viewGroup.setAttribute('role','group');viewGroup.setAttribute('aria-label','Affichage des exercices');
+       const viewButtons=new Map();
+       function changeView(value){results.dataset.catalogueView=value;for(const [key,button] of viewButtons)button.setAttribute('aria-pressed',String(key===value));}
+       for(const [value,title] of [['list','Liste'],['cards','Cartes']]){const button=element('button',title);button.type='button';viewButtons.set(value,button);viewGroup.append(button);button.addEventListener('click',()=>changeView(value));}
        const reset=element('button','Réinitialiser');reset.type='button';reset.className='catalogue-reset';
        for(const f of data.families){const opt=element('option',f.family+' ('+f.count+')');opt.value=f.family;family.append(opt);}
        const search=element('button','Rechercher');search.type='button';
@@ -784,10 +810,11 @@ function renderWorkspace(){
        const filters=element('div');filters.className='catalogue-filters';
        const queryField=element('div');queryField.append(queryLabel,query);
        const familyField=element('div');familyField.append(familyLabel,family);
-       filters.append(queryField,familyField,category.field,level.field);const actions=element('div');actions.className='catalogue-filter-actions';actions.append(search,reset);filters.append(actions);
+       filters.append(queryField,categoryGroup,familyField,advanced);const actions=element('div');actions.className='catalogue-filter-actions';actions.append(search,reset);filters.append(actions);
+       changeView('list');const resultsToolbar=element('div');resultsToolbar.className='catalogue-results-toolbar';resultsToolbar.append(info,viewGroup);
        const pagination=element('div');pagination.className='catalogue-pagination';pagination.append(previous,next);
-       browser.append(filters,info,results,pagination);libraryPanel.append(browser);
-       let generation=0,offset=0,criteria={query:'',family:'',category:'',level:''};
+       browser.append(filters,resultsToolbar,results,pagination);libraryPanel.append(browser);
+       let generation=0,offset=0,criteria={query:'',family:'',category:'',level:'',filters:{},sort:'name'};
        const live=()=>!busy&&workspaceIdentity===identity&&browser.isConnected;
        async function load(page){
         if(!live())return;
@@ -837,8 +864,8 @@ function renderWorkspace(){
          previous.hidden=offset===0;next.hidden=offset+30>=result.total;
         }catch{if(live()&&run===generation)info.textContent='Recherche indisponible. Réessayez ou vérifiez votre session.';}
        }
-       function filter(){criteria={query:query.value.trim(),family:family.value,category:category.select.value,level:level.select.value};void load(0);}
-       search.addEventListener('click',filter);for(const select of [family,category.select,level.select])select.addEventListener('change',filter);reset.addEventListener('click',()=>{query.value=family.value=category.select.value=level.select.value='';filter();});query.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();filter();}});
+       function filter(){const selected=Object.fromEntries([...facetControls].filter(([,select])=>select.value).map(([field,select])=>[field,select.value]));criteria={query:query.value.trim(),family:family.value,category:categoryValue,level:level.select.value,filters:selected,sort:sort.select.value};const count=Object.keys(selected).length+Number(Boolean(criteria.level))+Number(criteria.sort!=='name');advancedTitle.textContent='Filtres avancés'+(count?' ('+count+')':'');void load(0);}
+       search.addEventListener('click',filter);for(const select of [family,level.select,sort.select,...facetControls.values()])select.addEventListener('change',filter);reset.addEventListener('click',()=>{query.value=family.value=level.select.value='';sort.select.value='name';for(const select of facetControls.values())select.value='';selectCategory('');filter();});query.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();filter();}});
        previous.addEventListener('click',()=>void load(Math.max(0,offset-30)));next.addEventListener('click',()=>void load(offset+30));void load(0);
       }
      }).catch(()=>{if(!busy&&workspaceIdentity===identity&&detail.isConnected){catalogue.textContent='Référentiel indisponible. Vérifiez votre session.';preparePanel.replaceChildren(element('p','Générateur indisponible. Vérifiez votre session.'));}});
