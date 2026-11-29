@@ -347,6 +347,17 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
     await page.locator('[data-workspace-page="taiso"]').click();
     await page.locator('#catalogue-results summary').filter({hasText:'Fixture Alpha'}).waitFor({state:'visible'});
     await captureManagerPage(page,name,'taiso');
+    await page.locator('#catalogue-category').selectOption('Training');
+    await page.locator('#catalogue-results summary').filter({hasText:'Fixture compatible'}).waitFor({state:'visible'});
+    assert.equal(await page.locator('#catalogue-results summary').count(),1);
+    await page.locator('#catalogue-level').selectOption('Expert');
+    await page.locator('#catalogue-results .catalogue-empty').waitFor({state:'visible'});
+    await page.getByRole('button',{name:'Réinitialiser',exact:true}).click();
+    await page.locator('#catalogue-results summary').filter({hasText:'Fixture Alpha'}).waitFor({state:'visible'});
+    await page.getByRole('button',{name:'Préparer une séance Taïso',exact:true}).click();
+    assert.equal(await page.locator('#discipline-library').isVisible(),false);
+    assert.ok(await page.locator('#discipline-generator').isVisible());
+    await captureManagerPage(page,name,'taiso-generateur');
     await page.getByRole('button',{name:'Vérifier les exercices compatibles'}).click();
     await page.locator('#taiso-candidate-result').filter({hasText:'1 exercice(s) compatible(s) · 2 non retenu(s)'}).waitFor({state:'visible',timeout:15000});
     assert.match(await page.locator('#taiso-candidate-result').textContent(),/Fixture compatible/);
@@ -444,6 +455,8 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
     await page.getByRole('button',{name:'Vérifier les exercices compatibles'}).click();
     await page.locator('#taiso-candidate-result').filter({hasText:'0 exercice(s) compatible(s) · 3 non retenu(s)'}).waitFor({state:'visible',timeout:15000});
 
+    await page.getByRole('button',{name:'Exercices',exact:true}).click();
+    assert.equal(await page.locator('#discipline-generator').isVisible(),false);
     await page.locator('#catalogue-family').selectOption('Famille B');
     await page.locator('#catalogue-results summary').filter({hasText:'Fixture Beta'}).waitFor({state:'visible'});
     assert.equal(await page.locator('#catalogue-results summary').count(),1);
