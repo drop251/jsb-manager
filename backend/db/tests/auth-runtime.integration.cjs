@@ -23,6 +23,7 @@ test('Runtime PostgreSQL : parcours HTTP publics et MFA administrateur',async()=
   assert.throws(()=>createAuthRuntime({...options,adminOrigin:publicOrigin}),/distincts/);
   await assert.rejects(createAuthRuntime({...options,mfaKeys:deliveryKeys}).checkReady(),/distinctes/);
   const runtime=createAuthRuntime(options);
+  assert.throws(()=>createAuthRuntime({...options,taisoPublication:{version:'v1',hash:'a'.repeat(64)}}),/Autorisation Taïso/);
   assert.equal(await runtime.checkReady(),true);
   server=http.createServer((req,res)=>(req.headers.host==='admin.example.test'?runtime.adminHandler:runtime.publicHandler)(req,res));
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -74,6 +75,8 @@ test('Runtime PostgreSQL : parcours HTTP publics et MFA administrateur',async()=
   assert.deepEqual(adminResults.map(r=>r.status).sort(),[200,401]);
   const signed=adminResults.find(r=>r.status===200);
   assert.equal((await adm('/api/session',undefined,signed.cookie)).body.account.role,'admin');
+  assert.equal((await adm('/api/admin/catalogue/publish',{},signed.cookie)).status,404);
+  assert.equal((await adm('/api/admin/catalogue/restore',{},signed.cookie)).status,404);
   assert.equal((await pub('/api/session',undefined,signed.cookie.replace('__Host-jsb-admin','__Host-jsb-public'))).status,401);
   assert.equal((await pub('/api/password-reset/request',{email:adminEmail})).status,202);
   assert.equal((await pool.query('SELECT count(*) AS n FROM jsb_auth.action_tokens WHERE account_id=$1',[adminId])).rows[0].n,'0');

@@ -28,7 +28,13 @@ function readConfig(env){
  const port=Number(env.JSB_PORT||'8080');if(!Number.isInteger(port)||port<1||port>65535)throw Error('Port invalide');
  const xlsxPython=env.JSB_XLSX_PYTHON;
  if(xlsxPython!==undefined&&(typeof xlsxPython!=='string'||!isAbsolute(xlsxPython)))throw Error('Interpréteur Python XLSX absolu requis');
- return {xlsxPython,publicOrigin:pub.origin,adminOrigin:adm.origin,databaseUrl:env.DATABASE_URL,quotaSecret,deliveryKeys:keyset('JSB_DELIVERY_KEY_ID',delivery),mfaKeys:keyset('JSB_MFA_KEY_ID',mfa),gateway,port};
+ const version=env.JSB_TAISO_PUBLICATION_VERSION,hash=env.JSB_TAISO_PUBLICATION_SHA256;
+ let taisoPublication;
+ if(version!==undefined||hash!==undefined){
+  if(env.JSB_APP!=='admin'||!xlsxPython||typeof version!=='string'||!/^[A-Za-z0-9_.-]{1,80}$/.test(version)||/^recette[-_]/i.test(version)||typeof hash!=='string'||!/^[a-f0-9]{64}$/.test(hash))throw Error('Autorisation de publication Taïso invalide');
+  taisoPublication={version,hash};
+ }
+ return {xlsxPython,taisoPublication,publicOrigin:pub.origin,adminOrigin:adm.origin,databaseUrl:env.DATABASE_URL,quotaSecret,deliveryKeys:keyset('JSB_DELIVERY_KEY_ID',delivery),mfaKeys:keyset('JSB_MFA_KEY_ID',mfa),gateway,port};
 }
 // A trusted local TLS gateway must authenticate the tester, strip these headers
 // from untrusted input and inject its own proof and verified client IP.
