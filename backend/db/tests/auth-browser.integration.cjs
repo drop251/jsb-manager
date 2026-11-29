@@ -74,9 +74,14 @@ async function captureManagerPage(page,engine,section){
   }
  }finally{await page.setViewportSize(original);await page.emulateMedia({colorScheme:'light'});}
 }
+async function clickNav(page,key){
+ const target=page.locator('[data-nav-page="'+key+'"]');
+ if(!await target.isVisible()&&await page.locator('#admin-menu-toggle').isVisible())await page.locator('#admin-menu-toggle').click();
+ await target.click();
+}
 async function settingsPage(page,key){
  if(await page.locator('#settings-back').isVisible())await page.locator('#settings-back').click();
- if(!await page.locator('[data-settings-page="'+key+'"]').isVisible())await page.locator('[data-nav-page="settings"]').click();
+ if(!await page.locator('[data-settings-page="'+key+'"]').isVisible())await clickNav(page,'settings');
  await page.locator('[data-settings-page="'+key+'"]').click();
 }
 async function openSettings(page){
@@ -720,7 +725,17 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
     assert.ok(await admin.locator('#mfa').isDisabled());
     assert.equal(await admin.locator('#login').isVisible(),false);
     assert.equal(await admin.locator('.account-tools').isVisible(),false);
-    assert.equal(await admin.locator('.jsb-nav button svg[aria-hidden="true"]').count(),8);
+    assert.equal(await admin.locator('.jsb-nav button[data-nav-page] svg[aria-hidden="true"]').count(),8);
+    assert.equal(await admin.locator('#admin-sidebar').isVisible(),false);
+    await admin.locator('#admin-menu-toggle').click();await admin.locator('#admin-sidebar').waitFor({state:'visible',timeout:5000});
+    await admin.keyboard.press('Escape');assert.equal(await admin.locator('#admin-sidebar').isVisible(),false);
+    await admin.setViewportSize({width:1440,height:900});await admin.locator('#admin-sidebar').waitFor({state:'visible',timeout:5000});
+    await admin.locator('#admin-menu-toggle').click();assert.equal(await admin.locator('main').getAttribute('data-admin-collapsed'),'');
+    await admin.locator('#admin-menu-toggle').click();assert.equal(await admin.locator('main').getAttribute('data-admin-collapsed'),null);
+    await captureManagerPage(admin,name,'admin-v37-home');
+    await admin.locator('#admin-section-search').fill('catalogue');await admin.locator('.admin-search-results button').filter({hasText:'Catalogue'}).click();
+    assert.ok(await admin.locator('#import-file').isVisible());await captureManagerPage(admin,name,'admin-v37-catalogue');
+    await admin.locator('#workspace-back').click();
     assert.ok(await admin.getByRole('heading',{name:'Services administratifs'}).isVisible());
     await admin.locator('[data-workspace-page="legal"]').click();
     const legalRegion=admin.getByRole('region',{name:'Documents juridiques'});
@@ -780,11 +795,11 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
     await publicTab.close();await admin.bringToFront();
     assert.equal(await admin.evaluate(async()=> (await fetch('/api/private/taiso/drafts/list',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).status),404);
 
-    if(!await admin.locator('[data-workspace-page="accounts"]').isVisible())await admin.locator('[data-nav-page="home"]').click();
+    if(!await admin.locator('[data-workspace-page="accounts"]').isVisible())await clickNav(admin,'home');
     assert.ok(await admin.locator('[data-workspace-page="accounts"]').isVisible());
     assert.equal(await admin.locator('[data-workspace-page="club"]').count(),0);
     assert.equal(await admin.locator('[data-nav-page="club"]').count(),0);
-    await admin.locator('[data-nav-page="maintenance"]').click();
+    await clickNav(admin,'maintenance');
     assert.equal(await admin.locator('.jsb-nav [aria-current="page"]').getAttribute('data-nav-page'),'maintenance');
     assert.match(await admin.locator('#workspace').textContent(),/Diagnostic e-mail/);
     assert.doesNotMatch(await admin.locator('#workspace').textContent(),/Licenciés|Présences|Planning/);
