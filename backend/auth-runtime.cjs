@@ -22,6 +22,7 @@ const {authorize}=require('../core/platform-permissions.cjs');
 const {createXlsxRecipeAnalyzer}=require('./xlsx-recipe-analyzer.cjs');
 const {createPublicationFlow}=require('./catalogue-publication-flow.cjs');
 const {createCatalogueHistory}=require('./db/catalogue-history.cjs');
+const {createAdminOverview}=require('./db/admin-overview.cjs');
 const {createGeneratorSource}=require('./catalogue-generator-source.cjs');
 const {planFromCandidates}=require('../core/taiso-versioned-planner.cjs');
 const {createTaisoDraftStore}=require('./db/taiso-draft-store.cjs');
@@ -188,7 +189,13 @@ function createAuthRuntime({pool,publicOrigin,adminOrigin,sourceId,quotaSecret,d
   if(!canPublishReport(result.analysis))return {ok:false,status:409};
   return publication.publish(actor,sessionHash,{receipt:body.receipt,canonical:result.canonical,confirmed:body.confirmed,confirmationVersion:body.confirmationVersion});
  }
- const adminHandler=createAuthHttpHandler({app:'admin',origin:adminOrigin,sourceId,sessions,loginService:createAdminLoginService({...loginOptions,limiter:limiter('admin-login',5,20)}),catalogue,catalogueImport,catalogueHistory,legal,...(publication?{cataloguePublish}:{}),...((enableCataloguePublication||restoreScope)?{catalogueRestore}:{}),now});
+ const overview=createAdminOverview(pool,{now}),overviewLimiter=limiter('admin-overview',60,120);
+ async function adminOverview(actor,source){
+  if(!authorize(actor,'aggregateStats','read'))return {ok:false,status:403};
+  if(!await overviewLimiter.reserve({accountKey:actor.id,sourceId:source}))return {ok:false,status:429};
+  return overview.read(actor);
+ }
+ const adminHandler=createAuthHttpHandler({app:'admin',origin:adminOrigin,sourceId,sessions,loginService:createAdminLoginService({...loginOptions,limiter:limiter('admin-login',5,20)}),catalogue,catalogueImport,catalogueHistory,legal,adminOverview,...(publication?{cataloguePublish}:{}),...((enableCataloguePublication||restoreScope)?{catalogueRestore}:{}),now});
  async function checkReady(){
   const [delivery,mfa]=await Promise.all([deliveryKeys.loadKey(deliveryKeys.activeKeyId),mfaKeys.loadKey(mfaKeys.activeKeyId)]);
   if(!Buffer.isBuffer(delivery)||delivery.length!==32||!Buffer.isBuffer(mfa)||mfa.length!==32||timingSafeEqual(delivery,mfa)||[delivery,mfa].some(k=>quotaSecret.length===k.length&&timingSafeEqual(k,quotaSecret)))throw Error('Clés serveur absentes ou non distinctes');

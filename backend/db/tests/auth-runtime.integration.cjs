@@ -74,6 +74,16 @@ test('Runtime PostgreSQL : parcours HTTP publics et MFA administrateur',async()=
   const adminResults=await Promise.all([adm('/api/login',{email:adminEmail,password,mfaCode:code}),adm('/api/login',{email:adminEmail,password,mfaCode:code})]);
   assert.deepEqual(adminResults.map(r=>r.status).sort(),[200,401]);
   const signed=adminResults.find(r=>r.status===200);
+  assert.equal((await adm('/api/admin/overview')).status,401);
+  assert.equal((await pub('/api/admin/overview',undefined,fresh.cookie)).status,404);
+  const overview=await adm('/api/admin/overview',undefined,signed.cookie);
+  assert.equal(overview.status,200);assert.equal(overview.body.ok,true);
+  assert.equal(overview.body.overview.accounts.active,1);
+  assert.equal(overview.body.overview.accounts.coaches,1);
+  assert.equal(overview.body.overview.accounts.individuals,0);
+  assert.equal(overview.body.overview.catalogues.length,2);
+  assert.equal(overview.body.overview.openRights,0);
+  assert.doesNotMatch(JSON.stringify(overview.body),/runtime-coach@example|runtime-admin@example|password_hash|owner_id|actor_id/);
   assert.equal((await adm('/api/session',undefined,signed.cookie)).body.account.role,'admin');
   assert.equal((await adm('/api/admin/catalogue/publish',{},signed.cookie)).status,404);
   assert.equal((await adm('/api/admin/catalogue/restore',{},signed.cookie)).status,404);

@@ -203,7 +203,7 @@ function renderWorkspace(){
   if(busy||workspaceIdentity!==identity)return;
   if(key===current){adminMenuOpen=false;syncAdminNav();return;}
   if(key==='settings'){settings();return;}
-  home(key==='home');
+  home(key==='home',key==='home');
   if(key!=='home')workspace.querySelector('[data-workspace-page="'+key+'"]')?.click();
  }
  function navigation(current){
@@ -277,14 +277,56 @@ function renderWorkspace(){
   accountTools.hidden=section!=='account';paint(status.textContent);
   window.scrollTo(0,0);heading.focus({preventScroll:true});
  }
- function home(focus=false){
+ function overviewPanel(){
+  const panel=element('section');panel.className='admin-overview';panel.id='admin-overview';
+  const heading=element('h3','Vue d’ensemble'),reloadOverview=element('button','Actualiser');reloadOverview.type='button';reloadOverview.id='admin-overview-refresh';
+  const top=element('div');top.className='admin-overview-heading';top.append(heading,reloadOverview);
+  const state=element('p');state.id='admin-overview-status';state.setAttribute('role','status');
+  const content=element('div');content.className='admin-overview-content';
+  panel.append(top,state,content);
+  const valid=()=>!busy&&workspaceIdentity===identity&&panel.isConnected&&session?.account?.id===account.id;
+  const count=v=>Number.isSafeInteger(v)&&v>=0;
+  const version=v=>typeof v==='string'&&/^[A-Za-z0-9_.-]{1,80}$/.test(v);
+  async function load(){
+   if(!valid()||reloadOverview.disabled)return;
+   reloadOverview.disabled=true;state.textContent='Chargement des indicateurs…';content.replaceChildren();
+   try{
+    const response=await fetch(location.origin+'/api/admin/overview',{credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json'}});
+    if(!valid())return;
+    if(response.status===401||response.status===403){void refresh();return;}
+    if(!response.ok)throw Error('indisponible');
+    const data=await response.json(),o=data.overview,a=o?.accounts;
+    if(!valid())return;
+    if(data.ok!==true||!count(o?.at)||!a||!['active','coaches','individuals','pending','suspended','recent'].every(k=>count(a[k]))||a.active!==a.coaches+a.individuals||!count(o.openRights)||!Array.isArray(o.catalogues)||o.catalogues.length!==2||new Set(o.catalogues.map(c=>c?.discipline)).size!==2||o.catalogues.some(c=>!['taiso','judo'].includes(c.discipline)||!count(c.count)||typeof c.journaled!=='boolean'||(c.version!==null&&!version(c.version)))||!Array.isArray(o.events)||o.events.length>8||o.events.some(e=>!['taiso','judo'].includes(e?.discipline)||!version(e.version)||!['publication','restoration'].includes(e.kind)||!count(Number(e.at))))throw Error('Données invalides');
+    const kpis=element('div');kpis.className='admin-kpis';
+    for(const [name,value,detail,icon] of [['Comptes actifs',a.active,a.coaches+' coach(s) · '+a.individuals+' particulier(s)','accounts'],['Inscriptions sur 30 jours',a.recent,'Comptes non supprimés','accounts'],['Comptes à confirmer',a.pending,a.suspended+' suspendu(s)','settings'],['Demandes RGPD ouvertes',o.openRights,'À traiter dans Documents','legal']]){
+     const card=element('div');card.className='admin-kpi';card.append(navIcon(icon),element('span',name),element('strong',String(value)),element('small',detail));kpis.append(card);
+    }
+    const catalogue=element('section');catalogue.className='admin-overview-card';catalogue.append(element('h3','Catalogues actifs'));
+    for(const c of o.catalogues){const row=element('div');row.className='admin-overview-row';row.append(element('strong',c.discipline==='taiso'?'Taïso':'Judo'),element('span',c.version===null?'Aucune version active':!c.journaled?'Version non journalisée : '+c.version:c.version+' · '+c.count+' fiche(s)'));catalogue.append(row);}
+    const activity=element('section');activity.className='admin-overview-card';activity.append(element('h3','Activité récente des catalogues'));
+    if(!o.events.length)activity.append(element('p','Aucune publication ou restauration journalisée.'));
+    for(const e of o.events){const row=element('div');row.className='admin-overview-row';row.append(element('strong',(e.kind==='publication'?'Publication':'Restauration')+' · '+(e.discipline==='taiso'?'Taïso':'Judo')),element('span',e.version+' · '+new Date(Number(e.at)).toLocaleString('fr-FR')));activity.append(row);}
+    const services=element('section');services.className='admin-overview-card';services.append(element('h3','État des services'),element('p','API Admin et lecture PostgreSQL : confirmées par cette réponse.'),element('p','Manager, Render et GitHub : supervision externe non raccordée.'));
+    const grid=element('div');grid.className='admin-overview-grid';grid.append(catalogue,activity,services);
+    content.append(kpis,grid);state.textContent='Indicateurs actualisés le '+new Date(o.at).toLocaleString('fr-FR')+'.';
+   }catch{if(valid())state.textContent='Indicateurs indisponibles. Réessayez sans supposer de valeurs.';}
+   finally{if(valid())reloadOverview.disabled=false;}
+  }
+  reloadOverview.addEventListener('click',()=>void load());
+  // Avoid starting a request for the temporary home used by navigation.
+  queueMicrotask(()=>void load());return panel;
+ }
+ function home(focus=false,load=true){
   if(busy||workspaceIdentity!==identity)return;
   settingsOpen=false;
   accountTools.hidden=true;
   setWorkspaceView(...navigation('home'));
   const heading=element('h2','Tableau de bord Administrateur');heading.tabIndex=-1;
   const intro=element('div');intro.className='workspace-hero';intro.append(heading,element('p','Administration de la plateforme'));workspace.append(intro);
-  const summary=element('section');summary.className='workspace-overview';summary.append(element('strong','Préproduction privée'),element('p','Contrôle des catalogues et documents juridiques. Publication selon autorisation serveur. Les autres services restent à raccorder.'));workspace.append(summary,element('h3','Services administratifs'));
+  const summary=element('section');summary.className='workspace-overview';summary.append(element('strong','Préproduction privée'),element('p','Contrôle des catalogues et documents juridiques. Publication selon autorisation serveur. Les autres services restent à raccorder.'));workspace.append(summary);
+  if(load)workspace.append(overviewPanel());
+  workspace.append(element('h3','Services administratifs'));
   const grid=element('div');grid.className='workspace-grid blocs raccourcis';
   for(const [key,title,description,sections] of items){
    const button=element('button');button.type='button';button.dataset.workspacePage=key;

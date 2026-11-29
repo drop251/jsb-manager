@@ -6,7 +6,7 @@ const {createHash}=require('node:crypto');
 const TOKEN=/^[A-Za-z0-9_-]{43}$/;
 const MAX_BODY=8192;
 class HttpError extends Error{constructor(status){super('Requête refusée');this.status=status;}}
-function createAuthHttpHandler({app,origin,loginService,sessions,sourceId,registration,verification,resend,passwordReset,catalogue,catalogueImport,cataloguePublish,catalogueHistory,catalogueRestore,taisoCandidates,taisoDraft,privateTaisoDrafts,privateAttendance,legal,now=Date.now}={}){
+function createAuthHttpHandler({app,origin,loginService,sessions,sourceId,registration,verification,resend,passwordReset,catalogue,catalogueImport,cataloguePublish,catalogueHistory,catalogueRestore,taisoCandidates,taisoDraft,privateTaisoDrafts,privateAttendance,legal,adminOverview,now=Date.now}={}){
  if(!['public','admin'].includes(app)||typeof origin!=='string'||typeof sourceId!=='function'||typeof now!=='function'||typeof loginService?.login!=='function'||!['resolveSession','revoke'].every(k=>typeof sessions?.[k]==='function'))throw TypeError('Configuration HTTP requise');
  const u=new URL(origin);
  if(u.protocol!=='https:'||u.origin!==origin||u.username||u.password)throw TypeError('Origine HTTPS exacte requise');
@@ -68,6 +68,8 @@ function createAuthHttpHandler({app,origin,loginService,sessions,sourceId,regist
    const path=(app==='admin'?'/api/admin/legal/':'/api/legal/')+action;legalPaths.set(path,action);paths.set(path,'POST');
   }
  }
+ const overviewPath='/api/admin/overview';
+ if(adminOverview!==undefined){if(app!=='admin'||typeof adminOverview!=='function')throw TypeError('Vue administrative uniquement');paths.set(overviewPath,'GET');}
  const cookie=(value,age)=>cookieName+'='+value+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age='+age;
  function readToken(req){
   const values=(req.headers.cookie||'').split(';').map(s=>s.trim()).filter(s=>s.startsWith(cookieName+'='));
@@ -114,6 +116,17 @@ function createAuthHttpHandler({app,origin,loginService,sessions,sourceId,regist
    if((site&&site!=='same-origin')||(req.headers.origin&&req.headers.origin!==origin))return send(res,403,{ok:false});
    if(method==='POST'&&req.headers.origin!==origin)return send(res,403,{ok:false});
    const oldToken=readToken(req);
+   if(req.url===overviewPath){
+    const actor=await actorFor(oldToken);
+    if(!actor)return send(res,401,{ok:false});
+    const source=await sourceId(req);
+    if(typeof source!=='string'||!source.trim()||source.length>256)throw Error('Source indisponible');
+    const result=await adminOverview(actor,source);
+    const confirmed=await actorFor(oldToken);
+    if(!confirmed||confirmed.id!==actor.id||confirmed.role!==actor.role)return send(res,401,{ok:false});
+    if(result.status!==200)return serviceResult(res,result);
+    return send(res,200,{ok:true,overview:result.overview});
+   }
    if(req.url==='/api/session'){
     const actor=await actorFor(oldToken);
     return actor?send(res,200,{ok:true,account:{id:actor.id,role:actor.role}}):send(res,401,{ok:false});

@@ -722,6 +722,13 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
     await signIn(admin,emails.coach,'123456');await waitStatus(admin,'Identifiants incorrects');
     await signIn(admin,emails.admin,codeForStep(secret,Math.floor(Date.now()/30000)));
     await waitStatus(admin,'Session vérifiée : Administrateur');
+    await admin.locator('#admin-overview-status').filter({hasText:'Indicateurs actualisés'}).waitFor({state:'visible',timeout:15000});
+    assert.equal(await admin.locator('.admin-kpi').count(),4);
+    assert.match(await admin.locator('#admin-overview').textContent(),/browser-fixture · 3 fiche/);
+    assert.match(await admin.locator('#admin-overview').textContent(),/supervision externe non raccordée/);
+    await admin.locator('#admin-overview-refresh').click();
+    await admin.locator('#admin-overview-status').filter({hasText:'Indicateurs actualisés'}).waitFor({state:'visible',timeout:15000});
+    assert.equal(await page.evaluate(async()=> (await fetch('/api/admin/overview')).status),404);
     assert.ok(await admin.locator('#mfa').isDisabled());
     assert.equal(await admin.locator('#login').isVisible(),false);
     assert.equal(await admin.locator('.account-tools').isVisible(),false);
