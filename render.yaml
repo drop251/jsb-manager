@@ -54,8 +54,8 @@ services:
     region: frankfurt
     plan: free
     autoDeployTrigger: off
-    buildCommand: npm install --no-save --no-package-lock --ignore-scripts pg@8.16.3
-    startCommand: node backend/render-preproduction.cjs
+    buildCommand: bash scripts/render-admin-xlsx-build.sh
+    startCommand: bash scripts/render-admin-xlsx-start.sh
     healthCheckPath: /healthz
     envVars:
       - fromGroup: jsb-v36-preprod-secrets

@@ -1,0 +1,34 @@
+name: JSB Admin - recette build Excel Render
+on:
+  pull_request:
+    paths:
+      - 'scripts/render-admin-xlsx-*.sh'
+      - 'render.yaml'
+      - '.github/workflows/admin-xlsx-build.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Exécuter la commande de build proposée à Render
+        run: bash scripts/render-admin-xlsx-build.sh
+      - name: Vérifier un vrai XLSX fictif avec le lecteur installé
+        shell: bash
+        run: |
+          set -euo pipefail
+          .jsb-xlsx/bin/python -I -B -c 'from openpyxl import Workbook; import sys; w=Workbook(); s=w.active; s.title="Exercices"; s.append(["Colonne "+str(i) for i in range(27)]); s.append(["Fixture"]*27); w.save(sys.argv[1])' "$RUNNER_TEMP/jsb-fixture.xlsx"
+          .jsb-xlsx/bin/python -I -B scripts/read-taiso-xlsx-stream.py < "$RUNNER_TEMP/jsb-fixture.xlsx" > "$RUNNER_TEMP/jsb-fixture.json"
+          node -e 'const fs=require("node:fs");const v=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));console.log("Lecture XLSX exécutée ; JSON produit :",Object.keys(v));' "$RUNNER_TEMP/jsb-fixture.json"
+      - name: Refus du démarrage avec un rôle public
+        run: |
+          if JSB_APP=public bash scripts/render-admin-xlsx-start.sh; then exit 1; fi
