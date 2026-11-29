@@ -361,6 +361,12 @@ function renderWorkspace(){
   const status=element('p','Diagnostic non exécuté.');status.id='admin-diagnostics-status';status.setAttribute('role','status');
   const rows=element('div');rows.id='admin-diagnostics-results';
   panel.append(element('h3','Diagnostic technique'),element('p','Vérifications locales en lecture seule. Aucun secret ni journal brut transmis.'),button,status,rows);
+  const links=element('div');links.className='admin-overview-row';
+  links.append(element('strong','Accès aux consoles techniques'),element('p','Ouvrez les consoles avec votre propre compte autorisé. Les résultats externes ne sont pas importés automatiquement.'));
+  for(const [name,url] of [['GitHub — recettes Actions','https://github.com/drop251/jsb-manager/actions'],['Render — service Admin','https://dashboard.render.com/web/srv-dc49j2ijnfac73bv5ck0'],['Render — service Manager','https://dashboard.render.com/web/srv-dc49j22jnfac73bv5ar0']]){
+   const link=element('a',name);link.href=url;link.target='_blank';link.rel='noopener noreferrer';links.append(link);
+  }
+  panel.append(links);
   const live=()=>!busy&&workspaceIdentity===identity&&detail.isConnected&&session?.account?.id===account.id;
   button.addEventListener('click',async()=>{
    if(!live()||button.disabled)return;

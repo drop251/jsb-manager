@@ -162,6 +162,25 @@ jobs:
             test "$(psql -X -At -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM jsb_auth.$table")" = 0
           done
 
+      - name: Recette de restauration PostgreSQL isolée
+        env:
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+        run: |
+          set -euo pipefail
+          test "$PGDATABASE" = jsb_ci
+          dump="$(mktemp)"
+          trap 'rm -f "$dump"; dropdb --if-exists jsb_restore_ci' EXIT
+          test "$(psql -X -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM jsb_auth.admin_account_actions')" = 3
+          pg_dump --format=custom --no-owner --no-acl --file="$dump" jsb_ci
+          createdb jsb_restore_ci
+          pg_restore --exit-on-error --no-owner --no-acl --dbname=jsb_restore_ci "$dump"
+          export PGDATABASE=jsb_restore_ci
+          test "$(psql -X -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM jsb_deploy.admin_migrations')" = 1
+          test "$(psql -X -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM jsb_auth.admin_account_actions')" = 3
+          test "$(psql -X -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM jsb_auth.accounts')" = 0
+          test "$(psql -X -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM jsb_auth.sessions')" = 0
+          echo "Restauration de la base CI synthétique vérifiée ; aucun dump conservé."
+
       - name: Installer Chromium et WebKit pour la recette HTTPS
         run: '"$RUNNER_TEMP/jsb-db-ci/node_modules/.bin/playwright" install --with-deps chromium webkit'
 
