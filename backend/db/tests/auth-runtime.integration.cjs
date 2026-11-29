@@ -22,7 +22,7 @@ test('Runtime PostgreSQL : parcours HTTP publics et MFA administrateur',async()=
   const options={pool,publicOrigin,adminOrigin,sourceId:()=> 'runtime-ci',quotaSecret:Buffer.alloc(32,13),deliveryKeys,mfaKeys};
   assert.throws(()=>createAuthRuntime({...options,adminOrigin:publicOrigin}),/distincts/);
   await assert.rejects(createAuthRuntime({...options,mfaKeys:deliveryKeys}).checkReady(),/distinctes/);
-  const runtime=createAuthRuntime(options);
+  let runtime=createAuthRuntime(options);
   assert.throws(()=>createAuthRuntime({...options,taisoPublication:{version:'v1',hash:'a'.repeat(64)}}),/Autorisation Taïso/);
   assert.equal(await runtime.checkReady(),true);
   server=http.createServer((req,res)=>(req.headers.host==='admin.example.test'?runtime.adminHandler:runtime.publicHandler)(req,res));
@@ -77,6 +77,20 @@ test('Runtime PostgreSQL : parcours HTTP publics et MFA administrateur',async()=
   assert.equal((await adm('/api/session',undefined,signed.cookie)).body.account.role,'admin');
   assert.equal((await adm('/api/admin/catalogue/publish',{},signed.cookie)).status,404);
   assert.equal((await adm('/api/admin/catalogue/restore',{},signed.cookie)).status,404);
+  const original=runtime,scope={version:'runtime-archive',hash:'a'.repeat(64),expectedVersion:'runtime-current',expectedGeneration:'1'};
+  assert.throws(()=>createAuthRuntime({...options,taisoRestoration:{...scope,hash:'invalid'}}),/Autorisation de restauration/);
+  assert.throws(()=>createAuthRuntime({...options,enableCataloguePublication:true,taisoRestoration:scope}),/exclusive/);
+  try{
+   runtime=createAuthRuntime({...options,taisoRestoration:scope});
+   const h=await adm('/api/admin/catalogue/history',{discipline:'taiso'},signed.cookie);
+   assert.equal(h.status,200);assert.equal(h.body.history.restoreEnabled,false);assert.equal(h.body.history.restoreTarget,null);
+   assert.equal((await adm('/api/admin/catalogue/publish',{},signed.cookie)).status,404);
+   const request={discipline:'taiso',targetVersion:scope.version,expectedVersion:scope.expectedVersion,expectedGeneration:scope.expectedGeneration,confirmationVersion:scope.version,confirmed:true,reason:'Synthetic isolated HTTP check'};
+   assert.equal((await adm('/api/admin/catalogue/restore',{...request,discipline:'judo'},signed.cookie)).status,403);
+   assert.equal((await adm('/api/admin/catalogue/restore',{...request,expectedGeneration:'2'},signed.cookie)).status,403);
+   assert.equal((await adm('/api/admin/catalogue/restore',request,signed.cookie)).status,409);
+   assert.equal((await pub('/api/admin/catalogue/restore',request,signed.cookie)).status,404);
+  }finally{runtime=original;}
   assert.equal((await pub('/api/session',undefined,signed.cookie.replace('__Host-jsb-admin','__Host-jsb-public'))).status,401);
   assert.equal((await pub('/api/password-reset/request',{email:adminEmail})).status,202);
   assert.equal((await pool.query('SELECT count(*) AS n FROM jsb_auth.action_tokens WHERE account_id=$1',[adminId])).rows[0].n,'0');
