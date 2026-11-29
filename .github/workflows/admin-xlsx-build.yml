@@ -1,0 +1,65 @@
+name: JSB Admin - recette build Excel Render
+on:
+  pull_request:
+    paths:
+      - 'scripts/render-admin-xlsx-*.sh'
+      - 'render.yaml'
+      - '.github/workflows/admin-xlsx-build.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Exécuter la commande de build proposée à Render
+        run: bash scripts/render-admin-xlsx-build.sh
+      - name: Vérifier un vrai XLSX fictif avec le lecteur installé
+        shell: bash
+        run: |
+          set -euo pipefail
+          node - <<'NODE'
+          const assert=require('node:assert/strict');
+          const {execFileSync}=require('node:child_process');
+          const {readFileSync}=require('node:fs');
+          const {join,resolve}=require('node:path');
+          const {CONTRACTS}=require('./core/catalogue-workbook-contract.cjs');
+          const {createXlsxRecipeAnalyzer}=require('./backend/xlsx-recipe-analyzer.cjs');
+          const python=resolve('.jsb-xlsx/bin/python');
+          const spec=CONTRACTS.taiso;
+          const row=Object.fromEntries(spec.map(([,key])=>[key,'Fixture '+key]));
+          Object.assign(row,{reference:'JSB-TAISO-FIXTURE-CI',discipline:'Taïso',sheetType:'Exercice',level:'Débutant',subgroup:'Gym douce',dosageMode:'Durée et répétitions',effortSeconds:20,repetitions:8,tagsText:null,restrictions:null});
+          const headers=spec.map(([label])=>label),values=spec.map(([,key])=>row[key]);
+          const script='from openpyxl import Workbook; import json,sys; w=Workbook(); s=w.active; s.title="Exercices"; [s.append(row) for row in json.load(sys.stdin)]; w.save(sys.argv[1])';
+          async function main(){
+            const file=join(process.env.RUNNER_TEMP,'jsb-fixture.xlsx');
+            const analyze=createXlsxRecipeAnalyzer({pythonExecutable:python});
+            const check=async rows=>{
+              execFileSync(python,['-I','-B','-c',script,file],{input:JSON.stringify(rows)});
+              return analyze(readFileSync(file).toString('base64'),{discipline:'taiso',version:'ci-build-fixture',includeCanonical:true});
+            };
+            const valid=await check([headers,values]);
+            assert.equal(valid?.valid,true);
+            assert.equal(valid.columns,27);assert.equal(valid.count,1);
+            assert.equal(valid.publishable,false);
+            assert.match(valid.hash,/^[a-f0-9]{64}$/);
+            assert.equal(valid.canonical.exercises[0].reference,row.reference);
+            const duplicate=await check([headers,values,values]);
+            assert.equal(duplicate?.valid,false);
+            const formula=values.slice();formula[2]='=1+1';
+            assert.equal((await check([headers,formula]))?.valid,false);
+            console.log('Contrat JSB-EXCEL-1 : lecture réelle, doublon et formule vérifiés sans publication.');
+          }
+          main().catch(e=>{console.error(e);process.exitCode=1;});
+          NODE
+      - name: Refus du démarrage avec un rôle public
+        run: |
+          if JSB_APP=public bash scripts/render-admin-xlsx-start.sh; then exit 1; fi
