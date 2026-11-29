@@ -831,6 +831,9 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
     await captureManagerPage(admin,name,'admin-v37-statistics');
     await admin.locator('#workspace-back').click();
     await clickNav(admin,'maintenance');
+    await admin.locator('#admin-diagnostics-run').click();
+    await admin.locator('#admin-diagnostics-status').filter({hasText:'Diagnostic exécuté'}).waitFor({state:'visible',timeout:15000});
+    assert.match(await admin.locator('#admin-diagnostics-results').textContent(),/Lecteur Excel — dépendancesDisponible/);
     await admin.locator('#journal-action').selectOption('suspend');
     await admin.locator('#admin-account-journal button[type=submit]').click();
     await admin.locator('#admin-journal-status').filter({hasText:'opération(s) journalisée(s)'}).waitFor({state:'visible',timeout:15000});

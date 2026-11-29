@@ -355,6 +355,32 @@ function renderWorkspace(){
   period.addEventListener('change',()=>void load());
   queueMicrotask(()=>void load());return panel;
  }
+ function diagnosticsPanel(detail){
+  const panel=element('section');panel.className='admin-overview-card';panel.id='admin-diagnostics';
+  const button=element('button','Vérifier les services');button.type='button';button.id='admin-diagnostics-run';
+  const status=element('p','Diagnostic non exécuté.');status.id='admin-diagnostics-status';status.setAttribute('role','status');
+  const rows=element('div');rows.id='admin-diagnostics-results';
+  panel.append(element('h3','Diagnostic technique'),element('p','Vérifications locales en lecture seule. Aucun secret ni journal brut transmis.'),button,status,rows);
+  const live=()=>!busy&&workspaceIdentity===identity&&detail.isConnected&&session?.account?.id===account.id;
+  button.addEventListener('click',async()=>{
+   if(!live()||button.disabled)return;
+   button.disabled=true;rows.replaceChildren();status.textContent='Vérification en cours…';
+   try{
+    const response=await fetch(location.origin+'/api/admin/diagnostics',{method:'POST',credentials:'same-origin',mode:'same-origin',referrer:location.origin+'/',referrerPolicy:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/json'},body:'{}'});
+    if(!live())return;if(response.status===401){void refresh();return;}if(!response.ok)throw Error('indisponible');
+    const data=await response.json(),d=data.diagnostics;
+    if(!live())return;
+    if(data.ok!==true||d?.api!=='available'||!Number.isSafeInteger(d.at)||d.at<0||!['available','unavailable'].includes(d.database)||!['available','unavailable'].includes(d.audit)||!['available','unavailable','not-configured'].includes(d.excel)||!['accountActionsEnabled','publicationConfigured','restorationConfigured'].every(k=>typeof d[k]==='boolean'))throw Error('invalide');
+    const labels={available:'Disponible',unavailable:'Indisponible','not-configured':'Non configuré'};
+    for(const [name,value] of [['API Admin',labels[d.api]],['PostgreSQL — lecture',labels[d.database]],['Journal administratif — schéma',labels[d.audit]],['Lecteur Excel — dépendances',labels[d.excel]],['Actions sur les comptes',d.accountActionsEnabled?'Configurées':'Verrouillées'],['Publication catalogue',d.publicationConfigured?'Autorisation configurée':'Verrouillée'],['Restauration catalogue',d.restorationConfigured?'Autorisation configurée':'Verrouillée'],['Render / GitHub','Supervision externe non raccordée'],['Messagerie','Diagnostic non raccordé'],['Sauvegarde / restauration DB','Recette distincte requise']]){
+     const row=element('div');row.className='admin-overview-row';row.append(element('strong',name),element('span',value));rows.append(row);
+    }
+    status.textContent='Diagnostic exécuté le '+new Date(d.at).toLocaleString('fr-FR')+'.';
+   }catch{if(live())status.textContent='Diagnostic indisponible. Aucun état de santé confirmé.';}
+   finally{if(live())button.disabled=false;}
+  });
+  return panel;
+ }
  function journalPanel(detail){
   const panel=element('section');panel.className='admin-accounts';panel.id='admin-account-journal';
   panel.append(element('h3','Journal des actions sur les comptes'),element('p','Consultation uniquement. Les identifiants sont techniques ; aucune adresse e-mail ni donnée de pratique n’est affichée.'));
@@ -545,7 +571,7 @@ function renderWorkspace(){
      list.replaceWith(statisticsPanel(detail));detail.querySelector('p')?.replaceWith(element('p','Indicateurs agrégés de la plateforme, sans suivi individuel.'));
     }
     if(key==='maintenance'){
-     detail.insertBefore(journalPanel(detail),list);
+     detail.insertBefore(diagnosticsPanel(detail),list);detail.insertBefore(journalPanel(detail),list);
      detail.querySelector('p')?.replaceWith(element('p','Journal des comptes disponible en lecture seule. Les autres diagnostics restent à raccorder.'));
     }
     if(key==='accounts'){

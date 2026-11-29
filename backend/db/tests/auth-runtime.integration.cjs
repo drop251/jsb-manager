@@ -103,6 +103,13 @@ test('Runtime PostgreSQL : parcours HTTP publics et MFA administrateur',async()=
   assert.equal((await adm('/api/admin/tests/generator',{discipline:'taiso'})).status,401);
   assert.equal((await pub('/api/admin/tests/generator',{discipline:'taiso'},fresh.cookie)).status,404);
   assert.equal((await adm('/api/admin/tests/generator',{discipline:'judo'},signed.cookie)).status,400);
+  assert.equal((await adm('/api/admin/diagnostics',{})).status,401);
+  assert.equal((await pub('/api/admin/diagnostics',{},fresh.cookie)).status,404);
+  assert.equal((await adm('/api/admin/diagnostics',{path:'/tmp'},signed.cookie)).status,400);
+  const diag=await adm('/api/admin/diagnostics',{},signed.cookie);
+  assert.equal(diag.status,200);assert.equal(diag.body.diagnostics.database,'available');
+  assert.equal(diag.body.diagnostics.audit,'available');assert.equal(diag.body.diagnostics.excel,'not-configured');
+  assert.equal(diag.body.diagnostics.accountActionsEnabled,false);assert.equal(diag.body.diagnostics.publicationConfigured,false);assert.equal(diag.body.diagnostics.restorationConfigured,false);
   const smoke=await adm('/api/admin/tests/generator',{discipline:'taiso'},signed.cookie);
   assert.equal(smoke.status,200);assert.equal(smoke.body.report.scope,'synthetic-taiso-v1');
   assert.equal(smoke.body.report.checks.length,10);

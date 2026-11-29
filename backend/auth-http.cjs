@@ -6,7 +6,7 @@ const {createHash}=require('node:crypto');
 const TOKEN=/^[A-Za-z0-9_-]{43}$/;
 const MAX_BODY=8192;
 class HttpError extends Error{constructor(status){super('Requête refusée');this.status=status;}}
-function createAuthHttpHandler({app,origin,loginService,sessions,sourceId,registration,verification,resend,passwordReset,catalogue,catalogueImport,cataloguePublish,catalogueHistory,catalogueRestore,taisoCandidates,taisoDraft,privateTaisoDrafts,privateAttendance,legal,adminOverview,adminAccounts,adminAccountAction,adminJournal,adminStatistics,adminGeneratorTest,now=Date.now}={}){
+function createAuthHttpHandler({app,origin,loginService,sessions,sourceId,registration,verification,resend,passwordReset,catalogue,catalogueImport,cataloguePublish,catalogueHistory,catalogueRestore,taisoCandidates,taisoDraft,privateTaisoDrafts,privateAttendance,legal,adminOverview,adminAccounts,adminAccountAction,adminJournal,adminStatistics,adminGeneratorTest,adminDiagnostics,now=Date.now}={}){
  if(!['public','admin'].includes(app)||typeof origin!=='string'||typeof sourceId!=='function'||typeof now!=='function'||typeof loginService?.login!=='function'||!['resolveSession','revoke'].every(k=>typeof sessions?.[k]==='function'))throw TypeError('Configuration HTTP requise');
  const u=new URL(origin);
  if(u.protocol!=='https:'||u.origin!==origin||u.username||u.password)throw TypeError('Origine HTTPS exacte requise');
@@ -80,6 +80,8 @@ function createAuthHttpHandler({app,origin,loginService,sessions,sourceId,regist
  if(adminStatistics!==undefined){if(app!=='admin'||typeof adminStatistics!=='function')throw TypeError('Statistiques administratives uniquement');paths.set(statisticsPath,'POST');}
  const testPath='/api/admin/tests/generator';
  if(adminGeneratorTest!==undefined){if(app!=='admin'||typeof adminGeneratorTest!=='function')throw TypeError('Recette administrative uniquement');paths.set(testPath,'POST');}
+ const diagnosticsPath='/api/admin/diagnostics';
+ if(adminDiagnostics!==undefined){if(app!=='admin'||typeof adminDiagnostics!=='function')throw TypeError('Diagnostic administratif uniquement');paths.set(diagnosticsPath,'POST');}
  const cookie=(value,age)=>cookieName+'='+value+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age='+age;
  function readToken(req){
   const values=(req.headers.cookie||'').split(';').map(s=>s.trim()).filter(s=>s.startsWith(cookieName+'='));
@@ -126,6 +128,17 @@ function createAuthHttpHandler({app,origin,loginService,sessions,sourceId,regist
    if((site&&site!=='same-origin')||(req.headers.origin&&req.headers.origin!==origin))return send(res,403,{ok:false});
    if(method==='POST'&&req.headers.origin!==origin)return send(res,403,{ok:false});
    const oldToken=readToken(req);
+   if(req.url===diagnosticsPath){
+    const actor=await actorFor(oldToken);
+    if(!actor)return send(res,401,{ok:false});
+    const body=await json(req),source=await sourceId(req);
+    if(typeof source!=='string'||!source.trim()||source.length>256)throw Error('Source indisponible');
+    const result=await adminDiagnostics(actor,body,source);
+    const confirmed=await actorFor(oldToken);
+    if(!confirmed||confirmed.id!==actor.id||confirmed.role!==actor.role)return send(res,401,{ok:false});
+    if(result.status!==200)return serviceResult(res,result);
+    return send(res,200,{ok:true,diagnostics:result.diagnostics});
+   }
    if(req.url===testPath){
     const actor=await actorFor(oldToken);
     if(!actor)return send(res,401,{ok:false});

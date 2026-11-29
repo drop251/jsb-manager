@@ -1,0 +1,3 @@
+# Maintenance V37 — diagnostic local
+
+Contrôles administratifs à la demande : API authentifiée, requête PostgreSQL bornée, présence des colonnes du journal, import Python openpyxl/defusedxml, configuration des actions et autorisations de catalogue. Ces contrôles ne prouvent pas la disponibilité extérieure de Render, la disponibilité de Manager, la validité d'un classeur, la délivrabilité e-mail ni la restaurabilité des sauvegardes. Aucun secret, chemin d'exécutable, chaîne de connexion, résultat de requête privée ou log brut n'est transmis. Les vérifications GitHub/Render nécessitent un raccordement explicite ultérieur. Aucun changement de configuration ni écriture de données.
