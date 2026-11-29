@@ -614,10 +614,23 @@ function paint(message){
 }
 async function refresh(){
  if(busy){refreshPending=true;return;}
+ // Preserve only a navigation key in memory, never account data, form contents or credentials.
+ const previous=session?.state==='signed-in'?{id:session.account.id,page:workspace.querySelector('.jsb-nav [aria-current="page"]')?.dataset.navPage}:null;
  busy=true;session=null;clearSecrets();paint('Vérification de la session…');
- try{session=await client.session();paint(session.state==='signed-in'?'Session vérifiée : '+label(session.account.role)+'.':'Connectez-vous à votre compte.');}
- catch{paint('Serveur indisponible. Connexion verrouillée.');}
- finally{busy=false;paint(status.textContent);if(refreshPending){refreshPending=false;void refresh();}}
+ let message='Serveur indisponible. Connexion verrouillée.';
+ try{
+  do{
+   refreshPending=false;
+   session=await client.session();
+  }while(refreshPending);
+  message=session.state==='signed-in'?'Session vérifiée : '+label(session.account.role)+'.':'Connectez-vous à votre compte.';
+ }catch{session=null;refreshPending=false;}
+ finally{
+  busy=false;paint(message);
+  if(previous&&session?.state==='signed-in'&&session.account.id===previous.id&&previous.page&&previous.page!=='home'){
+   workspace.querySelector('[data-nav-page="'+previous.page+'"]')?.click();
+  }
+ }
 }
 async function transition(operation){
  if(busy||!session)return;
