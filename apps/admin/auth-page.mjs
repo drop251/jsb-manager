@@ -36,6 +36,7 @@ function syncAdminNav(){
  toggle.setAttribute('aria-label',adminNarrow.matches?(adminMenuOpen?'Fermer le menu':'Ouvrir le menu'):(adminCollapsed?'Développer le menu':'Réduire le menu'));
 }
 adminNarrow.addEventListener('change',()=>{adminMenuOpen=false;syncAdminNav();});
+window.addEventListener('resize',syncAdminNav,{passive:true});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&adminMenuOpen){adminMenuOpen=false;syncAdminNav();workspace.querySelector('#admin-menu-toggle')?.focus();}});
 const element=(tag,txt)=>{const node=document.createElement(tag);if(txt)node.textContent=txt;return node;};
 

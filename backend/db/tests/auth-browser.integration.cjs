@@ -727,9 +727,9 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
     assert.equal(await admin.locator('.account-tools').isVisible(),false);
     assert.equal(await admin.locator('.jsb-nav button[data-nav-page] svg[aria-hidden="true"]').count(),8);
     assert.equal(await admin.locator('#admin-sidebar').isVisible(),false);
-    await admin.locator('#admin-menu-toggle').click();assert.ok(await admin.locator('#admin-sidebar').isVisible());
+    await admin.locator('#admin-menu-toggle').click();await admin.locator('#admin-sidebar').waitFor({state:'visible',timeout:5000});
     await admin.keyboard.press('Escape');assert.equal(await admin.locator('#admin-sidebar').isVisible(),false);
-    await admin.setViewportSize({width:1440,height:900});assert.ok(await admin.locator('#admin-sidebar').isVisible());
+    await admin.setViewportSize({width:1440,height:900});await admin.locator('#admin-sidebar').waitFor({state:'visible',timeout:5000});
     await admin.locator('#admin-menu-toggle').click();assert.equal(await admin.locator('main').getAttribute('data-admin-collapsed'),'');
     await admin.locator('#admin-menu-toggle').click();assert.equal(await admin.locator('main').getAttribute('data-admin-collapsed'),null);
     await captureManagerPage(admin,name,'admin-v37-home');
