@@ -185,6 +185,9 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
   await pool.query("INSERT INTO jsb_catalogue.current_release(discipline,version) VALUES ('taiso','browser-fixture')");
   for(const [name,launcher] of [['Chromium',chromium],['WebKit',webkit]]){
    network.length=0;
+   // Each engine represents an independent synthetic usage scenario. Reset only
+   // the ephemeral CI quota ledger between scenarios, not production limits.
+   await pool.query('DELETE FROM jsb_auth.quota_events');
    // Reset only the synthetic factor between engines; production never resets replay counters.
    await pool.query('UPDATE jsb_auth.mfa_factors SET last_step=-1 WHERE account_id=$1',[ids.admin]);
    // The test uses an ephemeral self-signed loopback certificate. Chromium's
