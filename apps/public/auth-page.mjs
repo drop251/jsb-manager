@@ -383,6 +383,7 @@ function renderWorkspace(){
         const level=makeSelect('taiso-level','Niveau maximal',['Débutant','Intermédiaire','Expert'],'Intermédiaire');
         const duration=makeSelect('taiso-duration','Durée totale (minutes)',['45','60','75','90'],'60');
         const methodFields=fieldGroup('2. Organisation du travail');
+        const construction=makeSelect('taiso-construction','Construction de séance',['Proposition automatique','Construction manuelle'],'Proposition automatique',methodFields);
         const mode=makeSelect('taiso-mode','Mode de dosage',['Répétitions','Durée'],'Répétitions',methodFields);
         const format=makeSelect('taiso-format','Format',['Séries classiques','Circuit','EMOM','Tabata','AMRAP','Pilates / yoga','Mixte'],'Séries classiques',methodFields);
         function makeCheck(id,label,checked=false,parent=form){
@@ -442,6 +443,8 @@ function renderWorkspace(){
         const restrictions=['Genoux','Dos','Épaules','Poignets','Sauts','Passage au sol'].map((name,i)=>[name,makeCheck('taiso-constraint-'+i,name,false,restrictionFields)]);
         const check=element('button','Vérifier les exercices compatibles');check.type='button';
         const generate=element('button','Proposer une séance');generate.type='button';
+        const updateConstruction=()=>{generate.textContent=construction.value==='Construction manuelle'?'Construire une séance vide':'Proposer une séance';};
+        construction.addEventListener('change',updateConstruction);
         const result=element('div');result.id='taiso-candidate-result';result.setAttribute('role','status');
         let requestId=0,savedDraft=null;
         const live=()=>!busy&&workspaceIdentity===identity&&preparation.isConnected;
@@ -497,6 +500,7 @@ function renderWorkspace(){
         }
         function renderProposal(answer,planSettings,loaded){
            result.replaceChildren(element('h4','Proposition à valider · '+answer.minutes+' min'),element('p',answer.format+' · '+answer.mode+' · catalogue '+answer.version));
+           if(answer.startEmpty)result.append(element('p','Construction manuelle : sélectionnez les exercices de chaque phase. Les phases vides restent non attribuées.'));
            if(answer.missing.length)result.append(element('p','Couverture insuffisante : '+answer.missing.join(' ; ')+'. Aucun exercice manquant n’a été inventé.'));
            for(const phase of answer.phases){
             const section=element('section');section.className='exercise-group session-phase';
@@ -665,7 +669,7 @@ function renderWorkspace(){
         }
         function restoreSettings(q){
          const c=q.criteria;
-         group.value=c.groupe;mode.value=c.mode;refreshFormats();
+         group.value=c.groupe;mode.value=c.mode;construction.value=q.startEmpty===true?'Construction manuelle':'Proposition automatique';updateConstruction();refreshFormats();
          level.value=c.niveau;level.disabled=group.value==='Gym douce';if(level.disabled)level.value='Débutant';
          duration.value=String(q.minutes);format.value=q.format??'Séries classiques';
          noEquipment.checked=c.sansMateriel;equipment.disabled=c.sansMateriel;equipment.value=c.materiel.join('; ');
@@ -799,7 +803,7 @@ function renderWorkspace(){
          check.disabled=generate.disabled=true;result.textContent=isDraft?'Préparation en cours…':'Vérification en cours…';
          try{
           const options={version:data.version,generation:data.generation,criteria};
-          const planSettings={...options,minutes:Number(duration.value),format:format.value,organization,seed:savedDraft?.settings?.seed??(1+crypto.getRandomValues(new Uint32Array(1))[0]%2147483646)};
+          const planSettings={...options,minutes:Number(duration.value),format:format.value,organization,...(construction.value==='Construction manuelle'?{startEmpty:true}:{}),seed:savedDraft?.settings?.seed??(1+crypto.getRandomValues(new Uint32Array(1))[0]%2147483646)};
           const answer=isDraft?await client.taisoDraft(planSettings):await client.taisoCandidates(options);
           const accountNow=await client.session();
           if(!live()||run!==requestId)return;
