@@ -606,6 +606,14 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
     const newLocal=(await pool.query('SELECT id,revision FROM jsb_private.taiso_drafts WHERE owner_id=$1 AND title=$2',[ids.coach,'Nouvelle locale '+name])).rows[0];
     assert.ok(newLocal.id!==savedRow.id);assert.equal(newLocal.revision,1);
     await page.getByRole('button',{name:'Nouvelle séance',exact:true}).click();
+    await page.locator('#taiso-vault-password').fill(phrase);
+    await page.getByRole('button',{name:'Reprendre le coffre hors connexion'}).click();
+    await page.locator('#taiso-import-status').filter({hasText:'Nouvelle séance locale vérifiée'}).waitFor({state:'visible',timeout:15000});
+    await page.getByRole('button',{name:'Enregistrer le brouillon',exact:true}).click();
+    await page.locator('#taiso-save-status').filter({hasText:'Révision 1'}).waitFor({state:'visible',timeout:15000});
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM jsb_private.taiso_drafts WHERE owner_id=$1 AND title=$2',[ids.coach,'Nouvelle locale '+name])).rows[0].n,1);
+    assert.equal((await pool.query('SELECT revision FROM jsb_private.taiso_drafts WHERE owner_id=$1 AND id=$2',[ids.coach,newLocal.id])).rows[0].revision,1);
+    await page.getByRole('button',{name:'Nouvelle séance',exact:true}).click();
     await page.locator('#taiso-construction').selectOption('Proposition automatique');
     await page.locator('#taiso-mode').selectOption('Durée');
     await page.getByRole('button',{name:'Vérifier les exercices compatibles'}).click();

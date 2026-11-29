@@ -1,5 +1,5 @@
 'use strict';
-const {randomBytes}=require('node:crypto');
+const {randomBytes,createHash}=require('node:crypto');
 const {authorize}=require('../../core/platform-permissions.cjs');
 const fail=status=>({ok:false,status});
 const idPattern=/^[a-f0-9]{32}$/;
@@ -14,13 +14,14 @@ function createTaisoDraftStore(pool){
   if(!authorize(actor,'privateSessions',permission,{ownerId:actor?.id})||!idPattern.test(actor.id))return fail(403);
   if(typeof sessionHash!=='string'||!/^[a-f0-9]{64}$/.test(sessionHash))return fail(401);
   if(!['list','read','save','delete','validate'].includes(action)||!body||body.expectedAccount!==actor.id)return fail(409);
-  const {id,revision,offset=0,status='all',query=''}=body;
+  const {id,revision,creationKey,offset=0,status='all',query=''}=body;
   if(action==='list'&&(!Number.isSafeInteger(offset)||offset<0||offset>10000||!['all','draft','validated'].includes(status)||typeof query!=='string'||query.length>120))return fail(400);
   if(['read','delete','validate'].includes(action)&&(typeof id!=='string'||!idPattern.test(id)))return fail(400);
   if(['delete','validate'].includes(action)&&(!Number.isSafeInteger(revision)||revision<1||revision>=2147483647))return fail(400);
   if(action==='save'){
    if(id!==undefined&&(typeof id!=='string'||!idPattern.test(id)||!Number.isSafeInteger(revision)||revision<1||revision>=2147483647))return fail(400);
    if(id===undefined&&revision!==undefined)return fail(400);
+   if(creationKey!==undefined&&(id!==undefined||typeof creationKey!=='string'||!/^[a-f0-9]{64}$/.test(creationKey)||prepared?.settings?.startEmpty!==true))return fail(400);
    if(typeof body.title!=='string'||!body.title.trim()||body.title.trim().length>120||/[\u0000-\u001f]/.test(body.title)||!prepared||!prepared.settings||!prepared.draft)return fail(400);
    const d=prepared.draft;
    if(d.discipline!=='taiso'||!versionPattern.test(d.version)||!generationPattern.test(d.generation)||d.requiresCoachReview!==true)return fail(400);
@@ -68,9 +69,22 @@ function createTaisoDraftStore(pool){
     const data=[body.title.trim(),d.version,d.generation,JSON.stringify(prepared.settings),JSON.stringify(d)];
     let row;
     if(id===undefined){
-     const count=await client.query('SELECT count(*) FROM jsb_private.taiso_drafts WHERE owner_id=$1',[actor.id]);
-     if(Number(count.rows[0].count)>=200){await client.query('ROLLBACK');return fail(409);}
-     row=await client.query(`INSERT INTO jsb_private.taiso_drafts(owner_id,id,title,catalogue_version,catalogue_generation,settings,snapshot,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,${clock},${clock}) RETURNING ${fields}`,[actor.id,randomBytes(16).toString('hex'),...data]);
+     // A stable owner-scoped creation key makes a lost response safe to retry.
+     // The account row lock serializes concurrent attempts. Never update an
+     // existing record via this path, even if its contents have since changed.
+     const newId=creationKey?createHash('sha256').update('jsb-taiso-local-create-v1:'+actor.id+':'+creationKey).digest('hex').slice(0,32):randomBytes(16).toString('hex');
+     if(creationKey){
+      const existing=await client.query(`SELECT ${fields},(revision=1 AND title=$3 AND catalogue_version=$4 AND catalogue_generation=$5 AND settings=$6::jsonb) AS matches FROM jsb_private.taiso_drafts WHERE owner_id=$1 AND id=$2 FOR UPDATE`,[actor.id,newId,...data.slice(0,4)]);
+      if(existing.rowCount){
+       if(!existing.rows[0].matches){await client.query('ROLLBACK');return fail(409);}
+       const {matches,...saved}=existing.rows[0];row={rowCount:1,rows:[saved]};
+      }
+     }
+     if(!row){
+      const count=await client.query('SELECT count(*) FROM jsb_private.taiso_drafts WHERE owner_id=$1',[actor.id]);
+      if(Number(count.rows[0].count)>=200){await client.query('ROLLBACK');return fail(409);}
+      row=await client.query(`INSERT INTO jsb_private.taiso_drafts(owner_id,id,title,catalogue_version,catalogue_generation,settings,snapshot,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,${clock},${clock}) RETURNING ${fields}`,[actor.id,newId,...data]);
+     }
     }else{
      row=await client.query(`UPDATE jsb_private.taiso_drafts SET title=$3,catalogue_version=$4,catalogue_generation=$5,settings=$6,snapshot=$7,validated_at=NULL,revision=revision+1,updated_at=GREATEST(updated_at,${clock}) WHERE owner_id=$1 AND id=$2 AND revision=$8 RETURNING ${fields}`,[actor.id,id,...data,revision]);
     }
