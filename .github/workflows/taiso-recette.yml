@@ -11,3 +11,4 @@ jobs:
         with:
           node-version: '22'
       - run: node qa/generateur-taiso.cjs
+      - run: node --test tests/taiso-offline-create.test.cjs
