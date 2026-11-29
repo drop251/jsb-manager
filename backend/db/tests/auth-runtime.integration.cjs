@@ -86,6 +86,9 @@ test('Runtime PostgreSQL : parcours HTTP publics et MFA administrateur',async()=
   assert.equal((await adm('/api/admin/accounts/list',{role:'admin'},signed.cookie)).status,400);
   assert.equal((await adm('/api/admin/accounts/list',{offset:1},signed.cookie)).status,400);
   assert.equal((await adm('/api/admin/accounts/list',{status:'deleted'},signed.cookie)).status,400);
+  assert.equal((await adm('/api/admin/accounts/list',{query:adminEmail},signed.cookie)).body.accounts.total,0);
+  assert.equal((await adm('/api/admin/accounts/list',{query:'_',offset:25},signed.cookie)).body.accounts.items.length,0);
+  assert.equal((await adm('/api/admin/accounts/list',{ownerId:adminId},signed.cookie)).status,400);
   const overview=await adm('/api/admin/overview',undefined,signed.cookie);
   assert.equal(overview.status,200);assert.equal(overview.body.ok,true);
   assert.equal(overview.body.overview.accounts.active,1);
