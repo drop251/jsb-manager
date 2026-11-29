@@ -23,7 +23,7 @@ const label=role=>({coach:'Coach',individual:'Particulier',admin:'Administrateur
 const workspace=document.querySelector('#workspace');
 const accountTools=document.querySelector('.account-tools');
 let settingsOpen=false;
-const workspacePages={"common":[["accounts","Comptes plateforme","Coach et Particulier",["Comptes Coach","Comptes Particulier","Suspension et réactivation — à raccorder"]],["stats","Statistiques","Indicateurs agrégés uniquement",["Comptes actifs","Inscriptions","Usage agrégé"]],["catalogue","Catalogue de référence","Référentiels indépendants",["Judo — base non validée","Taïso — référentiel à raccorder","Historique des versions"]],["legal","Documents légaux","CGU et confidentialité",["CGU","Politique de confidentialité","CGV — désactivées"]],["tests","Tests des générateurs","Recette isolée",["Judo","Taïso"]],["maintenance","Maintenance","Sécurité et messagerie",["État du serveur","Diagnostic e-mail — non raccordé","Journal administratif","Sauvegardes plateforme"]]]};
+const workspacePages={"common":[["accounts","Comptes plateforme","Coach et Particulier",["Comptes Coach","Comptes Particulier","Gestion administrative"]],["stats","Statistiques","Indicateurs agrégés uniquement",["Comptes actifs","Inscriptions","Usage agrégé"]],["catalogue","Catalogue de référence","Référentiels indépendants",["Judo — base non validée","Taïso — référentiel à raccorder","Historique des versions"]],["legal","Documents légaux","CGU et confidentialité",["CGU","Politique de confidentialité","CGV — désactivées"]],["tests","Tests des générateurs","Recette isolée",["Judo","Taïso"]],["maintenance","Maintenance","Sécurité et messagerie",["État du serveur","Diagnostic e-mail — non raccordé","Journal administratif","Sauvegardes plateforme"]]]};
 let workspaceIdentity=null,adminCollapsed=false,adminMenuOpen=false;
 const adminNarrow=matchMedia('(max-width:859px)');
 function syncAdminNav(){
@@ -203,7 +203,7 @@ function renderWorkspace(){
   if(busy||workspaceIdentity!==identity)return;
   if(key===current){adminMenuOpen=false;syncAdminNav();return;}
   if(key==='settings'){settings();return;}
-  home(key==='home');
+  home(key==='home',key==='home');
   if(key!=='home')workspace.querySelector('[data-workspace-page="'+key+'"]')?.click();
  }
  function navigation(current){
@@ -277,14 +277,103 @@ function renderWorkspace(){
   accountTools.hidden=section!=='account';paint(status.textContent);
   window.scrollTo(0,0);heading.focus({preventScroll:true});
  }
- function home(focus=false){
+ function accountsPanel(detail){
+  const panel=element('section');panel.className='admin-accounts';panel.id='admin-accounts';
+  const form=element('form');form.className='admin-accounts-filters';
+  function field(id,title,input){const label=element('label',title);label.htmlFor=id;input.id=id;const wrap=element('div');wrap.append(label,input);return wrap;}
+  const search=element('input');search.type='search';search.maxLength=254;search.placeholder='Adresse e-mail';search.autocomplete='off';
+  const role=element('select'),state=element('select');
+  for(const [key,name] of [['all','Tous les rôles'],['coach','Coach'],['individual','Particulier']]){const option=element('option',name);option.value=key;role.append(option);}
+  for(const [key,name] of [['all','Tous les statuts'],['active','Actif'],['pending','À confirmer'],['suspended','Suspendu']]){const option=element('option',name);option.value=key;state.append(option);}
+  const submit=element('button','Rechercher');submit.type='submit';form.append(field('account-query','Recherche',search),field('account-role','Rôle',role),field('account-state','Statut',state),submit);
+  const feedback=element('p');feedback.id='admin-accounts-status';feedback.setAttribute('role','status');
+  const results=element('div');results.id='admin-accounts-results';
+  const navigation=element('div');navigation.className='admin-accounts-pagination';
+  const previous=element('button','Précédent'),next=element('button','Suivant');previous.type=next.type='button';previous.disabled=next.disabled=true;navigation.append(previous,next);
+  panel.append(form,feedback,results,navigation);
+  let run=0,offset=0,total=0,filters={query:'',role:'all',status:'all'};
+  const live=()=>!busy&&workspaceIdentity===identity&&detail.isConnected&&session?.account?.id===account.id;
+  const count=v=>Number.isSafeInteger(v)&&v>=0;
+  async function load(position){
+   if(!live())return;
+   const request=++run;previous.disabled=next.disabled=true;results.replaceChildren();feedback.textContent='Chargement des comptes…';
+   try{
+    const response=await fetch(location.origin+'/api/admin/accounts/list',{method:'POST',credentials:'same-origin',mode:'same-origin',referrer:location.origin+'/',referrerPolicy:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify({...filters,offset:position})});
+    if(!live()||request!==run)return;
+    if(response.status===401){void refresh();return;}
+    if(response.status===403)throw Error('Accès refusé');
+    if(!response.ok)throw Error('indisponible');
+    const data=await response.json(),a=data.accounts;
+    if(!live()||request!==run)return;
+    if(data.ok!==true||!count(a?.total)||a.offset!==position||a.limit!==25||!Array.isArray(a.items)||a.items.length>25||a.items.some(x=>typeof x.id!=='string'||!/^[a-f0-9]{32}$/.test(x.id)||typeof x.email!=='string'||x.email.length>254||!['coach','individual'].includes(x.role)||!['active','pending','suspended'].includes(x.status)||typeof x.emailVerified!=='boolean'||!count(Number(x.createdAt))))throw Error('invalide');
+    total=a.total;offset=position;feedback.textContent=total+' compte(s) · '+(a.items.length?String(offset+1)+'–'+String(offset+a.items.length):'aucun résultat');
+    if(!a.items.length)results.append(element('p','Aucun compte correspondant.'));
+    const list=element('div');list.className='admin-account-list';
+    for(const entry of a.items){
+     const card=element('article');card.className='admin-account-row';
+     const primary=element('div');primary.append(element('strong',entry.email),element('small',entry.role==='coach'?'Coach':'Particulier'));
+     const status=element('span',({active:'Actif',pending:'À confirmer',suspended:'Suspendu'})[entry.status]);status.className='admin-account-state';status.dataset.state=entry.status;
+     const date=element('small','Inscription : '+new Date(Number(entry.createdAt)).toLocaleDateString('fr-FR')+' · E-mail '+(entry.emailVerified?'vérifié':'non vérifié'));
+     card.append(primary,status,date);list.append(card);
+    }
+    results.append(list);previous.disabled=offset===0;next.disabled=offset+25>=total||offset>=1000000;
+   }catch{if(live()&&request===run)feedback.textContent='Liste indisponible. Relancez la recherche.';}
+  }
+  form.addEventListener('submit',e=>{e.preventDefault();filters={query:search.value.trim(),role:role.value,status:state.value};void load(0);});
+  previous.addEventListener('click',()=>void load(Math.max(0,offset-25)));next.addEventListener('click',()=>void load(offset+25));
+  queueMicrotask(()=>void load(0));return panel;
+ }
+ function overviewPanel(){
+  const panel=element('section');panel.className='admin-overview';panel.id='admin-overview';
+  const heading=element('h3','Vue d’ensemble'),reloadOverview=element('button','Actualiser');reloadOverview.type='button';reloadOverview.id='admin-overview-refresh';
+  const top=element('div');top.className='admin-overview-heading';top.append(heading,reloadOverview);
+  const state=element('p');state.id='admin-overview-status';state.setAttribute('role','status');
+  const content=element('div');content.className='admin-overview-content';
+  panel.append(top,state,content);
+  const valid=()=>!busy&&workspaceIdentity===identity&&panel.isConnected&&session?.account?.id===account.id;
+  const count=v=>Number.isSafeInteger(v)&&v>=0;
+  const version=v=>typeof v==='string'&&/^[A-Za-z0-9_.-]{1,80}$/.test(v);
+  async function load(){
+   if(!valid()||reloadOverview.disabled)return;
+   reloadOverview.disabled=true;state.textContent='Chargement des indicateurs…';content.replaceChildren();
+   try{
+    const response=await fetch(location.origin+'/api/admin/overview',{credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json'}});
+    if(!valid())return;
+    if(response.status===401){void refresh();return;}
+    if(response.status===403)throw Error('Accès refusé');
+    if(!response.ok)throw Error('indisponible');
+    const data=await response.json(),o=data.overview,a=o?.accounts;
+    if(!valid())return;
+    if(data.ok!==true||!count(o?.at)||!a||!['active','coaches','individuals','pending','suspended','recent'].every(k=>count(a[k]))||a.active!==a.coaches+a.individuals||!count(o.openRights)||!Array.isArray(o.catalogues)||o.catalogues.length!==2||new Set(o.catalogues.map(c=>c?.discipline)).size!==2||o.catalogues.some(c=>!['taiso','judo'].includes(c.discipline)||!count(c.count)||typeof c.journaled!=='boolean'||(c.version!==null&&!version(c.version)))||!Array.isArray(o.events)||o.events.length>8||o.events.some(e=>!['taiso','judo'].includes(e?.discipline)||!version(e.version)||!['publication','restoration'].includes(e.kind)||!count(Number(e.at))))throw Error('Données invalides');
+    const kpis=element('div');kpis.className='admin-kpis';
+    for(const [name,value,detail,icon] of [['Comptes actifs',a.active,a.coaches+' coach(s) · '+a.individuals+' particulier(s)','accounts'],['Inscriptions sur 30 jours',a.recent,'Comptes non supprimés','accounts'],['Comptes à confirmer',a.pending,a.suspended+' suspendu(s)','settings'],['Demandes RGPD ouvertes',o.openRights,'À traiter dans Documents','legal']]){
+     const card=element('div');card.className='admin-kpi';card.append(navIcon(icon),element('span',name),element('strong',String(value)),element('small',detail));kpis.append(card);
+    }
+    const catalogue=element('section');catalogue.className='admin-overview-card';catalogue.append(element('h3','Catalogues actifs'));
+    for(const c of o.catalogues){const row=element('div');row.className='admin-overview-row';row.append(element('strong',c.discipline==='taiso'?'Taïso':'Judo'),element('span',c.version===null?'Aucune version active':!c.journaled?'Version non journalisée : '+c.version:c.version+' · '+c.count+' fiche(s)'));catalogue.append(row);}
+    const activity=element('section');activity.className='admin-overview-card';activity.append(element('h3','Activité récente des catalogues'));
+    if(!o.events.length)activity.append(element('p','Aucune publication ou restauration journalisée.'));
+    for(const e of o.events){const row=element('div');row.className='admin-overview-row';row.append(element('strong',(e.kind==='publication'?'Publication':'Restauration')+' · '+(e.discipline==='taiso'?'Taïso':'Judo')),element('span',e.version+' · '+new Date(Number(e.at)).toLocaleString('fr-FR')));activity.append(row);}
+    const services=element('section');services.className='admin-overview-card';services.append(element('h3','État des services'),element('p','API Admin et lecture PostgreSQL : confirmées par cette réponse.'),element('p','Manager, Render et GitHub : supervision externe non raccordée.'));
+    const grid=element('div');grid.className='admin-overview-grid';grid.append(catalogue,activity,services);
+    content.append(kpis,grid);state.textContent='Indicateurs actualisés le '+new Date(o.at).toLocaleString('fr-FR')+'.';
+   }catch{if(valid())state.textContent='Indicateurs indisponibles. Réessayez sans supposer de valeurs.';}
+   finally{if(valid())reloadOverview.disabled=false;}
+  }
+  reloadOverview.addEventListener('click',()=>void load());
+  // Avoid starting a request for the temporary home used by navigation.
+  queueMicrotask(()=>void load());return panel;
+ }
+ function home(focus=false,load=true){
   if(busy||workspaceIdentity!==identity)return;
   settingsOpen=false;
   accountTools.hidden=true;
   setWorkspaceView(...navigation('home'));
   const heading=element('h2','Tableau de bord Administrateur');heading.tabIndex=-1;
   const intro=element('div');intro.className='workspace-hero';intro.append(heading,element('p','Administration de la plateforme'));workspace.append(intro);
-  const summary=element('section');summary.className='workspace-overview';summary.append(element('strong','Préproduction privée'),element('p','Contrôle des catalogues et documents juridiques. Publication selon autorisation serveur. Les autres services restent à raccorder.'));workspace.append(summary,element('h3','Services administratifs'));
+  const summary=element('section');summary.className='workspace-overview';summary.append(element('strong','Préproduction privée'),element('p','Contrôle des catalogues et documents juridiques. Publication selon autorisation serveur. Les autres services restent à raccorder.'));workspace.append(summary);
+  if(load)workspace.append(overviewPanel());
+  workspace.append(element('h3','Services administratifs'));
   const grid=element('div');grid.className='workspace-grid blocs raccourcis';
   for(const [key,title,description,sections] of items){
    const button=element('button');button.type='button';button.dataset.workspacePage=key;
@@ -298,6 +387,9 @@ function renderWorkspace(){
     const back=element('button','Retour à l’accueil');back.type='button';back.id='workspace-back';back.className='workspace-return';back.prepend(navIcon('retour'));back.addEventListener('click',()=>home(true));detail.append(back);
     setWorkspaceView(...navigation(key),detail);window.scrollTo(0,0);h.focus({preventScroll:true});
     if(key==='legal'){const panel=legalView({client,account,admin:true,live:()=>!busy&&workspaceIdentity===identity&&detail.isConnected});protectSwipeEditor(panel);list.replaceWith(panel);detail.querySelector('p')?.replaceWith(element('p','Consultation et préparation des documents juridiques. Publication verrouillée.'));}
+    if(key==='accounts'){
+     list.replaceWith(accountsPanel(detail));detail.querySelector('p')?.replaceWith(element('p','Consultation administrative des comptes Coach et Particulier. Aucune donnée privée de pratique.'));
+    }
     if(key==='catalogue'){
      const block=element('section');block.className='workspace-detail';protectSwipeEditor(block);
      block.append(element('h3','Contrôle d’un fichier'),element('p','Analyse JSON ou Excel selon le modèle Judo ou Taïso. Le classeur Taïso provisoire reste réservé à la recette. Toute publication nécessite une confirmation distincte.'));
@@ -380,7 +472,8 @@ function renderWorkspace(){
            if(before.state!=='signed-in'||before.account.id!==account.id||before.account.role!=='admin'){void refresh();return;}
            const response=await fetch(location.origin+'/api/admin/catalogue/publish',{method:'POST',credentials:'same-origin',mode:'same-origin',referrer:location.origin+'/',referrerPolicy:'same-origin',cache:'no-store',redirect:'error',headers:{'Accept':'application/json','Content-Type':'application/json'},body:JSON.stringify({...body,receipt:confirmation.receipt,confirmed:attest.checked,confirmationVersion:typed.value})});
            if(!live()||run!==generation)return;
-           if(response.status===401||response.status===403){void refresh();return;}
+           if(response.status===401){void refresh();return;}
+    if(response.status===403)throw Error('Accès refusé');
            if(response.status===409){state.textContent='Confirmation expirée ou catalogue modifié. Relancez l’analyse.';return;}
            if(response.status===400||response.status===429){state.textContent='Publication refusée. Relancez l’analyse avant toute nouvelle tentative.';return;}
            if(!response.ok)throw Error('Publication non confirmée');
@@ -493,10 +586,23 @@ function paint(message){
 }
 async function refresh(){
  if(busy){refreshPending=true;return;}
+ // Preserve only a navigation key in memory, never account data, form contents or credentials.
+ const previous=session?.state==='signed-in'?{id:session.account.id,page:workspace.querySelector('.jsb-nav [aria-current="page"]')?.dataset.navPage}:null;
  busy=true;session=null;clearSecrets();paint('Vérification de la session…');
- try{session=await client.session();paint(session.state==='signed-in'?'Session vérifiée : '+label(session.account.role)+'.':'Connectez-vous à votre compte.');}
- catch{paint('Serveur indisponible. Connexion verrouillée.');}
- finally{busy=false;paint(status.textContent);if(refreshPending){refreshPending=false;void refresh();}}
+ let message='Serveur indisponible. Connexion verrouillée.';
+ try{
+  do{
+   refreshPending=false;
+   session=await client.session();
+  }while(refreshPending);
+  message=session.state==='signed-in'?'Session vérifiée : '+label(session.account.role)+'.':'Connectez-vous à votre compte.';
+ }catch{session=null;refreshPending=false;}
+ finally{
+  busy=false;paint(message);
+  if(previous&&session?.state==='signed-in'&&session.account.id===previous.id&&previous.page&&previous.page!=='home'){
+   workspace.querySelector('[data-nav-page="'+previous.page+'"]')?.click();
+  }
+ }
 }
 async function transition(operation){
  if(busy||!session)return;
