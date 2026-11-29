@@ -83,6 +83,26 @@ function planFromCandidates(selection,criteria,{minutes,seed,objective='',format
   return e&&momentsDe(e).includes('Corps de séance')&&compatibleFormat(e,block.name);
  }
  const itemMap=new Map(items.map(e=>[e.id,e]));
+ // Manual non-body edits use the same moment and mobility predicates as the
+ // generator, but deliberately never fall back from stretching to relaxation.
+ const isCalm=e=>/respir|relax|savasana|calme|meteo|doudou|dort|boule|recuperation|jambes au mur/.test(sa(e.nom+' '+e.description));
+ function phaseAllowed(e,phase){
+  if(!e)return false;
+  if(phase.name==='Mobilité')return estMobilite(e);
+  if(phase.name==='Échauffement')return momentsDe(e).includes('Échauffement')&&!estMobilite(e);
+  if(phase.name==='Retour au calme')return momentsDe(e).includes('Fin de séance')&&isCalm(e);
+  if(phase.name==='Étirements')return momentsDe(e).includes('Fin de séance')&&!isCalm(e)&&/etir|stretch|assoupl/.test(sa(e.categorie+' '+e.nom+' '+e.sousFamille));
+  return false;
+ }
+ function phaseTarget(p){
+  if(p.name==='Mobilité')return Math.max(1,routine.length);
+  if(p.name==='Échauffement')return Math.min(p.minutes,Math.min(4,Math.max(3,Math.round(p.minutes/2))));
+  return Math.min(p.minutes,Math.max(1,Math.round(p.minutes/4)));
+ }
+ function phaseCanAdd(p){return p.name!=='Corps de séance'&&p.exercises.length<Math.min(p.minutes,p.name==='Mobilité'?3:Math.max(phaseTarget(p),1));}
+ function refillPhase(p){
+  if(p.exercises.length>=phaseTarget(p)&&p.exercises.reduce((n,e)=>n+e.allocationMinutes,0)===p.minutes){removedPhases.delete(p.name);refilledPhases.add(p.name);}
+ }
  function fromSource(source,allocationMinutes){
   const prescription=criteria.mode==='Durée'?{mode:'Durée',effortSeconds:Number(source.details.effortSeconds)}:{mode:'Répétitions',repetitions:Number(source.details.repetitions)};
   return {reference:source.reference,name:source.name,family:source.family,allocationMinutes,dosage:source.details.dosage,prescription,safety:source.details.safety,description:source.details.executionDescription,successCriteria:source.details.successCriteria,easier:source.details.easier,harder:source.details.harder,equipment:source.details.equipment,accessibility:source.details.accessibility};
@@ -97,10 +117,17 @@ function planFromCandidates(selection,criteria,{minutes,seed,objective='',format
   if(!op||typeof op!=='object'||Array.isArray(op)||!['remove','up','down','replace','add'].includes(op.action)||
    Object.keys(op).some(k=>!['action','phase','reference','replacement','block'].includes(k))||
    typeof op.phase!=='string'||typeof op.reference!=='string'||
-   (op.action==='replace'?typeof op.replacement!=='string':Object.hasOwn(op,'replacement'))||(op.action==='add'?typeof op.block!=='string':Object.hasOwn(op,'block')))return null;
+   (op.action==='replace'?typeof op.replacement!=='string':Object.hasOwn(op,'replacement'))||(op.action==='add'?(op.phase==='Corps de séance'?typeof op.block!=='string':Object.hasOwn(op,'block')):Object.hasOwn(op,'block')))return null;
   const phase=phases.find(p=>p.name===op.phase);
   if(!phase)return null;
   if(op.action==='add'){
+   if(phase.name!=='Corps de séance'){
+    if(!phaseCanAdd(phase)||allUsed().has(op.reference)||!phaseAllowed(itemMap.get(op.reference),phase))return null;
+    const allocations=repartirDurees(phase.minutes,phase.exercises.length+1);
+    phase.exercises.forEach((e,i)=>{e.allocationMinutes=allocations[i];});
+    phase.exercises.push(fromSource(byReference.get(op.reference),allocations.at(-1)));
+    refillPhase(phase);continue;
+   }
    const block=phase.blocks.find(b=>b.name===op.block);
    if(!canAdd(phase,block)||allUsed().has(op.reference)||!replacementAllowed(itemMap.get(op.reference),block))return null;
    // Rebalance only this block's indicative minute allocations. The exact
@@ -120,13 +147,9 @@ function planFromCandidates(selection,criteria,{minutes,seed,objective='',format
   const block=phase.blocks.find(b=>b.references.includes(op.reference));
   if(phase.name==='Corps de séance'&&!block)return null;
   if(op.action==='replace'){
-   // Only the body blocks support replacement at this stage. No guessing
-   // of a warm-up, mobility or recovery role from an arbitrary reference.
-   if(!block||allUsed().has(op.replacement)||!replacementAllowed(itemMap.get(op.replacement),block))return null;
-   const source=byReference.get(op.replacement),old=phase.exercises[i];
-   const prescription=criteria.mode==='Durée'?{mode:'Durée',effortSeconds:Number(source.details.effortSeconds)}:{mode:'Répétitions',repetitions:Number(source.details.repetitions)};
-   phase.exercises[i]={reference:source.reference,name:source.name,family:source.family,allocationMinutes:old.allocationMinutes,dosage:source.details.dosage,prescription,safety:source.details.safety,description:source.details.executionDescription,successCriteria:source.details.successCriteria,easier:source.details.easier,harder:source.details.harder,equipment:source.details.equipment,accessibility:source.details.accessibility};
-   block.references[block.references.indexOf(op.reference)]=op.replacement;
+   if(allUsed().has(op.replacement)||!(block?replacementAllowed(itemMap.get(op.replacement),block):phaseAllowed(itemMap.get(op.replacement),phase)))return null;
+   phase.exercises[i]=fromSource(byReference.get(op.replacement),phase.exercises[i].allocationMinutes);
+   if(block)block.references[block.references.indexOf(op.reference)]=op.replacement;
   }else if(op.action==='remove'){
    phase.exercises.splice(i,1);
    if(block)block.references.splice(block.references.indexOf(op.reference),1);
@@ -141,6 +164,10 @@ function planFromCandidates(selection,criteria,{minutes,seed,objective='',format
  }
  for(const phase of phases){
   phase.unallocatedMinutes=phase.minutes-phase.exercises.reduce((n,e)=>n+e.allocationMinutes,0);
+  if(phase.name!=='Corps de séance'){
+   phase.alternatives=items.filter(e=>!allUsed().has(e.id)&&phaseAllowed(e,phase)).slice(0,12).map(e=>({reference:e.id,name:e.nom}));
+   phase.canAdd=phaseCanAdd(phase)&&phase.alternatives.length>0;
+  }
   for(const block of phase.blocks){
    const blockSettings=format==='Mixte'?(block.name==='Circuit'?settings?.circuit:settings?.pilates):settings;
    block.organization=blockOrganization(block.name,criteria.mode,blockSettings,phase.exercises.filter(e=>block.references.includes(e.reference)),block.minutes);
@@ -149,7 +176,7 @@ function planFromCandidates(selection,criteria,{minutes,seed,objective='',format
    block.canAdd=canAdd(phase,block)&&block.alternatives.length>0;
   }
  }
- const missing=proposal.manques.filter(name=>!refilledPhases.has(name));
+ const missing=proposal.manques.filter(name=>!refilledPhases.has(name)&&!(refilledPhases.has('Mobilité')&&name.startsWith('routine de mobilité')));
  for(const name of removedPhases)if(!missing.includes(name))missing.push(name);
  const body=phases.find(p=>p.name==='Corps de séance');
  if(body&&(!body.blocks.length||(!settings&&body.exercises.length<Math.max(3,Math.round(body.minutes/5)))||body.blocks.some(b=>b.organization.state==='incomplete')||(format==='Mixte'&&body.blocks.length!==2))&&!missing.includes(body.name))missing.push(body.name);
