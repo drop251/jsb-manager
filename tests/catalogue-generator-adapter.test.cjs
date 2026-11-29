@@ -203,3 +203,28 @@ test('Edition Taïso : rejeu déterministe, références autorisées et recalcul
   {action:'remove',phase:body.name,reference:'unknown'}
  ])assert.equal(generateTaisoDraft(items,criteria,{...options,edits:[invalid]}),null,JSON.stringify(invalid));
 });
+
+test('Edition Taïso : ajout manuel dans un bloc compatible et restitution du budget',()=>{
+ const {generateTaisoDraft}=require('../core/taiso-versioned-planner.cjs');
+ const items=Array.from({length:10},(_,i)=>fixture('taiso',{reference:'JSB-TAISO-ADD-'+i,name:'Fixture '+i,classification:'Renforcement',moment:'Corps de séance',dosageMode:'Durée et répétitions',effortSeconds:'20',repetitions:'8',dosage:'8 répétitions ou 20 s'}));
+ items.push(fixture('taiso',{reference:'JSB-TAISO-ADD-BLOCKED',moment:'Corps de séance',restrictions:'Candidat à la recette'}));
+ const options={minutes:60,seed:42,format:'Circuit',organization:{stations:4,rounds:3,recoverySeconds:20,repWindowSeconds:30,roundRestSeconds:60}};
+ const original=JSON.stringify(items),base=generateTaisoDraft(items,criteria,options),body=base.phases[2],block=body.blocks[0];
+ assert.equal(block.canAdd,false);
+ const removed={action:'remove',phase:body.name,reference:block.references[0]};
+ const partial=generateTaisoDraft(items,criteria,{...options,edits:[removed]});
+ assert.equal(partial.phases[2].blocks[0].canAdd,true);
+ const add={action:'add',phase:body.name,block:block.name,reference:partial.phases[2].blocks[0].alternatives[0].reference};
+ const restored=generateTaisoDraft(items,criteria,{...options,edits:[removed,add]});
+ assert.equal(restored.phases[2].exercises.length,4);
+ assert.equal(restored.phases[2].unallocatedMinutes,0);
+ assert.equal(restored.phases[2].blocks[0].organization.state,'budgeted');
+ assert.equal(restored.phases[2].blocks[0].canAdd,false);
+ assert.equal(restored.organizationPending,false);
+ assert.ok(!restored.missing.includes(body.name));
+ assert.equal(restored.phases[2].exercises.find(e=>e.reference===add.reference).prescription.repetitions,8);
+ assert.deepEqual(generateTaisoDraft(items,criteria,{...options,edits:[removed,add]}),restored);
+ assert.equal(JSON.stringify(items),original);
+ for(const invalid of [{...add,reference:'JSB-TAISO-ADD-BLOCKED'},{...add,reference:block.references[1]},{...add,block:'unknown'},{...add,phase:'Mobilité'}])assert.equal(generateTaisoDraft(items,criteria,{...options,edits:[removed,invalid]}),null);
+ assert.equal(generateTaisoDraft(items,criteria,{...options,edits:[add]}),null);
+});

@@ -461,6 +461,16 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
     await page.getByRole('button',{name:'Retirer Fixture compatible',exact:true}).click();
     await page.locator('#taiso-candidate-result').filter({hasText:'Modification appliquée au brouillon en cours'}).waitFor({state:'visible',timeout:15000});
     assert.equal(await page.getByRole('button',{name:'Retirer Fixture compatible',exact:true}).count(),0);
+    const addPicker=page.locator('#taiso-candidate-result select[aria-label^="Ajouter un exercice au bloc "]');
+    await addPicker.waitFor({state:'visible'});
+    await addPicker.selectOption('JSB-TAISO-CANDIDATE-CI');
+    await page.getByRole('button',{name:/^Ajouter au bloc /}).click();
+    await page.getByRole('button',{name:'Retirer Fixture compatible',exact:true}).waitFor();
+    assert.match(await page.locator('#taiso-candidate-result').innerText(),/8 répétitions/);
+    assert.equal((await pool.query('SELECT revision FROM jsb_private.taiso_drafts WHERE owner_id=$1 AND id=$2',[ids.coach,savedRow.id])).rows[0].revision,2);
+    await page.getByRole('button',{name:'Annuler la dernière modification',exact:true}).click();
+    await page.locator('#taiso-candidate-result').filter({hasText:'Dernière modification annulée'}).waitFor({state:'visible',timeout:15000});
+    assert.equal(await page.getByRole('button',{name:'Retirer Fixture compatible',exact:true}).count(),0);
     await page.getByRole('button',{name:'Annuler la dernière modification',exact:true}).click();
     await page.locator('#taiso-candidate-result').filter({hasText:'Dernière modification annulée'}).waitFor({state:'visible',timeout:15000});
     await page.getByRole('button',{name:'Retirer Fixture compatible',exact:true}).waitFor();

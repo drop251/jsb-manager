@@ -77,18 +77,44 @@ function planFromCandidates(selection,criteria,{minutes,seed,objective='',format
  // Edits are replayed from the original seed on the server. They never
  // carry exercise text, prescriptions, or private data from the client.
  const removedPhases=new Set();
+ const refilledPhases=new Set();
  const allUsed=()=>new Set(phases.flatMap(p=>p.exercises.map(e=>e.reference)));
  function replacementAllowed(e,block){
   return e&&momentsDe(e).includes('Corps de séance')&&compatibleFormat(e,block.name);
  }
  const itemMap=new Map(items.map(e=>[e.id,e]));
+ function fromSource(source,allocationMinutes){
+  const prescription=criteria.mode==='Durée'?{mode:'Durée',effortSeconds:Number(source.details.effortSeconds)}:{mode:'Répétitions',repetitions:Number(source.details.repetitions)};
+  return {reference:source.reference,name:source.name,family:source.family,allocationMinutes,dosage:source.details.dosage,prescription,safety:source.details.safety,description:source.details.executionDescription,successCriteria:source.details.successCriteria,easier:source.details.easier,harder:source.details.harder,equipment:source.details.equipment,accessibility:source.details.accessibility};
+ }
+ function canAdd(phase,block){
+  if(phase.name!=='Corps de séance'||!block||block.references.length>=block.minutes)return false;
+  const blockSettings=format==='Mixte'?(block.name==='Circuit'?settings?.circuit:settings?.pilates):settings;
+  const target=requestedCount(block.name,blockSettings);
+  return target==null||block.references.length<target;
+ }
  for(const op of edits){
-  if(!op||typeof op!=='object'||Array.isArray(op)||!['remove','up','down','replace'].includes(op.action)||
-   Object.keys(op).some(k=>!['action','phase','reference','replacement'].includes(k))||
+  if(!op||typeof op!=='object'||Array.isArray(op)||!['remove','up','down','replace','add'].includes(op.action)||
+   Object.keys(op).some(k=>!['action','phase','reference','replacement','block'].includes(k))||
    typeof op.phase!=='string'||typeof op.reference!=='string'||
-   (op.action==='replace'?typeof op.replacement!=='string':Object.hasOwn(op,'replacement')))return null;
+   (op.action==='replace'?typeof op.replacement!=='string':Object.hasOwn(op,'replacement'))||(op.action==='add'?typeof op.block!=='string':Object.hasOwn(op,'block')))return null;
   const phase=phases.find(p=>p.name===op.phase);
   if(!phase)return null;
+  if(op.action==='add'){
+   const block=phase.blocks.find(b=>b.name===op.block);
+   if(!canAdd(phase,block)||allUsed().has(op.reference)||!replacementAllowed(itemMap.get(op.reference),block))return null;
+   // Rebalance only this block's indicative minute allocations. The exact
+   // source prescription and explicit organization remain authoritative.
+   const source=byReference.get(op.reference),existing=phase.exercises.filter(e=>block.references.includes(e.reference));
+   const last=phase.exercises.findLastIndex(e=>block.references.includes(e.reference));
+   const index=last>=0?last+1:phase.blocks.slice(0,phase.blocks.indexOf(block)).reduce((n,b)=>n+b.references.length,0);
+   const allocations=repartirDurees(block.minutes,existing.length+1);
+   existing.forEach((e,i)=>{e.allocationMinutes=allocations[i];});
+   phase.exercises.splice(index,0,fromSource(source,allocations[existing.length]));
+   block.references.push(op.reference);
+   if(phase.exercises.reduce((n,e)=>n+e.allocationMinutes,0)===phase.minutes){removedPhases.delete(phase.name);refilledPhases.add(phase.name);}
+   continue;
+  }
   const i=phase.exercises.findIndex(e=>e.reference===op.reference);
   if(i<0)return null;
   const block=phase.blocks.find(b=>b.references.includes(op.reference));
@@ -104,7 +130,7 @@ function planFromCandidates(selection,criteria,{minutes,seed,objective='',format
   }else if(op.action==='remove'){
    phase.exercises.splice(i,1);
    if(block)block.references.splice(block.references.indexOf(op.reference),1);
-   removedPhases.add(phase.name);
+   removedPhases.add(phase.name);refilledPhases.delete(phase.name);
   }else{
    const j=i+(op.action==='up'?-1:1);
    if(j<0||j>=phase.exercises.length||(block&&!block.references.includes(phase.exercises[j].reference)))return null;
@@ -120,9 +146,10 @@ function planFromCandidates(selection,criteria,{minutes,seed,objective='',format
    block.organization=blockOrganization(block.name,criteria.mode,blockSettings,phase.exercises.filter(e=>block.references.includes(e.reference)),block.minutes);
    // Choices are bounded, are not prescriptions, and are rechecked on use.
    block.alternatives=items.filter(e=>!allUsed().has(e.id)&&replacementAllowed(e,block)).slice(0,12).map(e=>({reference:e.id,name:e.nom}));
+   block.canAdd=canAdd(phase,block)&&block.alternatives.length>0;
   }
  }
- const missing=[...proposal.manques];
+ const missing=proposal.manques.filter(name=>!refilledPhases.has(name));
  for(const name of removedPhases)if(!missing.includes(name))missing.push(name);
  const body=phases.find(p=>p.name==='Corps de séance');
  if(body&&(!body.blocks.length||(!settings&&body.exercises.length<Math.max(3,Math.round(body.minutes/5)))||body.blocks.some(b=>b.organization.state==='incomplete')||(format==='Mixte'&&body.blocks.length!==2))&&!missing.includes(body.name))missing.push(body.name);

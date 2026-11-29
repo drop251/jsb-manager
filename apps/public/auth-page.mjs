@@ -507,6 +507,16 @@ function renderWorkspace(){
              if(o.plannedSeconds!==null)section.append(element('p','Organisation prévue : '+o.plannedSeconds+' s · '+(o.remainingSeconds<0?'Dépassement : '+(-o.remainingSeconds):'Temps restant : '+o.remainingSeconds)+' s'));
              const messages={'organization-not-configured':'Paramètres à renseigner','insufficient-stations':'Nombre de stations insuffisant','incompatible-tabata-prescription':'Prescription Tabata incompatible','budget-exceeded':'Budget du bloc dépassé'};
              for(const issue of o.issues)section.append(element('p',messages[issue]||'Organisation à vérifier'));
+             if(block.canAdd&&block.alternatives?.length){
+              const controls=element('div');controls.className='exercise-group session-actions';
+              const picker=element('select');picker.setAttribute('aria-label','Ajouter un exercice au bloc '+block.name);
+              const placeholder=element('option','Choisir un exercice compatible');placeholder.value='';picker.append(placeholder);
+              for(const candidate of block.alternatives){const option=element('option',candidate.name);option.value=candidate.reference;picker.append(option);}
+              const add=element('button','Ajouter au bloc '+block.name);add.type='button';add.disabled=true;picker.disabled=(planSettings.edits||[]).length>=60;
+              picker.addEventListener('change',()=>{add.disabled=picker.disabled||!picker.value;});
+              add.addEventListener('click',()=>{if(!add.disabled&&picker.value)void editProposal(answer,planSettings,{action:'add',phase:phase.name,block:block.name,reference:picker.value});});
+              controls.append(picker,add);section.append(controls);
+             }
             }
             for(const e of phase.exercises){
              section.append(element('h5',e.name),element('p','Budget indicatif : '+e.allocationMinutes+' min'),element('p','Prescription sélectionnée : '+(answer.mode==='Durée'?e.prescription.effortSeconds+' s d’effort':e.prescription.repetitions+' répétitions')),element('p','Dosage source : '+e.dosage),element('p','Sécurité : '+e.safety));
