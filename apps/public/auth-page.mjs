@@ -328,6 +328,20 @@ function renderWorkspace(){
     const h=element('h3',title);h.tabIndex=-1;h.className='discipline-heading';detail.append(h);
     if(key!=='judo'&&key!=='taiso'&&key!=='club')detail.append(element('p','Fonctions disponibles selon votre profil.'));
     const list=element('ul');for(const name of sections)list.append(element('li',name));detail.append(list);
+    const disciplinePage=key==='judo'||key==='taiso';
+    let libraryPanel,preparePanel,showPanel;
+    if(disciplinePage){
+     list.hidden=true;
+     const switcher=element('div');switcher.className='discipline-tabs';switcher.setAttribute('role','group');switcher.setAttribute('aria-label','Espace '+title);
+     libraryPanel=element('div');libraryPanel.className='discipline-panel';libraryPanel.id='discipline-library';
+     preparePanel=element('div');preparePanel.className='discipline-panel';preparePanel.id='discipline-generator';
+     const libraryButton=element('button','Exercices'),prepareButton=element('button','Préparer une séance '+title);
+     for(const [button,panel] of [[libraryButton,libraryPanel],[prepareButton,preparePanel]]){button.type='button';button.setAttribute('aria-controls',panel.id);switcher.append(button);}
+     showPanel=(name)=>{const library=name==='library';libraryPanel.hidden=!library;preparePanel.hidden=library;libraryButton.setAttribute('aria-pressed',String(library));prepareButton.setAttribute('aria-pressed',String(!library));};
+     libraryButton.addEventListener('click',()=>showPanel('library'));prepareButton.addEventListener('click',()=>showPanel('prepare'));
+     detail.insertBefore(switcher,list);detail.insertBefore(libraryPanel,list);detail.insertBefore(preparePanel,list);
+     preparePanel.append(element('p','Vérification de la disponibilité du générateur…'));showPanel('library');
+    }
     const back=element('button','Retour à l’accueil');back.type='button';back.id='workspace-back';back.className='workspace-return';back.prepend(navIcon('retour'));back.addEventListener('click',()=>home(true));detail.append(back);
     setWorkspaceView(navigation(key),detail);window.scrollTo(0,0);h.focus({preventScroll:true});
     if(key==='club'&&account.role==='coach'){
@@ -338,7 +352,7 @@ function renderWorkspace(){
      mountAttendance(section,{client,account,live:()=>!busy&&workspaceIdentity===identity&&section.isConnected,prepareOffline:ensureOfflineReader});
     }
     if(key==='judo'||key==='taiso'){
-     const catalogue=element('p','Chargement du référentiel…');catalogue.setAttribute('role','status');detail.insertBefore(catalogue,list);
+     const catalogue=element('p','Chargement du référentiel…');catalogue.setAttribute('role','status');catalogue.className='catalogue-state';libraryPanel.append(catalogue);
      void client.catalogue(key).then(async data=>{
       // Revalidate the identity after the asynchronous read. Never append a
       // previous account's response to a new workspace.
@@ -346,6 +360,11 @@ function renderWorkspace(){
       if(busy||workspaceIdentity!==identity||!detail.isConnected)return;
       if(checked.state!=='signed-in'||checked.account.id!==account.id||checked.account.role!==account.role){void refresh();return;}
       catalogue.textContent=data.state==='unpublished'?'Aucun catalogue publié pour cette discipline.':'Version '+data.version+' · '+data.count+' exercice(s)';
+      preparePanel.replaceChildren();
+      if(key==='judo'||data.state!=='published'){
+       const unavailable=element('section');unavailable.className='catalogue-empty';unavailable.append(element('h3','Générateur '+title),element('p',key==='judo'?'Le générateur Judo sera disponible après validation du catalogue et du moteur de séances Judo.':'Publiez un catalogue Taïso validé pour accéder au générateur.'));
+       preparePanel.append(unavailable);
+      }
       if(key==='taiso'&&data.state==='published'){
        const preparation=element('section');preparation.className='workspace-detail session-preparation';protectSwipeEditor(preparation);preparation.setAttribute('aria-label','Contrôle de compatibilité Taïso');
        preparation.append(element('h3','Préparer une séance Taïso'),element('p','Choisissez le format et vérifiez les exercices compatibles. Chaque proposition reste à valider avant utilisation.'));
@@ -739,17 +758,49 @@ function renderWorkspace(){
         generate.addEventListener('click',()=>void prepareDraft(true));
         form.append(check,generate,result);preparation.append(library,form);
        }
-       detail.insertBefore(preparation,list);
-       const prepareLink=element('button','Préparer une séance');prepareLink.type='button';prepareLink.className='discipline-prepare';
-       prepareLink.addEventListener('click',()=>{if(!busy&&workspaceIdentity===identity&&preparation.isConnected){preparation.scrollIntoView({block:'start'});preparation.querySelector('h3').tabIndex=-1;preparation.querySelector('h3').focus({preventScroll:true});}});
-       catalogue.after(prepareLink);
+       preparePanel.append(preparation);
       }
-      if(data.state==='published'){
+      if(['published','unpublished'].includes(data.state)){
        const browser=element('section');browser.className='workspace-detail';browser.setAttribute('aria-label','Catalogue '+title);
        const heading=element('h3','Exercices');browser.append(heading);
        const queryLabel=element('label','Rechercher par nom ou référence'),query=element('input');query.id='catalogue-query';query.type='search';query.maxLength=120;queryLabel.htmlFor=query.id;
        const familyLabel=element('label','Famille'),family=element('select');family.id='catalogue-family';familyLabel.htmlFor=family.id;
        const all=element('option','Toutes les familles');all.value='';family.append(all);
+       function filterSelect(id,title,options,placeholder){
+        const field=element('div'),label=element('label',title),select=element('select');select.id=id;label.htmlFor=id;
+        const first=element('option',placeholder);first.value='';select.append(first);
+        for(const value of options){const option=element('option',value);option.value=value;select.append(option);}
+        field.append(label,select);return {field,select};
+       }
+       const categories=key==='judo'?['Éveils','Pré-poussins','Poussins','Benjamins','Minimes','Cadets','Juniors','Adultes']:['Gym douce','Training'];
+       let categoryValue='';
+       const categoryGroup=element('div');categoryGroup.className='catalogue-categories';categoryGroup.setAttribute('role','group');categoryGroup.setAttribute('aria-label',key==='judo'?'Catégories d’âge':'Groupes Taïso');
+       const categoryButtons=new Map();
+       function selectCategory(value){categoryValue=value;for(const [id,button] of categoryButtons)button.setAttribute('aria-pressed',String(id===value));}
+       for(const value of ['',...categories]){
+        const button=element('button',value==='Éveils'?'Éveils (4–5 ans)':value||(key==='judo'?'Tous les âges':'Tout le Taïso'));button.type='button';button.dataset.catalogueCategory=value;categoryButtons.set(value,button);categoryGroup.append(button);
+        button.addEventListener('click',()=>{selectCategory(value);filter();});
+       }
+       selectCategory('');
+       const level=filterSelect('catalogue-level','Niveau',['Débutant','Intermédiaire','Expert'],'Tous les niveaux');
+       const advanced=element('details');advanced.className='catalogue-advanced';const advancedTitle=element('summary','Filtres avancés');advanced.append(advancedTitle);
+       const advancedFields=element('div');advancedFields.className='catalogue-advanced-fields';advancedFields.append(level.field);
+       const facetLabels={subfamily:'Sous-famille',equipment:'Matériel',moment:'Moment de la séance',format:'Format',sheetType:'Type de fiche',classification:'Catégorie',targetMuscles:'Muscles cibles',opposition:'Niveau d’opposition',pedagogicalRole:'Rôle pédagogique'};
+       const facetControls=new Map();
+       for(const [field,label] of Object.entries(facetLabels)){
+        const options=(data.facets||[]).filter(f=>f.field===field);
+        if(!options.length)continue;
+        const control=filterSelect('catalogue-facet-'+field,label,options.map(f=>f.value),'Tous');
+        facetControls.set(field,control.select);advancedFields.append(control.field);
+       }
+       const sort=filterSelect('catalogue-sort','Tri',[],'Nom (A à Z)');sort.select.firstChild.value='name';
+       for(const [value,title] of [['family','Famille'],['level','Niveau']]){const option=element('option',title);option.value=value;sort.select.append(option);}
+       advancedFields.append(sort.field);advanced.append(advancedFields);
+       const viewGroup=element('div');viewGroup.className='catalogue-view';viewGroup.setAttribute('role','group');viewGroup.setAttribute('aria-label','Affichage des exercices');
+       const viewButtons=new Map();
+       function changeView(value){results.dataset.catalogueView=value;for(const [key,button] of viewButtons)button.setAttribute('aria-pressed',String(key===value));}
+       for(const [value,title] of [['list','Liste'],['cards','Cartes']]){const button=element('button',title);button.type='button';viewButtons.set(value,button);viewGroup.append(button);button.addEventListener('click',()=>changeView(value));}
+       const reset=element('button','Réinitialiser');reset.type='button';reset.className='catalogue-reset';
        for(const f of data.families){const opt=element('option',f.family+' ('+f.count+')');opt.value=f.family;family.append(opt);}
        const search=element('button','Rechercher');search.type='button';
        const results=element('div');results.id='catalogue-results';
@@ -759,24 +810,26 @@ function renderWorkspace(){
        const filters=element('div');filters.className='catalogue-filters';
        const queryField=element('div');queryField.append(queryLabel,query);
        const familyField=element('div');familyField.append(familyLabel,family);
-       filters.append(queryField,familyField,search);
+       filters.append(queryField,categoryGroup,familyField,advanced);const actions=element('div');actions.className='catalogue-filter-actions';actions.append(search,reset);filters.append(actions);
+       changeView('list');const resultsToolbar=element('div');resultsToolbar.className='catalogue-results-toolbar';resultsToolbar.append(info,viewGroup);
        const pagination=element('div');pagination.className='catalogue-pagination';pagination.append(previous,next);
-       browser.append(filters,info,results,pagination);detail.insertBefore(browser,detail.querySelector('.session-preparation')||list);
-       let generation=0,offset=0,criteria={query:'',family:''};
+       browser.append(filters,resultsToolbar,results,pagination);libraryPanel.append(browser);
+       let generation=0,offset=0,criteria={query:'',family:'',category:'',level:'',filters:{},sort:'name'};
        const live=()=>!busy&&workspaceIdentity===identity&&browser.isConnected;
        async function load(page){
         if(!live())return;
         const run=++generation;results.replaceChildren();info.textContent='Recherche…';previous.hidden=next.hidden=true;
+        if(data.state==='unpublished'){info.textContent='0 exercice publié';const empty=element('p','Le catalogue '+title+' n’est pas encore publié. Les filtres seront opérationnels dès sa publication.');empty.className='catalogue-empty';results.append(empty);return;}
         try{
          const result=await client.searchCatalogue(key,{version:data.version,...criteria,offset:page});
          const confirmed=await client.session();
          if(!live()||run!==generation)return;
          if(confirmed.state!=='signed-in'||confirmed.account.id!==account.id||confirmed.account.role!==account.role){void refresh();return;}
          if(result.state==='version-changed'){info.textContent='Le catalogue a changé. Revenez à l’accueil et ouvrez à nouveau la discipline.';search.disabled=true;query.disabled=true;family.disabled=true;return;}
-         offset=page;info.textContent=result.total?((page+1)+'–'+(page+result.items.length)+' sur '+result.total+' exercice(s)'):'Aucun exercice correspondant.';
+         offset=page;info.textContent=result.total?((page+1)+'–'+(page+result.items.length)+' sur '+result.total+' exercice(s)'):'Aucun exercice correspondant.';if(!result.total){const empty=element('p','Aucun résultat pour ces filtres. Modifiez la recherche ou réinitialisez les filtres.');empty.className='catalogue-empty';results.append(empty);}
          for(const item of result.items){
           const card=element('details');card.className='catalogue-item';
-          card.append(element('summary',item.name),element('p','Référence : '+item.reference),element('p','Famille : '+item.family));
+          const summary=element('summary',item.name);const meta=element('div');meta.className='catalogue-card-meta';const familyTag=element('span',item.family);familyTag.className='catalogue-family-tag';const reference=element('span','Réf. '+item.reference);reference.className='catalogue-reference';meta.append(familyTag,reference);card.append(summary,meta);
           const sheet=element('div');sheet.className='exercise-sheet';card.append(sheet);
           let detailRun=0;
           card.addEventListener('toggle',async()=>{
@@ -812,11 +865,11 @@ function renderWorkspace(){
          previous.hidden=offset===0;next.hidden=offset+30>=result.total;
         }catch{if(live()&&run===generation)info.textContent='Recherche indisponible. Réessayez ou vérifiez votre session.';}
        }
-       function filter(){criteria={query:query.value.trim(),family:family.value};void load(0);}
-       search.addEventListener('click',filter);family.addEventListener('change',filter);query.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();filter();}});
+       function filter(){const selected=Object.fromEntries([...facetControls].filter(([,select])=>select.value).map(([field,select])=>[field,select.value]));criteria={query:query.value.trim(),family:family.value,category:categoryValue,level:level.select.value,filters:selected,sort:sort.select.value};const count=Object.keys(selected).length+Number(Boolean(criteria.level))+Number(criteria.sort!=='name');advancedTitle.textContent='Filtres avancés'+(count?' ('+count+')':'');void load(0);}
+       search.addEventListener('click',filter);for(const select of [family,level.select,sort.select,...facetControls.values()])select.addEventListener('change',filter);reset.addEventListener('click',()=>{query.value=family.value=level.select.value='';sort.select.value='name';for(const select of facetControls.values())select.value='';selectCategory('');filter();});query.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();filter();}});
        previous.addEventListener('click',()=>void load(Math.max(0,offset-30)));next.addEventListener('click',()=>void load(offset+30));void load(0);
       }
-     }).catch(()=>{if(!busy&&workspaceIdentity===identity&&detail.isConnected)catalogue.textContent='Référentiel indisponible. Vérifiez votre session.';});
+     }).catch(()=>{if(!busy&&workspaceIdentity===identity&&detail.isConnected){catalogue.textContent='Référentiel indisponible. Vérifiez votre session.';preparePanel.replaceChildren(element('p','Générateur indisponible. Vérifiez votre session.'));}});
     }
    });grid.append(button);
   }

@@ -330,6 +330,8 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
     await page.locator('[data-nav-page="judo"]').click();
     assert.equal(await page.locator('.jsb-nav [aria-current="page"]').getAttribute('data-nav-page'),'judo');
     assert.match(await page.locator('#workspace').textContent(),/Préparer une séance Judo/);
+    await page.locator('[data-catalogue-category="Benjamins"]').waitFor({state:'visible'});
+    if(name==='Chromium'){assert.match(await page.locator('#catalogue-results').textContent(),/n’est pas encore publié/);}
     await captureManagerPage(page,name,'judo');
     assert.deepEqual(await swipe(page,{dx:135,dy:100}),{moving:false,active:'judo',reset:true});
     assert.deepEqual(await swipe(page,{startX:90}),{moving:false,active:'judo',reset:true});
@@ -347,6 +349,24 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
     await page.locator('[data-workspace-page="taiso"]').click();
     await page.locator('#catalogue-results summary').filter({hasText:'Fixture Alpha'}).waitFor({state:'visible'});
     await captureManagerPage(page,name,'taiso');
+    await page.locator('[data-catalogue-category="Training"]').click();
+    await page.locator('#catalogue-results summary').filter({hasText:'Fixture compatible'}).waitFor({state:'visible'});
+    assert.equal(await page.locator('#catalogue-results summary').count(),1);
+    await page.locator('.catalogue-advanced summary').click();
+    await page.locator('#catalogue-facet-equipment').selectOption('Poids du corps');
+    await page.locator('#catalogue-results summary').filter({hasText:'Fixture compatible'}).waitFor({state:'visible'});
+    await page.locator('#catalogue-level').selectOption('Expert');
+    await page.locator('#catalogue-results .catalogue-empty').waitFor({state:'visible'});
+    await page.getByRole('button',{name:'Réinitialiser',exact:true}).click();
+    await page.locator('#catalogue-results summary').filter({hasText:'Fixture Alpha'}).waitFor({state:'visible'});
+    await page.getByRole('button',{name:'Cartes',exact:true}).click();
+    assert.equal(await page.locator('#catalogue-results').getAttribute('data-catalogue-view'),'cards');
+    await captureManagerPage(page,name,'taiso-cartes');
+    await page.getByRole('button',{name:'Liste',exact:true}).click();
+    await page.getByRole('button',{name:'Préparer une séance Taïso',exact:true}).click();
+    assert.equal(await page.locator('#discipline-library').isVisible(),false);
+    assert.ok(await page.locator('#discipline-generator').isVisible());
+    await captureManagerPage(page,name,'taiso-generateur');
     await page.getByRole('button',{name:'Vérifier les exercices compatibles'}).click();
     await page.locator('#taiso-candidate-result').filter({hasText:'1 exercice(s) compatible(s) · 2 non retenu(s)'}).waitFor({state:'visible',timeout:15000});
     assert.match(await page.locator('#taiso-candidate-result').textContent(),/Fixture compatible/);
@@ -444,6 +464,8 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
     await page.getByRole('button',{name:'Vérifier les exercices compatibles'}).click();
     await page.locator('#taiso-candidate-result').filter({hasText:'0 exercice(s) compatible(s) · 3 non retenu(s)'}).waitFor({state:'visible',timeout:15000});
 
+    await page.getByRole('button',{name:'Exercices',exact:true}).click();
+    assert.equal(await page.locator('#discipline-generator').isVisible(),false);
     await page.locator('#catalogue-family').selectOption('Famille B');
     await page.locator('#catalogue-results summary').filter({hasText:'Fixture Beta'}).waitFor({state:'visible'});
     assert.equal(await page.locator('#catalogue-results summary').count(),1);
@@ -669,6 +691,23 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
     assert.equal((await pool.query("SELECT version FROM jsb_catalogue.current_release WHERE discipline='judo'")).rows[0].version,publicationVersion);
     assert.equal((await pool.query("SELECT version FROM jsb_catalogue.current_release WHERE discipline='taiso'")).rows[0].version,'browser-fixture');
     assert.equal((await pool.query("SELECT count(*) AS n FROM jsb_catalogue.publications WHERE discipline='judo' AND version=$1",[publicationVersion])).rows[0].n,'1');
+    // Published Judo fixture, read by an individual in the actual Manager UI.
+    await page.bringToFront();
+    await page.goto(publicOrigin+'/public/auth.html');
+    await waitStatus(page,'Session vérifiée : Particulier');
+    await page.locator('[data-nav-page="judo"]').click();
+    await page.locator('#catalogue-results summary').filter({hasText:'Fixture name'}).waitFor({state:'visible'});
+    await page.locator('[data-catalogue-category="Poussins"]').click();
+    await page.locator('#catalogue-results .catalogue-empty').waitFor({state:'visible'});
+    await page.locator('[data-catalogue-category="Benjamins"]').click();
+    await page.locator('#catalogue-results summary').filter({hasText:'Fixture name'}).waitFor({state:'visible'});
+    await page.locator('#catalogue-results summary').click();
+    await page.locator('#catalogue-results').getByRole('heading',{name:'Pédagogie Judo'}).waitFor({state:'visible'});
+    assert.match(await page.locator('#catalogue-results').textContent(),/Benjamins; Minimes/);
+    await captureManagerPage(page,name,'judo-publie');
+    await page.getByRole('button',{name:'Préparer une séance Judo',exact:true}).click();
+    assert.match(await page.locator('#discipline-generator').innerText(),/après validation du catalogue et du moteur de séances Judo/);
+    await admin.bringToFront();
     assert.equal(await page.evaluate(async()=> (await fetch('/api/admin/catalogue/publish',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).status),404);
     await admin.getByRole('button',{name:'Consulter l’historique'}).click();
     await admin.locator('#catalogue-history').filter({hasText:'Version active : '+publicationVersion}).waitFor({state:'visible',timeout:15000});

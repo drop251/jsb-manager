@@ -58,11 +58,12 @@ export function createAuthClient({origin,fetchImpl,locks,allowedRoles}={}){
   if(!c||c.discipline!==discipline||!['published','unpublished'].includes(c.state)||!Number.isSafeInteger(c.count)||c.count<0||!Array.isArray(c.families)||c.families.some(f=>typeof f.family!=='string'||!Number.isSafeInteger(f.count)||f.count<1)||c.families.reduce((n,f)=>n+f.count,0)!==c.count)throw Error('Catalogue invalide');
   if(c.state==='unpublished'&&(c.version!==null||c.publishedAt!==null||c.count!==0))throw Error('Etat catalogue invalide');
   if(c.state==='published'&&(typeof c.version!=='string'||!Number.isSafeInteger(c.publishedAt)))throw Error('Version invalide');
+  if(c.facets!==undefined&&(!Array.isArray(c.facets)||c.facets.some(f=>!f||!['subfamily','equipment','moment','format','sheetType','classification',...(discipline==='judo'?['opposition','pedagogicalRole']:['targetMuscles'])].includes(f.field)||typeof f.value!=='string'||!f.value.trim()||f.value.length>120||!Number.isSafeInteger(f.count)||f.count<1||f.count>c.count)))throw Error('Filtres du catalogue invalides');
   return c;
  }
- async function searchCatalogue(discipline,{version,query='',family='',offset=0}={}){
+ async function searchCatalogue(discipline,{version,query='',family='',offset=0,category='',level='',filters={},sort='name'}={}){
   if(!['judo','taiso'].includes(discipline))throw TypeError('Discipline invalide');
-  const r=await request('/api/catalogue/'+discipline+'/search',{version,query,family,offset});
+  const r=await request('/api/catalogue/'+discipline+'/search',{version,query,family,offset,...(category!==''?{category}:{}),...(level!==''?{level}:{}),...(Object.keys(filters).length?{filters}:{}),...(sort!=='name'?{sort}:{})});
   if(r.status===409)return {state:'version-changed'};
   if(r.status!==200)throw Error('Recherche indisponible');
   const v=r.data.results;
