@@ -436,6 +436,15 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
 
     await page.getByRole('button',{name:'Nouvelle séance',exact:true}).click();
     await page.getByRole('button',{name:'Mes brouillons Taïso'}).click();
+    await page.getByRole('button',{name:'Reprendre '+draftTitle,exact:true}).waitFor();
+    await page.locator('#taiso-history-state').selectOption('validated');
+    await page.locator('#taiso-saved-list').getByText('Aucune séance ne correspond à cette recherche.').waitFor();
+    await page.locator('#taiso-history-state').selectOption('draft');
+    await page.locator('#taiso-history-query').fill(draftTitle);
+    await page.locator('#taiso-history-query').press('Enter');
+    await page.getByRole('button',{name:'Reprendre '+draftTitle,exact:true}).waitFor();
+    assert.match(await page.locator('#taiso-saved-list').innerText(),/Brouillon/);
+    await captureManagerPage(page,name,'taiso-historique');
     await page.getByRole('button',{name:'Reprendre '+draftTitle,exact:true}).click();
     await page.locator('#taiso-editing').filter({hasText:'révision 1'}).waitFor({state:'visible'});
     assert.equal(await page.locator('#taiso-duration').inputValue(),'60');
@@ -459,6 +468,19 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
     await page.getByRole('button',{name:'Reprendre '+draftTitle,exact:true}).click();
     await page.locator('#taiso-editing').filter({hasText:'révision 3'}).waitFor({state:'visible',timeout:15000});
     assert.equal(await page.getByRole('button',{name:'Retirer Fixture compatible',exact:true}).count(),0);
+    const disposable=randomBytes(16).toString('hex'),disposableTitle='Suppression recette '+name;
+    await pool.query("INSERT INTO jsb_private.taiso_drafts(owner_id,id,title,catalogue_version,catalogue_generation,settings,snapshot,created_at,updated_at) SELECT owner_id,$2,$3,catalogue_version,catalogue_generation,settings,snapshot,created_at,updated_at FROM jsb_private.taiso_drafts WHERE owner_id=$1 AND id=$4",[ids.coach,disposable,disposableTitle,savedRow.id]);
+    await page.locator('#taiso-history-query').fill(disposableTitle);
+    await page.locator('#taiso-history-query').press('Enter');
+    const deletion=page.getByRole('button',{name:'Supprimer '+disposableTitle,exact:true});
+    await deletion.waitFor();
+    page.once('dialog',dialog=>dialog.dismiss());await deletion.click();
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM jsb_private.taiso_drafts WHERE owner_id=$1 AND id=$2',[ids.coach,disposable])).rows[0].n,1);
+    page.once('dialog',dialog=>dialog.accept());await deletion.click();
+    await page.locator('#taiso-history-feedback').filter({hasText:'Séance supprimée.'}).waitFor();
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM jsb_private.taiso_drafts WHERE owner_id=$1 AND id=$2',[ids.coach,disposable])).rows[0].n,0);
+    await page.locator('#taiso-history-query').fill('');
+    await page.locator('#taiso-history-query').press('Enter');
 
     await page.getByRole('button',{name:'Nouvelle séance',exact:true}).click();
     await page.locator('#taiso-duration').selectOption('60');
