@@ -34,7 +34,14 @@ function readConfig(env){
   if(env.JSB_APP!=='admin'||!xlsxPython||typeof version!=='string'||!/^[A-Za-z0-9_.-]{1,80}$/.test(version)||/^recette[-_]/i.test(version)||typeof hash!=='string'||!/^[a-f0-9]{64}$/.test(hash))throw Error('Autorisation de publication Taïso invalide');
   taisoPublication={version,hash};
  }
- return {xlsxPython,taisoPublication,publicOrigin:pub.origin,adminOrigin:adm.origin,databaseUrl:env.DATABASE_URL,quotaSecret,deliveryKeys:keyset('JSB_DELIVERY_KEY_ID',delivery),mfaKeys:keyset('JSB_MFA_KEY_ID',mfa),gateway,port};
+ const restoreVersion=env.JSB_TAISO_RESTORE_VERSION,restoreHash=env.JSB_TAISO_RESTORE_SHA256,expectedVersion=env.JSB_TAISO_RESTORE_FROM_VERSION,expectedGeneration=env.JSB_TAISO_RESTORE_FROM_GENERATION;
+ let taisoRestoration;
+ if([restoreVersion,restoreHash,expectedVersion,expectedGeneration].some(v=>v!==undefined)){
+  const validVersion=v=>typeof v==='string'&&/^[A-Za-z0-9_.-]{1,80}$/.test(v)&&!/^recette[-_]/i.test(v);
+  if(env.JSB_APP!=='admin'||taisoPublication||!validVersion(restoreVersion)||!validVersion(expectedVersion)||restoreVersion===expectedVersion||typeof restoreHash!=='string'||!/^[a-f0-9]{64}$/.test(restoreHash)||typeof expectedGeneration!=='string'||!/^[1-9][0-9]{0,18}$/.test(expectedGeneration))throw Error('Autorisation de restauration Taïso invalide');
+  taisoRestoration={version:restoreVersion,hash:restoreHash,expectedVersion,expectedGeneration};
+ }
+ return {xlsxPython,taisoPublication,taisoRestoration,publicOrigin:pub.origin,adminOrigin:adm.origin,databaseUrl:env.DATABASE_URL,quotaSecret,deliveryKeys:keyset('JSB_DELIVERY_KEY_ID',delivery),mfaKeys:keyset('JSB_MFA_KEY_ID',mfa),gateway,port};
 }
 // A trusted local TLS gateway must authenticate the tester, strip these headers
 // from untrusted input and inject its own proof and verified client IP.

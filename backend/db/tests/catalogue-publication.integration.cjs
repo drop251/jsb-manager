@@ -70,7 +70,15 @@ test('Publication catalogue : transaction, empreinte, concurrence et conservatio
   assert.equal((await history.restore(actor,digest,{...restore,targetVersion:'publish-fixture-j',confirmationVersion:'publish-fixture-j'})).status,409);
   assert.equal((await history.restore({...actor,role:'individual'},digest,restore)).status,403);
   assert.equal((await history.restore(actor,'0'.repeat(64),restore)).status,401);
-  const results=await Promise.all([history.restore(actor,digest,restore),history.restore(actor,digest,restore)]);
+  const makeHistory=require('../catalogue-history.cjs').createCatalogueHistory;
+  const scope={version:winning,hash:before.versions.find(v=>v.version===winning).hash,expectedVersion:before.activeVersion,expectedGeneration:before.generation};
+  const scoped=makeHistory(pool,{restorationScope:scope}),wrongHash=makeHistory(pool,{restorationScope:{...scope,hash:'0'.repeat(64)}});
+  assert.equal((await wrongHash.restore(actor,digest,restore)).status,409);
+  assert.equal((await scoped.restore(actor,digest,{...restore,discipline:'judo'})).status,403);
+  assert.equal((await scoped.restore(actor,digest,{...restore,expectedGeneration:String(Number(before.generation)+1)})).status,403);
+  assert.equal((await scoped.restore(actor,digest,{...restore,targetVersion:'publish-fixture-j',confirmationVersion:'publish-fixture-j'})).status,403);
+  assert.equal((await history.list(actor,'taiso')).history.activeVersion,before.activeVersion);
+  const results=await Promise.all([scoped.restore(actor,digest,restore),scoped.restore(actor,digest,restore)]);
   assert.deepEqual(results.map(x=>x.status).sort(),[200,409]);
   const after=(await history.list(actor,'taiso')).history;
   assert.equal(after.activeVersion,winning);

@@ -3,8 +3,13 @@ const {authorize}=require('../../core/platform-permissions.cjs');
 const fail=status=>({ok:false,status});
 const versionPattern=/^[A-Za-z0-9_.-]{1,80}$/;
 const disciplines=new Set(['taiso','judo']);
-function createCatalogueHistory(pool){
+function createCatalogueHistory(pool,{restorationScope}={}){
  if(typeof pool?.query!=='function'||typeof pool?.connect!=='function')throw TypeError('Pool requis');
+ if(restorationScope!==undefined){
+  const s=restorationScope,validVersion=v=>typeof v==='string'&&versionPattern.test(v)&&!/^recette[-_]/i.test(v);
+  if(!s||Object.keys(s).length!==4||Object.keys(s).some(k=>!['version','hash','expectedVersion','expectedGeneration'].includes(k))||!validVersion(s.version)||!validVersion(s.expectedVersion)||s.version===s.expectedVersion||typeof s.hash!=='string'||!/^[a-f0-9]{64}$/.test(s.hash)||typeof s.expectedGeneration!=='string'||!/^[1-9][0-9]{0,18}$/.test(s.expectedGeneration))throw TypeError('Autorisation de restauration invalide');
+ }
+ const scope=restorationScope?Object.freeze({...restorationScope}):null;
  async function list(actor,discipline,{offset=0}={}){
   if(!authorize(actor,'catalogue','import'))return fail(403);
   if(!disciplines.has(discipline)||!Number.isSafeInteger(offset)||offset<0||offset>100000)return fail(400);
@@ -32,6 +37,7 @@ function createCatalogueHistory(pool){
     typeof expectedVersion!=='string'||!versionPattern.test(expectedVersion)||targetVersion===expectedVersion||
     typeof expectedGeneration!=='string'||!/^[1-9][0-9]{0,18}$/.test(expectedGeneration)||
     confirmed!==true||confirmationVersion!==targetVersion||typeof reason!=='string'||!reason.trim()||reason.length>500||reason.includes('\u0000'))return fail(400);
+  if(scope&&(discipline!=='taiso'||targetVersion!==scope.version||expectedVersion!==scope.expectedVersion||expectedGeneration!==scope.expectedGeneration))return fail(403);
   const client=await pool.connect();
   try{
    await client.query('BEGIN');
@@ -48,7 +54,7 @@ function createCatalogueHistory(pool){
     WHERE p.discipline=$1 AND p.version=$2 AND p.exercise_count=(
       SELECT count(*) FROM jsb_catalogue.exercises e WHERE e.discipline=p.discipline AND e.version=p.version
     ) AND NOT EXISTS(SELECT 1 FROM jsb_catalogue.exercises e WHERE e.discipline=p.discipline AND e.version=p.version AND e.pedagogical_details IS NULL)`,[discipline,targetVersion]);
-   if(target.rowCount!==1||targetVersion.toLowerCase().startsWith('recette-')){await client.query('ROLLBACK');return fail(409);}
+   if(target.rowCount!==1||targetVersion.toLowerCase().startsWith('recette-')||(scope&&target.rows[0].hash!==scope.hash)){await client.query('ROLLBACK');return fail(409);}
    const next=await client.query('UPDATE jsb_catalogue.current_release SET version=$2,generation=generation+1 WHERE discipline=$1 RETURNING generation::text AS generation',[discipline,targetVersion]);
    const generation=next.rows[0].generation;
    await client.query("INSERT INTO jsb_catalogue.restorations(discipline,previous_version,restored_version,generation,actor_id,restored_at,reason) VALUES ($1,$2,$3,$4,$5,floor(extract(epoch FROM clock_timestamp())*1000)::bigint,$6)",[discipline,expectedVersion,targetVersion,generation,actor.id,reason.trim()]);

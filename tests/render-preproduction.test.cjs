@@ -13,6 +13,10 @@ test('Render : origines et clés indépendantes, base de recette obligatoire',()
  const allowed={JSB_XLSX_PYTHON:'/usr/bin/python3',JSB_TAISO_PUBLICATION_VERSION:'2026-taiso-v1',JSB_TAISO_PUBLICATION_SHA256:'a'.repeat(64)};
  assert.deepEqual(renderConfig({...env,...allowed}).config.taisoPublication,{version:'2026-taiso-v1',hash:'a'.repeat(64)});
  for(const change of [{JSB_APP:'public'},{JSB_XLSX_PYTHON:undefined},{JSB_TAISO_PUBLICATION_SHA256:undefined},{JSB_TAISO_PUBLICATION_VERSION:undefined},{JSB_TAISO_PUBLICATION_VERSION:'recette-fixture'},{JSB_TAISO_PUBLICATION_VERSION:'*'},{JSB_TAISO_PUBLICATION_SHA256:'not-a-hash'}])assert.throws(()=>renderConfig({...env,...allowed,...change}),/Autorisation/);
+ assert.equal(opts.config.taisoRestoration,undefined);
+ const restore={JSB_TAISO_RESTORE_VERSION:'2026-taiso-v1',JSB_TAISO_RESTORE_SHA256:'b'.repeat(64),JSB_TAISO_RESTORE_FROM_VERSION:'2026-taiso-v2',JSB_TAISO_RESTORE_FROM_GENERATION:'2'};
+ assert.deepEqual(renderConfig({...env,...restore}).config.taisoRestoration,{version:'2026-taiso-v1',hash:'b'.repeat(64),expectedVersion:'2026-taiso-v2',expectedGeneration:'2'});
+ for(const change of [{JSB_APP:'public'},{JSB_TAISO_RESTORE_SHA256:undefined},{JSB_TAISO_RESTORE_FROM_GENERATION:'0'},{JSB_TAISO_RESTORE_FROM_VERSION:restore.JSB_TAISO_RESTORE_VERSION},{JSB_TAISO_RESTORE_VERSION:'recette-fixture'},allowed])assert.throws(()=>renderConfig({...env,...restore,...change}),/Autorisation/);
  assert.throws(()=>renderConfig({...env,JSB_PEER_ORIGIN:env.RENDER_EXTERNAL_URL}));
  assert.throws(()=>renderConfig({...env,DATABASE_URL:'postgresql://test:test@localhost/production'}));
  assert.throws(()=>renderConfig({...env,JSB_MFA_SECRET:env.JSB_QUOTA_SECRET}));
