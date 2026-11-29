@@ -26,9 +26,40 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          .jsb-xlsx/bin/python -I -B -c 'from openpyxl import Workbook; import sys; w=Workbook(); s=w.active; s.title="Exercices"; s.append(["Colonne "+str(i) for i in range(27)]); s.append(["Fixture"]*27); w.save(sys.argv[1])' "$RUNNER_TEMP/jsb-fixture.xlsx"
-          .jsb-xlsx/bin/python -I -B scripts/read-taiso-xlsx-stream.py < "$RUNNER_TEMP/jsb-fixture.xlsx" > "$RUNNER_TEMP/jsb-fixture.json"
-          node -e 'const fs=require("node:fs");const v=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));console.log("Lecture XLSX exécutée ; JSON produit :",Object.keys(v));' "$RUNNER_TEMP/jsb-fixture.json"
+          node - <<'NODE'
+          const assert=require('node:assert/strict');
+          const {execFileSync}=require('node:child_process');
+          const {readFileSync}=require('node:fs');
+          const {join,resolve}=require('node:path');
+          const {CONTRACTS}=require('./core/catalogue-workbook-contract.cjs');
+          const {createXlsxRecipeAnalyzer}=require('./backend/xlsx-recipe-analyzer.cjs');
+          const python=resolve('.jsb-xlsx/bin/python');
+          const spec=CONTRACTS.taiso;
+          const row=Object.fromEntries(spec.map(([,key])=>[key,'Fixture '+key]));
+          Object.assign(row,{reference:'JSB-TAISO-FIXTURE-CI',discipline:'Taïso',sheetType:'Exercice',level:'Débutant',subgroup:'Gym douce',dosageMode:'Durée et répétitions',effortSeconds:20,repetitions:8,tagsText:null,restrictions:null});
+          const headers=spec.map(([label])=>label),values=spec.map(([,key])=>row[key]);
+          const script='from openpyxl import Workbook; import json,sys; w=Workbook(); s=w.active; s.title="Exercices"; [s.append(row) for row in json.load(sys.stdin)]; w.save(sys.argv[1])';
+          async function main(){
+            const file=join(process.env.RUNNER_TEMP,'jsb-fixture.xlsx');
+            const analyze=createXlsxRecipeAnalyzer({pythonExecutable:python});
+            const check=async rows=>{
+              execFileSync(python,['-I','-B','-c',script,file],{input:JSON.stringify(rows)});
+              return analyze(readFileSync(file).toString('base64'),{discipline:'taiso',version:'ci-build-fixture',includeCanonical:true});
+            };
+            const valid=await check([headers,values]);
+            assert.equal(valid?.valid,true);
+            assert.equal(valid.columns,27);assert.equal(valid.count,1);
+            assert.equal(valid.publishable,false);
+            assert.match(valid.hash,/^[a-f0-9]{64}$/);
+            assert.equal(valid.canonical.exercises[0].reference,row.reference);
+            const duplicate=await check([headers,values,values]);
+            assert.equal(duplicate?.valid,false);
+            const formula=values.slice();formula[2]='=1+1';
+            assert.equal((await check([headers,formula]))?.valid,false);
+            console.log('Contrat JSB-EXCEL-1 : lecture réelle, doublon et formule vérifiés sans publication.');
+          }
+          main().catch(e=>{console.error(e);process.exitCode=1;});
+          NODE
       - name: Refus du démarrage avec un rôle public
         run: |
           if JSB_APP=public bash scripts/render-admin-xlsx-start.sh; then exit 1; fi
