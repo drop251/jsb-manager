@@ -14,8 +14,8 @@ function createTaisoDraftStore(pool){
   if(!authorize(actor,'privateSessions',permission,{ownerId:actor?.id})||!idPattern.test(actor.id))return fail(403);
   if(typeof sessionHash!=='string'||!/^[a-f0-9]{64}$/.test(sessionHash))return fail(401);
   if(!['list','read','save','delete','validate'].includes(action)||!body||body.expectedAccount!==actor.id)return fail(409);
-  const {id,revision,offset=0}=body;
-  if(action==='list'&&(!Number.isSafeInteger(offset)||offset<0||offset>10000))return fail(400);
+  const {id,revision,offset=0,status='all',query=''}=body;
+  if(action==='list'&&(!Number.isSafeInteger(offset)||offset<0||offset>10000||!['all','draft','validated'].includes(status)||typeof query!=='string'||query.length>120))return fail(400);
   if(['read','delete','validate'].includes(action)&&(typeof id!=='string'||!idPattern.test(id)))return fail(400);
   if(['delete','validate'].includes(action)&&(!Number.isSafeInteger(revision)||revision<1||revision>=2147483647))return fail(400);
   if(action==='save'){
@@ -37,8 +37,10 @@ function createTaisoDraftStore(pool){
    if(session.rowCount!==1){await client.query('ROLLBACK');return fail(401);}
    let response;
    if(action==='list'){
-    const rows=await client.query(`SELECT ${fields},count(*) OVER()::integer AS total FROM jsb_private.taiso_drafts WHERE owner_id=$1 ORDER BY updated_at DESC,id LIMIT 30 OFFSET $2`,[actor.id,offset]);
-    const total=rows.rows[0]?.total??Number((await client.query('SELECT count(*) FROM jsb_private.taiso_drafts WHERE owner_id=$1',[actor.id])).rows[0].count);
+    const where="owner_id=$1 AND ($2='' OR strpos(lower(title),lower($2))>0) AND ($3='all' OR ($3='draft' AND validated_at IS NULL) OR ($3='validated' AND validated_at IS NOT NULL))";
+    const filters=[actor.id,query.trim(),status];
+    const rows=await client.query(`SELECT ${fields},count(*) OVER()::integer AS total FROM jsb_private.taiso_drafts WHERE ${where} ORDER BY updated_at DESC,id LIMIT 30 OFFSET $4`,[...filters,offset]);
+    const total=rows.rows[0]?.total??Number((await client.query('SELECT count(*) FROM jsb_private.taiso_drafts WHERE '+where,filters)).rows[0].count);
     response={items:rows.rows.map(({total,...r})=>r),total,offset};
    }else if(action==='read'){
     const row=await client.query(`SELECT ${fields},settings,snapshot FROM jsb_private.taiso_drafts WHERE owner_id=$1 AND id=$2`,[actor.id,id]);

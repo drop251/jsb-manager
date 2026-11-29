@@ -45,6 +45,12 @@ test('Brouillons privés : propriétaire, révision, concurrence, catalogue anci
   assert.equal((await store.execute(b,digests[1],'validate',{...confirm,expectedAccount:b.id})).status,409);
   const approved=await store.execute(a,s,'validate',confirm);
   assert.equal(approved.status,200);assert.equal(approved.saved.revision,2);assert.ok(Number(approved.saved.validatedAt)>0);
+  for(const [status,total] of [['all',2],['draft',1],['validated',1]])assert.equal((await store.execute(a,s,'list',{expectedAccount:a.id,status})).total,total);
+  assert.equal((await store.execute(a,s,'list',{expectedAccount:a.id,status:'validated',query:'complete'})).items[0].id,complete.saved.id);
+  assert.equal((await store.execute(a,s,'list',{expectedAccount:a.id,status:'validated',query:'%'})).total,0);
+  assert.equal((await store.execute(a,s,'list',{expectedAccount:a.id,status:'validated',offset:30})).total,1);
+  assert.equal((await store.execute(a,s,'list',{expectedAccount:a.id,status:'unknown'})).status,400);
+  assert.equal((await store.execute(b,digests[1],'list',{expectedAccount:b.id,status:'validated',query:'complete'})).total,0);
   assert.equal((await store.execute(a,s,'validate',confirm)).status,409);
   const changed=await store.execute(a,s,'save',{...request,id:complete.saved.id,revision:2},completed);
   assert.equal(changed.saved.validatedAt,null);
