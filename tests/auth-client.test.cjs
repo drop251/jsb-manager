@@ -81,4 +81,7 @@ test('Catalogue : filtre borné, version et discipline confirmées par le serveu
  assert.deepEqual(await c.searchCatalogue('taiso',criteria),{state:'version-changed'});
  await assert.rejects(c.searchCatalogue('taiso',criteria),/Résultats invalides/);
  await assert.rejects(c.searchCatalogue('unknown',criteria),TypeError);
+ const filtered=fixture([{status:200,body:{ok:true,results:result}}]);
+ await createAuthClient(filtered.options).searchCatalogue('taiso',{...criteria,category:'Training',level:'Intermédiaire'});
+ assert.deepEqual(JSON.parse(filtered.calls[0].options.body),{...criteria,offset:0,category:'Training',level:'Intermédiaire'});
 });
