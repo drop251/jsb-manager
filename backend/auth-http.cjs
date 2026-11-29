@@ -6,7 +6,7 @@ const {createHash}=require('node:crypto');
 const TOKEN=/^[A-Za-z0-9_-]{43}$/;
 const MAX_BODY=8192;
 class HttpError extends Error{constructor(status){super('Requête refusée');this.status=status;}}
-function createAuthHttpHandler({app,origin,loginService,sessions,sourceId,registration,verification,resend,passwordReset,catalogue,catalogueImport,cataloguePublish,catalogueHistory,catalogueRestore,taisoCandidates,taisoDraft,privateTaisoDrafts,privateAttendance,legal,adminOverview,adminAccounts,adminAccountAction,now=Date.now}={}){
+function createAuthHttpHandler({app,origin,loginService,sessions,sourceId,registration,verification,resend,passwordReset,catalogue,catalogueImport,cataloguePublish,catalogueHistory,catalogueRestore,taisoCandidates,taisoDraft,privateTaisoDrafts,privateAttendance,legal,adminOverview,adminAccounts,adminAccountAction,adminJournal,now=Date.now}={}){
  if(!['public','admin'].includes(app)||typeof origin!=='string'||typeof sourceId!=='function'||typeof now!=='function'||typeof loginService?.login!=='function'||!['resolveSession','revoke'].every(k=>typeof sessions?.[k]==='function'))throw TypeError('Configuration HTTP requise');
  const u=new URL(origin);
  if(u.protocol!=='https:'||u.origin!==origin||u.username||u.password)throw TypeError('Origine HTTPS exacte requise');
@@ -74,6 +74,8 @@ function createAuthHttpHandler({app,origin,loginService,sessions,sourceId,regist
  if(adminAccounts!==undefined){if(app!=='admin'||typeof adminAccounts!=='function')throw TypeError('Comptes administratifs uniquement');paths.set(accountsPath,'POST');}
  const accountActionPath='/api/admin/accounts/action';
  if(adminAccountAction!==undefined){if(app!=='admin'||typeof adminAccountAction!=='function')throw TypeError('Action administrative uniquement');paths.set(accountActionPath,'POST');}
+ const journalPath='/api/admin/journal/accounts';
+ if(adminJournal!==undefined){if(app!=='admin'||typeof adminJournal!=='function')throw TypeError('Journal administratif uniquement');paths.set(journalPath,'POST');}
  const cookie=(value,age)=>cookieName+'='+value+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age='+age;
  function readToken(req){
   const values=(req.headers.cookie||'').split(';').map(s=>s.trim()).filter(s=>s.startsWith(cookieName+'='));
@@ -120,6 +122,17 @@ function createAuthHttpHandler({app,origin,loginService,sessions,sourceId,regist
    if((site&&site!=='same-origin')||(req.headers.origin&&req.headers.origin!==origin))return send(res,403,{ok:false});
    if(method==='POST'&&req.headers.origin!==origin)return send(res,403,{ok:false});
    const oldToken=readToken(req);
+   if(req.url===journalPath){
+    const actor=await actorFor(oldToken);
+    if(!actor)return send(res,401,{ok:false});
+    const body=await json(req),source=await sourceId(req);
+    if(typeof source!=='string'||!source.trim()||source.length>256)throw Error('Source indisponible');
+    const result=await adminJournal(actor,body,source);
+    const confirmed=await actorFor(oldToken);
+    if(!confirmed||confirmed.id!==actor.id||confirmed.role!==actor.role)return send(res,401,{ok:false});
+    if(result.status!==200)return serviceResult(res,result);
+    return send(res,200,{ok:true,journal:result.journal});
+   }
    if(req.url===accountActionPath){
     const actor=await actorFor(oldToken);
     if(!actor)return send(res,401,{ok:false});
