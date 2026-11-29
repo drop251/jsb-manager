@@ -56,10 +56,10 @@ function construireBlocs(format,pool,minutes,doux,choisir,niveau,settings){
 const createEngine=settings=>creerMoteur({hasard,melanger,...rules,sg:e=>e.sousGroupes||[],estMobilite,illustre:()=>false,momentsDe,
  formatsDe:groupe=>FORMATS.filter(f=>groupe!=='Gym douce'||!['Tabata','AMRAP'].includes(f)),formatParDefaut:()=>FORMAT,construireBlocs:(f,p,m,d,c,n)=>construireBlocs(f,p,m,d,c,n,settings),zonesTravaillees,cibleZones,
  MOTS_CALME:/respir|relax|savasana|calme|meteo|doudou|dort|boule|recuperation|jambes au mur/,sa,repartirDurees});
-function planFromCandidates(selection,criteria,{minutes,seed,objective='',format=FORMAT,organization,edits=[]}={}){
+function planFromCandidates(selection,criteria,{minutes,seed,objective='',format=FORMAT,organization,edits=[],startEmpty=false}={}){
  if(!selection||!Array.isArray(selection.candidates)||!Array.isArray(selection.excluded)||
  ![45,60,75,90].includes(minutes)||!Number.isSafeInteger(seed)||seed<1||seed>2147483646||
- typeof objective!=='string'||objective.length>120||!formatsFor(criteria).includes(format)||!Array.isArray(edits)||edits.length>60)return null;
+ typeof objective!=='string'||objective.length>120||!formatsFor(criteria).includes(format)||!Array.isArray(edits)||edits.length>60||typeof startEmpty!=='boolean')return null;
  const settings=validateOrganization(format,criteria.mode,organization);
  if(settings===false)return null;
  const engine=createEngine(settings);
@@ -74,6 +74,23 @@ function planFromCandidates(selection,criteria,{minutes,seed,objective='',format
   });
   return {name:p.nom,minutes:p.minutes,exercises,blocks:(p.blocs||[]).map(b=>{const references=b.items.map(x=>x.e.id);const blockSettings=format==='Mixte'?(b.nom==='Circuit'?settings?.circuit:settings?.pilates):settings;return {name:b.nom,minutes:b.minutes,references,organization:blockOrganization(b.nom,criteria.mode,blockSettings,exercises.filter(e=>references.includes(e.reference)),b.minutes)};}),unallocatedMinutes:Math.max(0,p.minutes-exercises.reduce((n,x)=>n+x.allocationMinutes,0))};
  });
+ // A blank session preserves only the real phase budgets and format.
+ // Empty blocks are valid draft containers, never a validated prescription.
+ if(startEmpty){
+  for(const phase of phases){
+   phase.exercises=[];phase.unallocatedMinutes=phase.minutes;phase.blocks=[];
+   if(phase.name==='Corps de séance'){
+    const first=Math.round(phase.minutes*.6);
+    const specs=format==='Mixte'?[['Circuit',first],['Pilates / yoga',phase.minutes-first]]:[[format,phase.minutes]];
+    for(const [name,minutes] of specs){
+     if(minutes<8)continue;
+     const blockSettings=format==='Mixte'?(name==='Circuit'?settings?.circuit:settings?.pilates):settings;
+     phase.blocks.push({name,minutes,references:[],organization:blockOrganization(name,criteria.mode,blockSettings,[],minutes)});
+    }
+   }
+  }
+  proposal.manques=phases.map(p=>p.name);
+ }
  // Edits are replayed from the original seed on the server. They never
  // carry exercise text, prescriptions, or private data from the client.
  const removedPhases=new Set();
@@ -180,7 +197,7 @@ function planFromCandidates(selection,criteria,{minutes,seed,objective='',format
  for(const name of removedPhases)if(!missing.includes(name))missing.push(name);
  const body=phases.find(p=>p.name==='Corps de séance');
  if(body&&(!body.blocks.length||(!settings&&body.exercises.length<Math.max(3,Math.round(body.minutes/5)))||body.blocks.some(b=>b.organization.state==='incomplete')||(format==='Mixte'&&body.blocks.length!==2))&&!missing.includes(body.name))missing.push(body.name);
- return {format,minutes,seed,mode:criteria.mode,phases,missing,candidateCount:items.length,excludedCount:selection.excluded.length,requiresCoachReview:true,editCount:edits.length,organizationPending:!settings||!body?.blocks.length||body.blocks.some(b=>b.organization.state!=='budgeted')||(format==='Mixte'&&body.blocks.length!==2)};
+ return {format,minutes,seed,mode:criteria.mode,...(startEmpty?{startEmpty:true}:{}),phases,missing,candidateCount:items.length,excludedCount:selection.excluded.length,requiresCoachReview:true,editCount:edits.length,organizationPending:!settings||!body?.blocks.length||body.blocks.some(b=>b.organization.state!=='budgeted')||(format==='Mixte'&&body.blocks.length!==2)};
 }
 function generateTaisoDraft(items,criteria,options){
  const selection=selectTaisoCandidates(items,criteria);
