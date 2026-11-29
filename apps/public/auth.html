@@ -250,6 +250,27 @@ header .shell-icon-button:active,header .shell-profile:active{background:var(--s
 body:has(main.has-session)>header{padding-top:calc(6px + env(safe-area-inset-top,0px));padding-bottom:6px;gap:8px}
 :root[data-texte-grand] header{flex-wrap:nowrap}
 :root[data-texte-grand] .shell-section-icon{display:none}
+
+/* Espace discipline : onglets conservés et filtres du catalogue publié. */
+.discipline-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;border:1px solid var(--line);border-radius:14px;background:var(--surface);margin:8px 0 12px}
+.discipline-tabs button{min-height:44px;margin:0;padding:7px 5px;border:0;border-radius:10px;font-size:.875rem;overflow-wrap:anywhere;color:var(--muted)}
+.discipline-tabs button[aria-pressed=true]{background:var(--selected);color:var(--accent);outline:1px solid var(--accent)}
+.discipline-panel{min-width:0}
+.discipline-panel>.workspace-detail{margin:8px 0 12px;padding:12px}
+.catalogue-state{font-size:.8125rem;margin:6px 0}
+.catalogue-filters{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.catalogue-filters>div:first-child,.catalogue-filter-actions{grid-column:1/-1}
+.catalogue-filters select,.catalogue-filters input{min-width:0;width:100%;font-size:1rem}
+.catalogue-filter-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.catalogue-filter-actions button{width:100%;min-height:44px;margin:0}
+.catalogue-filter-actions .catalogue-reset{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.catalogue-card-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.75rem;margin:0 0 7px}
+.catalogue-family-tag{border-radius:8px;padding:3px 7px;background:var(--selected);color:var(--accent);font-weight:650;overflow-wrap:anywhere;max-width:100%}
+.catalogue-reference{color:var(--muted);overflow-wrap:anywhere;max-width:100%}
+.catalogue-empty{padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow-wrap:anywhere}
+@media(max-width:599px){.catalogue-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.catalogue-filters>div:nth-child(2){grid-column:1/-1}}
+@media(max-width:350px){.catalogue-filters{grid-template-columns:1fr}}
+:root[data-texte-grand] .discipline-tabs,:root[data-texte-grand] .catalogue-filters,:root[data-texte-grand] .catalogue-filter-actions{grid-template-columns:1fr}
 </style></head>
 <body><header><div class="shell-leading"><button type="button" id="shell-back" class="shell-icon-button" aria-label="Retour" hidden></button><span id="shell-section-icon" class="shell-section-icon" hidden></span><div class="shell-brand"><strong id="shell-title">JSB Manager</strong><small id="shell-subtitle">V36 · Préproduction</small></div></div><button type="button" id="shell-profile" class="shell-profile" aria-label="Ouvrir les réglages du profil" hidden></button></header><main><section><h1>Connexion</h1><p class="login-intro">Accédez à votre espace Coach ou Particulier.</p><p id="status" role="status" aria-live="polite">Vérification de la disponibilité du serveur…</p><section id="workspace" class="workspace" hidden aria-label="Espace authentifié"></section><section class="account-tools" aria-label="Compte et sécurité"><h2 class="account-heading">Compte et sécurité</h2><form id="login" autocomplete="on"><fieldset id="fields" disabled style="border:0;padding:0;margin:0;min-width:0"><label for="email">Adresse e-mail</label><input type="email" id="email" name="email" autocomplete="username" required maxlength="254"><label for="password">Mot de passe</label><input type="password" id="password" name="password" autocomplete="current-password" required maxlength="1024"><button type="submit">Se connecter / Changer de compte</button></fieldset></form><button type="button" id="logout" hidden disabled>Se déconnecter</button><p class="note"><a href="/switch-workspace" target="_blank" rel="noopener noreferrer" style="color:var(--accent);display:inline-flex;align-items:center;min-height:44px;font-weight:650">Ouvrir JSB Admin (accès réservé) ↗</a><br>Ouverture dans un autre onglet, sans déconnecter ce compte. La connexion de l’autre espace reste indépendante.</p><nav class="account-actions" aria-label="Gestion du compte" id="account-actions" hidden>
 <button type="button" data-panel="register-panel" disabled>Créer un compte</button>
