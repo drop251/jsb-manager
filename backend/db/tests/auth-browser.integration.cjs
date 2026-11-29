@@ -300,6 +300,15 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
     assert.ok(await page.locator('[data-workspace-page="taiso"] .bloc-ico svg').isVisible());
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     assert.equal(await page.locator('.jsb-nav [aria-current="page"]').getAttribute('data-nav-page'),'home');
+    assert.ok(await page.locator('#shell-profile').isVisible());
+    assert.equal(await page.locator('#shell-profile').textContent(),'C');
+    assert.equal(await page.locator('#shell-back').isVisible(),false);
+    await page.locator('#shell-profile').click();
+    assert.ok(await page.locator('[data-settings-page="display"]').isVisible());
+    assert.ok(await page.locator('#shell-back').isVisible());
+    await page.locator('#shell-back').click();
+    assert.equal(await page.locator('.jsb-nav [aria-current="page"]').getAttribute('data-nav-page'),'home');
+
     // Capture authenticated home at representative sizes in both browser engines.
     for(const theme of ['light','dark']){
      await page.emulateMedia({colorScheme:theme});
