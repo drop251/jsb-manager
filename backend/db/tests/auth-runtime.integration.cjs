@@ -89,6 +89,17 @@ test('Runtime PostgreSQL : parcours HTTP publics et MFA administrateur',async()=
   assert.equal((await adm('/api/admin/accounts/list',{query:adminEmail},signed.cookie)).body.accounts.total,0);
   assert.equal((await adm('/api/admin/accounts/list',{query:'_',offset:25},signed.cookie)).body.accounts.items.length,0);
   assert.equal((await adm('/api/admin/accounts/list',{ownerId:adminId},signed.cookie)).status,400);
+  assert.equal((await adm('/api/admin/statistics',{days:7})).status,401);
+  assert.equal((await pub('/api/admin/statistics',{days:7},fresh.cookie)).status,404);
+  assert.equal((await adm('/api/admin/statistics',{days:31},signed.cookie)).status,400);
+  for(const days of [7,30,90]){
+   const result=await adm('/api/admin/statistics',{days},signed.cookie);
+   assert.equal(result.status,200);const stats=result.body.statistics;
+   assert.equal(stats.daily.length,days);assert.equal(stats.totals.active_coaches,1);assert.equal(stats.totals.active_individuals,0);
+   assert.equal(stats.daily.reduce((n,d)=>n+d.coaches,0),1);
+   assert.ok(stats.daily.every((d,i)=>Number(d.day)===stats.start+i*86400000));
+   assert.doesNotMatch(JSON.stringify(stats),/email|owner_id|password_hash|actor_id/);
+  }
   const overview=await adm('/api/admin/overview',undefined,signed.cookie);
   assert.equal(overview.status,200);assert.equal(overview.body.ok,true);
   assert.equal(overview.body.overview.accounts.active,1);

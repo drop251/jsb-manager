@@ -277,6 +277,54 @@ function renderWorkspace(){
   accountTools.hidden=section!=='account';paint(status.textContent);
   window.scrollTo(0,0);heading.focus({preventScroll:true});
  }
+ function statisticsPanel(detail){
+  const panel=element('section');panel.className='admin-accounts';panel.id='admin-statistics';
+  const form=element('form');form.className='admin-accounts-filters';
+  const group=element('div'),label=element('label','Période des inscriptions'),period=element('select');period.id='statistics-period';label.htmlFor=period.id;
+  for(const n of [7,30,90]){const opt=element('option',n+' jours');opt.value=String(n);period.append(opt);}period.value='30';group.append(label,period);
+  const submit=element('button','Actualiser');submit.type='submit';form.append(group,submit);
+  const status=element('p');status.id='admin-statistics-status';status.setAttribute('role','status');
+  const results=element('div');results.id='admin-statistics-results';panel.append(form,status,results);
+  let run=0;
+  const live=()=>!busy&&workspaceIdentity===identity&&detail.isConnected&&session?.account?.id===account.id;
+  const count=v=>Number.isSafeInteger(v)&&v>=0;
+  async function load(){
+   if(!live())return;
+   const request=++run,days=Number(period.value);results.replaceChildren();status.textContent='Chargement des statistiques…';
+   try{
+    const response=await fetch(location.origin+'/api/admin/statistics',{method:'POST',credentials:'same-origin',mode:'same-origin',referrer:location.origin+'/',referrerPolicy:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify({days})});
+    if(!live()||request!==run)return;
+    if(response.status===401){void refresh();return;}
+    if(!response.ok)throw Error('indisponible');
+    const data=await response.json(),s=data.statistics,t=s?.totals;
+    if(!live()||request!==run)return;
+    if(data.ok!==true||s?.days!==days||!count(s.at)||!count(s.start)||!t||!['active_coaches','active_individuals','pending','suspended'].every(k=>count(t[k]))||!Array.isArray(s.daily)||s.daily.length!==days||s.daily.some((d,i)=>Number(d?.day)!==s.start+i*86400000||!count(d.coaches)||!count(d.individuals)))throw Error('invalide');
+    const total=s.daily.reduce((sum,d)=>sum+d.coaches+d.individuals,0);
+    const kpis=element('div');kpis.className='admin-kpis';
+    for(const [name,value,sub] of [['Inscriptions sur la période',total,'Comptes non supprimés'],['Coachs actifs',t.active_coaches,'Statut actuel'],['Particuliers actifs',t.active_individuals,'Statut actuel'],['En attente / suspendus',t.pending+' / '+t.suspended,'Statuts actuels']]){const card=element('div');card.className='admin-kpi';card.append(element('span',name),element('strong',String(value)),element('small',sub));kpis.append(card);}
+    const chart=element('section');chart.className='admin-overview-card';chart.append(element('h3','Inscriptions quotidiennes'),element('p','Coachs / Particuliers · Jours calendaires UTC, aujourd’hui inclus.'));
+    const legend=element('div');legend.className='admin-stat-legend';for(const [name,role] of [['Coachs','coach'],['Particuliers','individual']]){const l=element('span',name);l.dataset.role=role;legend.append(l);}chart.append(legend);
+    const max=Math.max(1,...s.daily.map(d=>d.coaches+d.individuals));
+    const bars=element('div');bars.className='admin-stat-chart';bars.setAttribute('aria-hidden','true');
+    const table=element('table');table.className='admin-stat-table';const head=element('thead'),header=element('tr');for(const name of ['Date (UTC)','Coachs','Particuliers','Total']){const th=element('th',name);th.scope='col';header.append(th);}head.append(header);table.append(head);
+    const body=element('tbody');
+    for(const d of s.daily){
+     const day=new Date(Number(d.day)).toLocaleDateString('fr-FR',{timeZone:'UTC'});
+     const bar=element('div');bar.className='admin-stat-bar';bar.title=day+' · '+d.coaches+' coach(s) · '+d.individuals+' particulier(s)';
+     for(const [role,value] of [['coach',d.coaches],['individual',d.individuals]]){const part=element('span');part.dataset.role=role;part.style.height=(100*value/max)+'%';bar.append(part);}bars.append(bar);
+     const row=element('tr');for(const value of [day,d.coaches,d.individuals,d.coaches+d.individuals])row.append(element('td',String(value)));body.append(row);
+    }
+    table.append(body);chart.append(bars);
+    const dates=element('div');dates.className='admin-stat-dates';dates.append(element('span',new Date(s.start).toLocaleDateString('fr-FR',{timeZone:'UTC'})),element('span',new Date(s.start+(days-1)*86400000).toLocaleDateString('fr-FR',{timeZone:'UTC'})));chart.append(dates);
+    const accessible=element('details');accessible.append(element('summary','Données détaillées par jour'),table);chart.append(accessible);
+    results.append(kpis,chart,element('p','Les comptes actifs sont des comptes autorisés à se connecter, et non une mesure de fréquentation. Aucun suivi des séances, présences ni activité individuelle.'));
+    status.textContent='Statistiques actualisées le '+new Date(s.at).toLocaleString('fr-FR')+'.';
+   }catch{if(live()&&request===run)status.textContent='Statistiques indisponibles. Réessayez.';}
+  }
+  form.addEventListener('submit',e=>{e.preventDefault();void load();});
+  period.addEventListener('change',()=>void load());
+  queueMicrotask(()=>void load());return panel;
+ }
  function journalPanel(detail){
   const panel=element('section');panel.className='admin-accounts';panel.id='admin-account-journal';
   panel.append(element('h3','Journal des actions sur les comptes'),element('p','Consultation uniquement. Les identifiants sont techniques ; aucune adresse e-mail ni donnée de pratique n’est affichée.'));
@@ -460,6 +508,9 @@ function renderWorkspace(){
     const back=element('button','Retour à l’accueil');back.type='button';back.id='workspace-back';back.className='workspace-return';back.prepend(navIcon('retour'));back.addEventListener('click',()=>home(true));detail.append(back);
     setWorkspaceView(...navigation(key),detail);window.scrollTo(0,0);h.focus({preventScroll:true});
     if(key==='legal'){const panel=legalView({client,account,admin:true,live:()=>!busy&&workspaceIdentity===identity&&detail.isConnected});protectSwipeEditor(panel);list.replaceWith(panel);detail.querySelector('p')?.replaceWith(element('p','Consultation et préparation des documents juridiques. Publication verrouillée.'));}
+    if(key==='stats'){
+     list.replaceWith(statisticsPanel(detail));detail.querySelector('p')?.replaceWith(element('p','Indicateurs agrégés de la plateforme, sans suivi individuel.'));
+    }
     if(key==='maintenance'){
      detail.insertBefore(journalPanel(detail),list);
      detail.querySelector('p')?.replaceWith(element('p','Journal des comptes disponible en lecture seule. Les autres diagnostics restent à raccorder.'));
