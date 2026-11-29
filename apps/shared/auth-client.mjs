@@ -60,9 +60,9 @@ export function createAuthClient({origin,fetchImpl,locks,allowedRoles}={}){
   if(c.state==='published'&&(typeof c.version!=='string'||!Number.isSafeInteger(c.publishedAt)))throw Error('Version invalide');
   return c;
  }
- async function searchCatalogue(discipline,{version,query='',family='',offset=0}={}){
+ async function searchCatalogue(discipline,{version,query='',family='',offset=0,category='',level=''}={}){
   if(!['judo','taiso'].includes(discipline))throw TypeError('Discipline invalide');
-  const r=await request('/api/catalogue/'+discipline+'/search',{version,query,family,offset});
+  const r=await request('/api/catalogue/'+discipline+'/search',{version,query,family,offset,...(category!==''?{category}:{}),...(level!==''?{level}:{})});
   if(r.status===409)return {state:'version-changed'};
   if(r.status!==200)throw Error('Recherche indisponible');
   const v=r.data.results;
