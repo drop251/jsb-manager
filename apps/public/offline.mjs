@@ -8,14 +8,18 @@ const password=document.querySelector('#vault-password'),unlock=document.querySe
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 const str=(v,max)=>typeof v==='string'&&v.trim().length>0&&v.length<=max;
 const int=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
+function validChoice(e,mode){
+ return e&&str(e.reference,80)&&str(e.name,250)&&str(e.dosage,1800)&&str(e.safety,1800)&&e.prescription?.mode===mode&&(mode==='Durée'?int(e.prescription.effortSeconds,1,7200):int(e.prescription.repetitions,1,10000))&&['description','successCriteria','easier','harder','equipment','accessibility'].every(k=>e[k]===undefined||typeof e[k]==='string'&&e[k].length<=1800);
+}
+function validChoices(list,mode){return list===undefined||(Array.isArray(list)&&list.length<=3&&list.every(e=>validChoice(e,mode))&&new Set(list.map(e=>e.reference)).size===list.length);}
 function check(v){
  if(!v||v.schema!=='JSB-TAISO-OFFLINE-1'||typeof v.draftId!=='string'||!/^[a-f0-9]{32}$/.test(v.draftId)||typeof v.generation!=='string'||!/^[1-9][0-9]{0,18}$/.test(v.generation)||!int(v.baseEditCount,0,60)||!str(v.title,120)||!str(v.version,80)||!int(v.revision,1,2147483647)||!int(v.minutes,45,90)||![45,60,75,90].includes(v.minutes)||!str(v.format,40)||!['Répétitions','Durée'].includes(v.mode)||!['Brouillon non validé','Validation déclarée à l’export','Catalogue ancien à revérifier'].includes(v.status)||!Array.isArray(v.missing)||v.missing.length>20||v.missing.some(x=>!str(x,160))||!Array.isArray(v.phases)||v.phases.length!==5)return false;
  const seen=new Set();
- return v.phases.every(p=>p&&str(p.name,100)&&int(p.minutes,1,90)&&int(p.unallocatedMinutes,0,p.minutes)&&Array.isArray(p.exercises)&&p.exercises.length<=90&&p.exercises.every(e=>{
+ return v.phases.every(p=>p&&validChoices(p.alternatives,v.mode)&&str(p.name,100)&&int(p.minutes,1,90)&&int(p.unallocatedMinutes,0,p.minutes)&&Array.isArray(p.exercises)&&p.exercises.length<=90&&p.exercises.every(e=>{
   if(!e||!str(e.reference,80)||seen.has(e.reference)||!str(e.name,250)||!str(e.dosage,1800)||!str(e.safety,1800)||!int(e.allocationMinutes,1,p.minutes)||!e.prescription||e.prescription.mode!==v.mode||!(v.mode==='Durée'?int(e.prescription.effortSeconds,1,7200):int(e.prescription.repetitions,1,10000)))return false;
   if(['description','successCriteria','easier','harder','equipment','accessibility'].some(k=>e[k]!==undefined&&!str(e[k],1800)))return false;
   seen.add(e.reference);return true;
- })&&p.exercises.reduce((n,e)=>n+e.allocationMinutes,0)+p.unallocatedMinutes===p.minutes&&Array.isArray(p.blocks)&&p.blocks.length<=8&&p.blocks.every(b=>b&&str(b.name,40)&&Array.isArray(b.references)&&b.references.length<=90&&new Set(b.references).size===b.references.length&&b.references.every(r=>p.exercises.some(e=>e.reference===r))&&int(b.budgetSeconds,0,p.minutes*60)&&(b.plannedSeconds===null||int(b.plannedSeconds,0,10000000))&&Array.isArray(b.issues)&&b.issues.length<=10&&b.issues.every(x=>str(x,100))))&&v.phases.reduce((n,p)=>n+p.minutes,0)===v.minutes;
+ })&&p.exercises.reduce((n,e)=>n+e.allocationMinutes,0)+p.unallocatedMinutes===p.minutes&&Array.isArray(p.blocks)&&p.blocks.length<=8&&p.blocks.every(b=>b&&validChoices(b.alternatives,v.mode)&&str(b.name,40)&&Array.isArray(b.references)&&b.references.length<=90&&new Set(b.references).size===b.references.length&&b.references.every(r=>p.exercises.some(e=>e.reference===r))&&int(b.budgetSeconds,0,p.minutes*60)&&(b.plannedSeconds===null||int(b.plannedSeconds,0,10000000))&&Array.isArray(b.issues)&&b.issues.length<=10&&b.issues.every(x=>str(x,100))))&&v.phases.reduce((n,p)=>n+p.minutes,0)===v.minutes;
 }
 function clear(){run++;vault?.close();vault=null;baseCopy=null;working=null;operations=[];saving=false;password.value='';file.value='';content.replaceChildren();status.textContent='Aucune fiche ouverte.';lock.hidden=remove.hidden=true;unlock.disabled=!hasVault();password.disabled=false;file.disabled=false;vaultStatus.textContent=hasVault()?'Coffre verrouillé.':'Aucune copie chiffrée sur cet appareil.';}
 clear();
@@ -61,7 +65,13 @@ function applyEdit(v,op){
  const exercise=phase.exercises[i],action=op.action;
  const block=phase.blocks.find(b=>b.references.includes(exercise.reference));
  if(phase.name==='Corps de séance'&&!block)return false;
- if(action==='remove'){
+ if(action==='replace'){
+  const choices=block?block.alternatives:phase.alternatives;
+  const candidate=(choices||[]).find(e=>e.reference===op.replacement);
+  if(!validChoice(candidate,v.mode)||v.phases.some(p=>p.exercises.some(e=>e.reference===candidate.reference)))return false;
+  phase.exercises[i]={...structuredClone(candidate),allocationMinutes:exercise.allocationMinutes};
+  if(block)block.references[block.references.indexOf(exercise.reference)]=candidate.reference;
+ }else if(action==='remove'){
   phase.exercises.splice(i,1);phase.unallocatedMinutes+=exercise.allocationMinutes;
   if(block)block.references.splice(block.references.indexOf(exercise.reference),1);
   if(!v.missing.includes(phase.name))v.missing.push(phase.name);
@@ -73,9 +83,9 @@ function applyEdit(v,op){
  }else return false;
  return true;
 }
-async function edit(phase,exercise,action){
+async function edit(phase,exercise,action,replacement){
  if(!working||saving||working.baseEditCount+operations.length>=60)return;
- const next=structuredClone(working),op={action,phase:phase.name,reference:exercise.reference};
+ const next=structuredClone(working),op={action,phase:phase.name,reference:exercise.reference,...(action==='replace'?{replacement}:{})};
  if(!applyEdit(next,op))return;
  await commitEdits(next,[...operations,op]);
 }
@@ -118,6 +128,16 @@ function render(v){
     for(const [action,label,disabled] of [['up','Monter',i<=0],['down','Descendre',i<0||i>=order.length-1],['remove','Retirer',false]]){
      const button=el('button',label);button.type='button';button.disabled=limit||disabled;button.setAttribute('aria-label',label+' '+e.name);
      button.addEventListener('click',()=>edit(p,e,action));row.append(button);
+    }
+    const alternatives=(block?block.alternatives:p.alternatives)||[];
+    const choices=alternatives.filter(a=>!v.phases.some(ph=>ph.exercises.some(e=>e.reference===a.reference)));
+    if(choices.length){
+     const label=el('label','Alternative compatible hors connexion'),select=el('select');select.setAttribute('aria-label','Remplacement local de '+e.name);
+     const initial=el('option','Choisir une alternative');initial.value='';select.append(initial);
+     for(const a of choices){const option=el('option',a.name);option.value=a.reference;select.append(option);}
+     const replace=el('button','Remplacer localement');replace.type='button';replace.disabled=true;select.disabled=limit;
+     select.addEventListener('change',()=>{replace.disabled=limit||!select.value;});
+     replace.addEventListener('click',()=>{if(select.value)void edit(p,e,'replace',select.value);});label.append(select);row.append(label,replace);
     }
     section.append(row);
    }
