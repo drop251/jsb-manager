@@ -1,3 +1,4 @@
+import {createOfflineTemplate,parseNewDraftPatch} from './taiso-offline-create.mjs';
 import {legalView} from '../shared/legal-ui.mjs';
 import {mountAttendance} from './attendance-ui.mjs';
 import {hasVault,createVault,openVault,vaultPatch} from './offline-vault.mjs';
@@ -227,10 +228,10 @@ async function ensureOfflineReader(){
  if(!navigator.serviceWorker||!window.caches)throw Error('Lecteur indisponible');
  await navigator.serviceWorker.register('/public/offline-sw.js',{scope:'/'});
  await Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>setTimeout(()=>reject(Error('Lecteur indisponible')),10000))]);
- const paths=["/public/offline.html","/public/offline.mjs","/public/offline-vault.mjs","/public/attendance-vault.mjs","/public/attendance-ui.mjs","/shared/attendance-sync.js","/shared/auth-client.mjs"],deadline=Date.now()+10000;
+ const paths=["/public/offline.html","/public/offline.mjs","/public/offline-vault.mjs","/public/taiso-offline-create.mjs","/public/attendance-vault.mjs","/public/attendance-ui.mjs","/shared/attendance-sync.js","/shared/auth-client.mjs"],deadline=Date.now()+10000;
  while(Date.now()<deadline){
-  if(await caches.has('jsb-manager-offline-reader-v8')){
-   const cache=await caches.open('jsb-manager-offline-reader-v8');
+  if(await caches.has('jsb-manager-offline-reader-v9')){
+   const cache=await caches.open('jsb-manager-offline-reader-v9');
    if((await Promise.all(paths.map(path=>cache.match(path)))).every(Boolean))return;
   }
   await new Promise(resolve=>setTimeout(resolve,200));
@@ -629,6 +630,35 @@ function renderWorkspace(){
          }
          save.addEventListener('click',()=>void saveProposal());
          result.append(titleLabel,title,save,feedback);
+         if(answer.startEmpty&&!savedDraft&&!(planSettings.edits||[]).length){
+          const localTools=element('section');localTools.className='exercise-group';
+          const phrase=element('input');phrase.id='taiso-new-vault-password';phrase.type='password';phrase.minLength=12;phrase.maxLength=256;phrase.autocomplete='new-password';
+          const label=element('label','Phrase secrète du nouveau brouillon local');label.htmlFor=phrase.id;
+          const prepare=element('button','Préparer une nouvelle séance hors connexion');prepare.type='button';
+          const message=element('p');message.id='taiso-new-vault-status';message.setAttribute('role','status');
+          prepare.addEventListener('click',async()=>{
+           if(!live()||run!==requestId||prepare.disabled)return;
+           const secret=phrase.value,name=title.value.trim();phrase.value='';prepare.disabled=true;
+           try{
+            if(secret.length<12||!name){message.textContent='Renseignez le titre et une phrase secrète de 12 caractères minimum.';return;}
+            if(hasVault()){message.textContent='Un coffre existe déjà. Reprenez-le ou effacez-le explicitement.';return;}
+            const fresh=await client.taisoDraft(planSettings);
+            if(!live()||run!==requestId)return;
+            if(fresh.state!=='ready'){message.textContent='Catalogue modifié ou indisponible. Aucune copie créée.';return;}
+            const template=createOfflineTemplate(planSettings,fresh,name);
+            await ensureOfflineReader();
+            if(!live()||run!==requestId)return;
+            const current=await client.session();
+            if(!live()||run!==requestId)return;
+            if(current.state!=='signed-in'||current.account.id!==account.id||current.account.role!==account.role){void refresh();return;}
+            await createVault(secret,String(account.id),template,()=>live()&&run===requestId);
+            if(live()&&run===requestId)message.textContent='Trame locale chiffrée prête. Aucun brouillon serveur créé.';
+           }catch{if(live()&&run===requestId)message.textContent='Préparation de la trame locale non confirmée.';}
+           finally{if(live()&&run===requestId)prepare.disabled=false;}
+          });
+          const local=element('a','Ouvrir le lecteur hors connexion');local.href='/public/offline.html';
+          localTools.append(element('h4','Nouvelle séance locale'),element('p','Préparez une trame vide avec les alternatives compatibles. Un seul coffre par appareil ; aucun enregistrement serveur avant votre confirmation.'),label,phrase,prepare,local,message);result.append(localTools);
+         }
          if(loaded&&savedDraft){
           const stored=savedDraft,tools=element('section');tools.className='exercise-group';
           tools.append(element('h4','Séance enregistrée'),element('p',stored.validatedAt?'Validation déclarée — révision '+stored.revision:'Brouillon non validé — révision '+stored.revision));
@@ -799,6 +829,18 @@ function renderWorkspace(){
          importFile.disabled=true;check.disabled=generate.disabled=true;importStatus.textContent='Contrôle des modifications locales…';
          try{
           const patch=await load();
+          if(patch?.schema==='JSB-TAISO-NEW-EDITS-1'){
+           const request=parseNewDraftPatch(patch),settings=request.settings;
+           if(settings.version!==data.version||settings.generation!==data.generation){importStatus.textContent='Catalogue modifié : la nouvelle séance locale est conservée. Aucun enregistrement effectué.';return;}
+           const next=await client.taisoDraft(settings),current=await client.session();
+           if(!live()||run!==requestId)return;
+           if(current.state!=='signed-in'||current.account.id!==account.id||current.account.role!==account.role){void refresh();return;}
+           if(next.state!=='ready'){importStatus.textContent='Création locale non acceptée par le catalogue actif. Coffre conservé.';return;}
+           if(!confirmTaisoDeparture()){importStatus.textContent='Reprise annulée. Coffre conservé.';return;}
+           requestId++;savedDraft=null;restoreSettings(settings);editing.textContent='Nouvelle séance locale à enregistrer';renderProposal(next,settings,false);
+           const title=result.querySelector('#taiso-draft-title');title.value=request.title;title.dispatchEvent(new Event('input',{bubbles:true}));
+           check.disabled=generate.disabled=false;importStatus.textContent='Nouvelle séance locale vérifiée. Enregistrez le brouillon pour créer une séance sur le serveur.';return;
+          }
           if(!patch||patch.schema!=='JSB-TAISO-EDITS-1'||typeof patch.draftId!=='string'||!/^[a-f0-9]{32}$/.test(patch.draftId)||
            !Number.isSafeInteger(patch.revision)||patch.revision<1||typeof patch.version!=='string'||typeof patch.generation!=='string'||!Number.isSafeInteger(patch.baseEditCount)||patch.baseEditCount<0||
            !Array.isArray(patch.edits)||!patch.edits.length||patch.baseEditCount+patch.edits.length>60||

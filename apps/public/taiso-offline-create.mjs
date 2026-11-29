@@ -37,3 +37,13 @@ export function newDraftRequest(template,edits){
  // Even valid-looking operations are only accepted after server replay.
  return {title:template.title.trim(),settings:{...structuredClone(template.settings),edits:structuredClone(edits)}};
 }
+
+// Transfer format for a new local draft. No server identifier or revision.
+export function newDraftPatch(template,edits){
+ return {schema:'JSB-TAISO-NEW-EDITS-1',...newDraftRequest(template,edits)};
+}
+export function parseNewDraftPatch(patch){
+ if(!patch||patch.schema!=='JSB-TAISO-NEW-EDITS-1'||Object.keys(patch).length!==3||Object.keys(patch).some(k=>!['schema','title','settings'].includes(k))||!patch.settings||!Array.isArray(patch.settings.edits))throw Error('Fichier de création non conforme.');
+ const {edits,...settings}=patch.settings;
+ return newDraftRequest({schema:SCHEMA,title:patch.title,settings,version:settings.version,generation:settings.generation,baseEditCount:0},edits);
+}

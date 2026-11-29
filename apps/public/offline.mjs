@@ -1,7 +1,8 @@
 import {mountAttendance} from './attendance-ui.mjs';
 // Local reader. Only Présences may sync after server-confirmed owner authentication.
 import {createAuthClient} from '../shared/auth-client.mjs';
-import {hasVault,openVault} from './offline-vault.mjs';
+import {hasVault,openVault,vaultPatch} from './offline-vault.mjs';
+import {newDraftRequest} from './taiso-offline-create.mjs';
 const file=document.querySelector('#offline-file'),status=document.querySelector('#offline-status'),content=document.querySelector('#offline-content');
 let run=0,baseCopy=null,working=null,operations=[],vault=null,saving=false;
 const password=document.querySelector('#vault-password'),unlock=document.querySelector('#vault-open'),lock=document.querySelector('#vault-lock'),remove=document.querySelector('#vault-remove'),vaultStatus=document.querySelector('#vault-status');
@@ -13,7 +14,9 @@ function validChoice(e,mode){
 }
 function validChoices(list,mode){return list===undefined||(Array.isArray(list)&&list.length<=3&&list.every(e=>validChoice(e,mode))&&new Set(list.map(e=>e.reference)).size===list.length);}
 function check(v){
- if(!v||v.schema!=='JSB-TAISO-OFFLINE-1'||typeof v.draftId!=='string'||!/^[a-f0-9]{32}$/.test(v.draftId)||typeof v.generation!=='string'||!/^[1-9][0-9]{0,18}$/.test(v.generation)||!int(v.baseEditCount,0,60)||!str(v.title,120)||!str(v.version,80)||!int(v.revision,1,2147483647)||!int(v.minutes,45,90)||![45,60,75,90].includes(v.minutes)||!str(v.format,40)||!['Répétitions','Durée'].includes(v.mode)||!['Brouillon non validé','Validation déclarée à l’export','Catalogue ancien à revérifier'].includes(v.status)||!Array.isArray(v.missing)||v.missing.length>20||v.missing.some(x=>!str(x,160))||!Array.isArray(v.phases)||v.phases.length!==5)return false;
+ const fresh=v?.schema==='JSB-TAISO-OFFLINE-NEW-1';
+ if(fresh){try{newDraftRequest(v,[]);}catch{return false;}}
+ if(!v||(!fresh&&(v.schema!=='JSB-TAISO-OFFLINE-1'||typeof v.draftId!=='string'||!/^[a-f0-9]{32}$/.test(v.draftId)))||typeof v.generation!=='string'||!/^[1-9][0-9]{0,18}$/.test(v.generation)||!int(v.baseEditCount,0,60)||!str(v.title,120)||!str(v.version,80)||(!fresh&&!int(v.revision,1,2147483647))||!int(v.minutes,45,90)||![45,60,75,90].includes(v.minutes)||!str(v.format,40)||!['Répétitions','Durée'].includes(v.mode)||!['Brouillon non validé','Validation déclarée à l’export','Catalogue ancien à revérifier','Brouillon local non enregistré'].includes(v.status)||!Array.isArray(v.missing)||v.missing.length>20||v.missing.some(x=>!str(x,160))||!Array.isArray(v.phases)||v.phases.length!==5)return false;
  const seen=new Set();
  return v.phases.every(p=>p&&(p.addLimit===undefined||int(p.addLimit,0,p.minutes))&&validChoices(p.alternatives,v.mode)&&str(p.name,100)&&int(p.minutes,1,90)&&int(p.unallocatedMinutes,0,p.minutes)&&Array.isArray(p.exercises)&&p.exercises.length<=90&&p.exercises.every(e=>{
   if(!e||!str(e.reference,80)||seen.has(e.reference)||!str(e.name,250)||!str(e.dosage,1800)||!str(e.safety,1800)||!int(e.allocationMinutes,1,p.minutes)||!e.prescription||e.prescription.mode!==v.mode||!(v.mode==='Durée'?int(e.prescription.effortSeconds,1,7200):int(e.prescription.repetitions,1,10000)))return false;
@@ -123,14 +126,14 @@ async function commitEdits(next,edits){
 }
 function render(v){
   content.replaceChildren();
-  const summary=el('section');summary.append(el('h2',v.title),el('p',v.minutes+' min · '+v.format+' · '+v.mode),el('p',(operations.length?'Brouillon modifié localement — non validé':v.status)+' · Révision '+v.revision+' · Catalogue '+v.version));
+  const summary=el('section');summary.append(el('h2',v.title),el('p',v.minutes+' min · '+v.format+' · '+v.mode),el('p',(operations.length?'Brouillon modifié localement — non validé':v.status)+(v.schema==='JSB-TAISO-OFFLINE-NEW-1'?' · Nouvelle séance locale':' · Révision '+v.revision)+' · Catalogue '+v.version));
   if(v.missing.length)summary.append(el('p','Phases à revoir : '+v.missing.join(' ; ')));
   if(operations.length)summary.append(el('p','Organisation à recalculer en ligne. '+operations.length+' modification(s) locale(s).'));
   const save=el('button','Exporter les modifications locales');save.type='button';save.disabled=operations.length===0;
   save.addEventListener('click',()=>{
    if(!working||!operations.length)return;
-   const patch={schema:'JSB-TAISO-EDITS-1',draftId:v.draftId,revision:v.revision,version:v.version,generation:v.generation,baseEditCount:v.baseEditCount,edits:operations};
-   const url=URL.createObjectURL(new Blob([JSON.stringify(patch)],{type:'application/json'})),a=el('a');a.href=url;a.download='JSB-Taiso-r'+v.revision+'.jsb-edits.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);
+   const patch=vaultPatch({copy:baseCopy,edits:operations});
+   const url=URL.createObjectURL(new Blob([JSON.stringify(patch)],{type:'application/json'})),a=el('a');a.href=url;a.download=v.schema==='JSB-TAISO-OFFLINE-NEW-1'?'JSB-Taiso-nouvelle-seance.jsb-edits.json':'JSB-Taiso-r'+v.revision+'.jsb-edits.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);
    status.textContent='Téléchargement des modifications lancé. Vérifiez le fichier ; importez-le dans Suivi et reprise lors du retour en ligne.';
   });
   const undo=el('button','Annuler la dernière modification locale');undo.type='button';undo.disabled=operations.length===0||saving;undo.addEventListener('click',()=>void undoEdit());

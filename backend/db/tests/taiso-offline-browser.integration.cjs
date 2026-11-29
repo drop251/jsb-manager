@@ -42,8 +42,8 @@ for(const [name,launcher] of [['Chromium',chromium],['WebKit',webkit]])test('Lec
    });
   });
   assert.ok(await page.evaluate(()=>!!navigator.serviceWorker.controller));
-  const cache=await page.evaluate(async()=>{const c=await caches.open('jsb-manager-offline-reader-v8');return (await c.keys()).map(x=>new URL(x.url).pathname).sort();});
-  assert.deepEqual(cache,['/public/attendance-ui.mjs','/public/attendance-vault.mjs','/public/offline-vault.mjs','/public/offline.html','/public/offline.mjs','/shared/attendance-sync.js','/shared/auth-client.mjs']);
+  const cache=await page.evaluate(async()=>{const c=await caches.open('jsb-manager-offline-reader-v9');return (await c.keys()).map(x=>new URL(x.url).pathname).sort();});
+  assert.deepEqual(cache,['/public/attendance-ui.mjs','/public/attendance-vault.mjs','/public/offline-vault.mjs','/public/offline.html','/public/offline.mjs','/public/taiso-offline-create.mjs','/shared/attendance-sync.js','/shared/auth-client.mjs']);
   assert.equal((await context.request.get(origin+'/api/session')).status(),401);
   // No fallback on a deliberate gateway denial while online.
   allowed=false;
@@ -149,6 +149,24 @@ for(const [name,launcher] of [['Chromium',chromium],['WebKit',webkit]])test('Lec
   assert.deepEqual(patch,{schema:'JSB-TAISO-EDITS-1',draftId:'a'.repeat(32),revision:1,version:'fixture-v1',generation:'1',baseEditCount:0,edits:[{action:'remove',phase:'Corps de séance',reference:'JSB-TAISO-FIXTURE'}]});
 
   await reopened.getByRole('button',{name:'Fermer la fiche'}).click();assert.equal(await reopened.locator('#offline-content').textContent(),'');
+  // New draft prepared in advance, with no server ID or revision.
+  const template={schema:'JSB-TAISO-OFFLINE-NEW-1',title:'Nouvelle séance locale',version:fixture.version,generation:fixture.generation,baseEditCount:0,minutes:60,format:fixture.format,mode:fixture.mode,status:'Brouillon local non enregistré',missing:fixture.phases.map(p=>p.name),
+   settings:{version:fixture.version,generation:fixture.generation,minutes:60,seed:42,format:fixture.format,startEmpty:true,criteria:{mode:fixture.mode}},
+   phases:fixture.phases.map(p=>({...p,unallocatedMinutes:p.minutes,exercises:[],blocks:p.blocks.map(b=>({...b,references:[]}))}))};
+  await reopened.evaluate(async({template,phrase})=>{const m=await import('/public/offline-vault.mjs');await m.createVault(phrase,'fixture-owner',template);},{template,phrase});
+  await reopened.getByRole('button',{name:'Fermer la fiche'}).click();
+  await reopened.locator('#vault-password').fill(phrase);await reopened.locator('#vault-open').click();
+  await reopened.locator('#offline-content').filter({hasText:'Nouvelle séance locale'}).waitFor({state:'visible'});
+  await reopened.getByRole('combobox',{name:'Ajout local à Séries classiques'}).selectOption('JSB-TAISO-ALTERNATIVE');
+  await reopened.getByRole('button',{name:'Ajouter localement à Séries classiques'}).click();
+  await reopened.locator('#offline-status').filter({hasText:'1 modification(s) conservée(s)'}).waitFor();
+  const newExport=reopened.waitForEvent('download',{timeout:15000});
+  await reopened.getByRole('button',{name:'Exporter les modifications locales'}).click();
+  const newPatch=JSON.parse(readFileSync(await (await newExport).path(),'utf8'));
+  assert.equal(newPatch.schema,'JSB-TAISO-NEW-EDITS-1');assert.equal(Object.hasOwn(newPatch,'draftId'),false);
+  assert.deepEqual(newPatch.settings.edits,[{action:'add',phase:'Corps de séance',reference:'JSB-TAISO-ALTERNATIVE',block:'Séries classiques'}]);
+  reopened.once('dialog',dialog=>dialog.accept());await reopened.locator('#vault-remove').click();
+  await reopened.locator('#vault-status').filter({hasText:'Aucune copie chiffrée'}).waitFor();
   await reopened.locator('#offline-file').setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{"schema":"wrong"}')});
   await reopened.locator('#offline-status').filter({hasText:'Fichier de séance non conforme'}).waitFor({state:'visible'});
   assert.deepEqual(errors,[]);
