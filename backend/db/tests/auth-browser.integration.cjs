@@ -437,7 +437,14 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
     assert.equal((await pool.query('SELECT revision FROM jsb_private.taiso_drafts WHERE owner_id=$1 AND id=$2',[ids.coach,savedRow.id])).rows[0].revision,1);
 
 
+    // Unsaved offline edits must survive a cancelled destructive action.
+    await page.locator('#taiso-unsaved-status').waitFor({state:'visible'});
+    page.once('dialog',dialog=>dialog.dismiss());
     await page.getByRole('button',{name:'Nouvelle séance',exact:true}).click();
+    assert.ok(await page.locator('#taiso-unsaved-status').isVisible());
+    page.once('dialog',dialog=>dialog.accept());
+    await page.getByRole('button',{name:'Nouvelle séance',exact:true}).click();
+    assert.equal(await page.locator('#taiso-unsaved-status').isVisible(),false);
     await page.getByRole('button',{name:'Mes brouillons Taïso'}).click();
     await page.getByRole('button',{name:'Reprendre '+draftTitle,exact:true}).waitFor();
     await page.locator('#taiso-history-state').selectOption('validated');
@@ -525,6 +532,10 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
     assert.equal(await page.locator('#taiso-org-stations').inputValue(),'4');
     assert.equal(await page.locator('#taiso-draft-title').inputValue(),'Proposition à préserver');
     assert.match(await page.locator('#taiso-candidate-result').textContent(),/Organisation incomplète/);
+    page.once('dialog',dialog=>dialog.dismiss());
+    await page.locator('[data-nav-page="settings"]').click();
+    assert.equal(await page.locator('[data-nav-page="taiso"]').getAttribute('aria-current'),'page');
+    assert.equal(await page.locator('#taiso-draft-title').inputValue(),'Proposition à préserver');
     await page.locator('#taiso-configure').uncheck();
     await page.locator('#taiso-format').selectOption('Séries classiques');
 
@@ -553,6 +564,10 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
     assert.equal(await page.locator('#catalogue-results summary').count(),1);
     await page.locator('#catalogue-results summary').click();
     assert.match(await page.locator('#catalogue-results').textContent(),/fixture-b/);
+    page.once('dialog',dialog=>dialog.dismiss());
+    await page.locator('#workspace-back').click();
+    assert.equal(await page.locator('[data-nav-page="taiso"]').getAttribute('aria-current'),'page');
+    page.once('dialog',dialog=>dialog.accept());
     await page.locator('#workspace-back').click();
     await page.locator('[data-workspace-page="club"]').click();
     assert.match(await page.locator('#workspace').textContent(),/Licenciés/);

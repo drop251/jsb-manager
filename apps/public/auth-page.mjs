@@ -181,6 +181,11 @@ function protectSwipeEditor(editor){
   editor.dataset.swipeDirty='';
  },true);
 }
+function hasUnsavedTaiso(){return Boolean(workspace.querySelector('[data-taiso-unsaved]'));}
+function confirmTaisoDeparture(){return !hasUnsavedTaiso()||window.confirm('Une préparation Taïso contient des modifications non enregistrées. Quitter et abandonner ces modifications ?');}
+window.addEventListener('beforeunload',event=>{
+ if(hasUnsavedTaiso()){event.preventDefault();event.returnValue='';}
+});
 function setWorkspaceView(...nodes){
  stopSwipe();workspace.replaceChildren(...nodes);
  const nav=workspace.querySelector('.jsb-nav');
@@ -257,7 +262,7 @@ function renderWorkspace(){
    button.addEventListener('click',()=>{
     if(busy||workspaceIdentity!==identity||key===current)return;
     if(key==='settings'){settings();return;}
-    home(key==='home');
+    if(home(key==='home')===false)return;
     if(key!=='home')workspace.querySelector('[data-workspace-page="'+key+'"]')?.click();
    });
    nav.append(button);
@@ -265,7 +270,7 @@ function renderWorkspace(){
   return nav;
  }
  function settings(section='menu'){
-  if(busy||workspaceIdentity!==identity)return;
+  if(busy||workspaceIdentity!==identity||!confirmTaisoDeparture())return;
   settingsOpen=section==='account';changeOpen=false;
   clearSecrets();
   const groups=[['Général',[['general','Général','settings'],['display','Affichage et accessibilité','suivi'],['version','Version et mises à jour','seance']]],['Application',[['application','Réglages de l’application','settings'],['offline','Hors connexion','seance']]],['Compte',[['account','Compte et sécurité','accounts'],['legal','Conditions générales et confidentialité','legal']]]];
@@ -301,7 +306,7 @@ function renderWorkspace(){
   window.scrollTo(0,0);heading.focus({preventScroll:true});
  }
  function home(focus=false){
-  if(busy||workspaceIdentity!==identity)return;
+  if(busy||workspaceIdentity!==identity||!confirmTaisoDeparture())return false;
   settingsOpen=false;changeOpen=false;
   accountTools.hidden=true;
   setWorkspaceView(navigation('home'));
@@ -453,11 +458,13 @@ function renderWorkspace(){
         construction.addEventListener('change',updateConstruction);
         const result=element('div');result.id='taiso-candidate-result';result.setAttribute('role','status');
         let requestId=0,savedDraft=null,lastProposal=null;
+        const unsavedStatus=element('p');unsavedStatus.setAttribute('role','status');unsavedStatus.id='taiso-unsaved-status';unsavedStatus.hidden=true;
+        function setUnsaved(value){preparation.toggleAttribute('data-taiso-unsaved',Boolean(value));unsavedStatus.hidden=!value;unsavedStatus.textContent=value?'Modifications non enregistrées. Enregistrez le brouillon avant de quitter.':'';}
         const live=()=>!busy&&workspaceIdentity===identity&&preparation.isConnected;
         const restoreProposal=element('button','Restaurer la dernière proposition');restoreProposal.type='button';restoreProposal.hidden=true;
         const proposalNotice=element('p');proposalNotice.setAttribute('role','status');
         function invalidateProposal(){
-         requestId++;result.replaceChildren();check.disabled=generate.disabled=false;
+         setUnsaved(true);requestId++;result.replaceChildren();check.disabled=generate.disabled=false;
          restoreProposal.hidden=!lastProposal;
          proposalNotice.textContent=lastProposal?'Réglages modifiés. La proposition précédente reste disponible en mémoire jusqu’à sa restauration, une nouvelle proposition ou la fermeture de cet espace.':'';
         }
@@ -520,7 +527,7 @@ function renderWorkspace(){
         }
         function renderProposal(answer,planSettings,loaded){
            lastProposal={answer,settings:planSettings,loaded,title:savedDraft?.title??''};
-           restoreProposal.hidden=true;proposalNotice.textContent='';
+           setUnsaved(!loaded);restoreProposal.hidden=true;proposalNotice.textContent='';
            result.replaceChildren(element('h4','Proposition à valider · '+answer.minutes+' min'),element('p',answer.format+' · '+answer.mode+' · catalogue '+answer.version));
            if(answer.startEmpty)result.append(element('p','Construction manuelle : sélectionnez les exercices de chaque phase. Les phases vides restent non attribuées.'));
            if(answer.missing.length)result.append(element('p','Couverture insuffisante : '+answer.missing.join(' ; ')+'. Aucun exercice manquant n’a été inventé.'));
@@ -589,7 +596,7 @@ function renderWorkspace(){
          const feedback=element('p');feedback.id='taiso-save-status';
          const run=requestId,target=savedDraft;
          const eligible=()=>{save.disabled=!title.value.trim()||title.value.trim().length>120;};
-         eligible();title.addEventListener('input',()=>{eligible();if(lastProposal)lastProposal.title=title.value;});
+         eligible();title.addEventListener('input',()=>{eligible();if(lastProposal)lastProposal.title=title.value;if(!loaded||title.value!==(savedDraft?.title??''))setUnsaved(true);});
          save.addEventListener('click',async()=>{
           if(!live()||run!==requestId||save.disabled||!save.isConnected)return;
           save.disabled=true;
@@ -731,20 +738,20 @@ function renderWorkspace(){
              const response=await client.privateTaisoDraft('delete',account.id,{id:d.id,revision:d.revision});
              if(!live())return;
              if(response.state!=='ready'){historyFeedback.textContent=draftError(response);return;}
-             if(savedDraft?.id===d.id){requestId++;savedDraft=null;lastProposal=null;restoreProposal.hidden=true;proposalNotice.textContent='';editing.textContent='Nouvelle séance';result.replaceChildren();check.disabled=generate.disabled=false;}
+             if(savedDraft?.id===d.id){requestId++;savedDraft=null;lastProposal=null;setUnsaved(false);restoreProposal.hidden=true;proposalNotice.textContent='';editing.textContent='Nouvelle séance';result.replaceChildren();check.disabled=generate.disabled=false;}
              historyFeedback.textContent='Séance supprimée.';
              if(run===libraryRun)void listDrafts(offset>0&&libraryStatus.querySelectorAll('.taiso-history-entry').length===1?Math.max(0,offset-30):offset);
             }catch{if(live())historyFeedback.textContent='Suppression non confirmée. Actualisez la liste.';}
             finally{if(live()&&remove.isConnected)remove.disabled=open.disabled=false;}
            });
            open.addEventListener('click',async()=>{
-            if(!live()||run!==libraryRun)return;
+            if(!live()||run!==libraryRun||!confirmTaisoDeparture())return;
             const editingRun=++requestId;open.disabled=remove.disabled=true;
             try{
              const read=await client.privateTaisoDraft('read',account.id,{id:d.id});
              if(!live()||run!==libraryRun||editingRun!==requestId)return;
              if(read.state!=='ready'){libraryStatus.textContent=draftError(read);return;}
-             const q=read.draft;savedDraft=q;lastProposal=null;restoreProposal.hidden=true;proposalNotice.textContent='';restoreSettings(q.settings);editing.textContent='Brouillon : '+q.title+' · révision '+q.revision;
+             const q=read.draft;savedDraft=q;lastProposal=null;setUnsaved(false);restoreProposal.hidden=true;proposalNotice.textContent='';restoreSettings(q.settings);editing.textContent='Brouillon : '+q.title+' · révision '+q.revision;
              if(q.stale||q.version!==data.version||q.generation!==data.generation){
               result.replaceChildren(element('p','Catalogue modifié depuis l’enregistrement. Les réglages sont repris ; générez une nouvelle proposition avant de sauvegarder.'));
              }else renderProposal(q.snapshot,q.settings,true);
@@ -767,7 +774,7 @@ function renderWorkspace(){
         // An explicit search avoids replacing a clicked history row during input blur.
         const historySearch=element('button','Rechercher une séance');historySearch.type='button';historySearch.addEventListener('click',()=>void listDrafts());historyFilters.append(historySearch);
         historyQuery.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();void listDrafts();}});
-        newDraft.addEventListener('click',()=>{if(!live())return;requestId++;libraryRun++;savedDraft=null;lastProposal=null;restoreProposal.hidden=true;proposalNotice.textContent='';editing.textContent='Nouvelle séance';result.replaceChildren();libraryStatus.replaceChildren();check.disabled=generate.disabled=showSaved.disabled=false;});
+        newDraft.addEventListener('click',()=>{if(!live()||!confirmTaisoDeparture())return;requestId++;libraryRun++;savedDraft=null;lastProposal=null;setUnsaved(false);restoreProposal.hidden=true;proposalNotice.textContent='';editing.textContent='Nouvelle séance';result.replaceChildren();libraryStatus.replaceChildren();check.disabled=generate.disabled=showSaved.disabled=false;});
 
         const importLabel=element('label','Reprendre des modifications hors connexion'),importFile=element('input');importFile.id='taiso-import-offline';importFile.type='file';importFile.accept='.json,application/json';importLabel.htmlFor=importFile.id;
         const importStatus=element('p');importStatus.id='taiso-import-status';importStatus.setAttribute('role','status');
@@ -848,7 +855,7 @@ function renderWorkspace(){
         }
         check.addEventListener('click',()=>void prepareDraft(false));
         generate.addEventListener('click',()=>void prepareDraft(true));
-        const submitActions=element('div');submitActions.className='taiso-submit-actions';generate.className='taiso-generate-primary';submitActions.append(generate,check);form.append(submitActions,proposalNotice,restoreProposal,result);preparation.append(jumpToLibrary,form,library);
+        const submitActions=element('div');submitActions.className='taiso-submit-actions';generate.className='taiso-generate-primary';submitActions.append(generate,check);form.append(unsavedStatus,submitActions,proposalNotice,restoreProposal,result);preparation.append(jumpToLibrary,form,library);
        }
        preparePanel.append(preparation);
       }
