@@ -3,7 +3,7 @@ import {mountAttendance} from './attendance-ui.mjs';
 import {createAuthClient} from '../shared/auth-client.mjs';
 import {hasVault,openVault} from './offline-vault.mjs';
 const file=document.querySelector('#offline-file'),status=document.querySelector('#offline-status'),content=document.querySelector('#offline-content');
-let run=0,working=null,operations=[],vault=null,saving=false;
+let run=0,baseCopy=null,working=null,operations=[],vault=null,saving=false;
 const password=document.querySelector('#vault-password'),unlock=document.querySelector('#vault-open'),lock=document.querySelector('#vault-lock'),remove=document.querySelector('#vault-remove'),vaultStatus=document.querySelector('#vault-status');
 const el=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 const str=(v,max)=>typeof v==='string'&&v.trim().length>0&&v.length<=max;
@@ -17,7 +17,7 @@ function check(v){
   seen.add(e.reference);return true;
  })&&p.exercises.reduce((n,e)=>n+e.allocationMinutes,0)+p.unallocatedMinutes===p.minutes&&Array.isArray(p.blocks)&&p.blocks.length<=8&&p.blocks.every(b=>b&&str(b.name,40)&&Array.isArray(b.references)&&b.references.length<=90&&new Set(b.references).size===b.references.length&&b.references.every(r=>p.exercises.some(e=>e.reference===r))&&int(b.budgetSeconds,0,p.minutes*60)&&(b.plannedSeconds===null||int(b.plannedSeconds,0,10000000))&&Array.isArray(b.issues)&&b.issues.length<=10&&b.issues.every(x=>str(x,100))))&&v.phases.reduce((n,p)=>n+p.minutes,0)===v.minutes;
 }
-function clear(){run++;vault?.close();vault=null;working=null;operations=[];saving=false;password.value='';file.value='';content.replaceChildren();status.textContent='Aucune fiche ouverte.';lock.hidden=remove.hidden=true;unlock.disabled=!hasVault();password.disabled=false;file.disabled=false;vaultStatus.textContent=hasVault()?'Coffre verrouillé.':'Aucune copie chiffrée sur cet appareil.';}
+function clear(){run++;vault?.close();vault=null;baseCopy=null;working=null;operations=[];saving=false;password.value='';file.value='';content.replaceChildren();status.textContent='Aucune fiche ouverte.';lock.hidden=remove.hidden=true;unlock.disabled=!hasVault();password.disabled=false;file.disabled=false;vaultStatus.textContent=hasVault()?'Coffre verrouillé.':'Aucune copie chiffrée sur cet appareil.';}
 clear();
 lock.addEventListener('click',()=>{if(!saving)clear();});
 remove.addEventListener('click',async()=>{
@@ -33,7 +33,7 @@ unlock.addEventListener('click',async()=>{
   if(!check(opened.value.copy)){opened.close();throw Error('Copie invalide');}
   const next=structuredClone(opened.value.copy);
   for(const op of opened.value.edits)if(!applyEdit(next,op)){opened.close();throw Error('Modifications invalides');}
-  vault=opened;working=next;operations=structuredClone(opened.value.edits);lock.hidden=remove.hidden=false;vaultStatus.textContent='Coffre déverrouillé. Les modifications réussies sont conservées sur cet appareil.';render(working);
+  vault=opened;baseCopy=structuredClone(opened.value.copy);working=next;operations=structuredClone(opened.value.edits);lock.hidden=remove.hidden=false;vaultStatus.textContent='Coffre déverrouillé. Les modifications réussies sont conservées sur cet appareil.';render(working);
  }catch{if(token===run){clear();vaultStatus.textContent='Phrase secrète incorrecte ou coffre indisponible.';}}
 });
 window.addEventListener('storage',event=>{if(event.key==='jsb-offline-vault-v1'){clear();vaultStatus.textContent='Le coffre a changé dans une autre fenêtre. Déverrouillez à nouveau.';}});
@@ -44,13 +44,13 @@ try{const preferences=JSON.parse(localStorage.getItem('jsb-affichage-v36')||'{}'
 document.querySelector('#offline-clear').addEventListener('click',clear);
 file.addEventListener('change',async()=>{
  if(vault||saving)return;
- const token=++run,selected=file.files?.[0];working=null;operations=[];content.replaceChildren();
+ const token=++run,selected=file.files?.[0];baseCopy=null;working=null;operations=[];content.replaceChildren();
  if(!selected){status.textContent='Aucune fiche ouverte.';return;}
  try{
   if(selected.size>524288)throw Error();
   const v=JSON.parse(await selected.text());if(token!==run)return;
   if(!check(v))throw Error();
-  working=v;operations=[];render(v);
+  baseCopy=structuredClone(v);working=v;operations=[];render(v);
  }catch{if(token===run){content.replaceChildren();status.textContent='Fichier de séance non conforme.';}}
 });
 
@@ -77,7 +77,16 @@ async function edit(phase,exercise,action){
  if(!working||saving||working.baseEditCount+operations.length>=60)return;
  const next=structuredClone(working),op={action,phase:phase.name,reference:exercise.reference};
  if(!applyEdit(next,op))return;
- const edits=[...operations,op],token=run;
+ await commitEdits(next,[...operations,op]);
+}
+async function undoEdit(){
+ if(!baseCopy||!working||saving||!operations.length)return;
+ const edits=operations.slice(0,-1),next=structuredClone(baseCopy);
+ for(const op of edits)if(!applyEdit(next,op)){status.textContent='Annulation indisponible. Les modifications précédentes sont conservées.';return;}
+ await commitEdits(next,edits);
+}
+async function commitEdits(next,edits){
+ const token=run;
  if(vault){
   saving=true;for(const button of content.querySelectorAll('button'))button.disabled=true;
   try{await vault.save(edits);}catch{if(token===run){saving=false;render(working);vaultStatus.textContent='Modification non enregistrée. La version précédente est conservée.';}return;}
@@ -98,7 +107,8 @@ function render(v){
    const url=URL.createObjectURL(new Blob([JSON.stringify(patch)],{type:'application/json'})),a=el('a');a.href=url;a.download='JSB-Taiso-r'+v.revision+'.jsb-edits.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);
    status.textContent='Téléchargement des modifications lancé. Vérifiez le fichier ; importez-le dans Suivi et reprise lors du retour en ligne.';
   });
-  summary.append(save);content.append(summary);
+  const undo=el('button','Annuler la dernière modification locale');undo.type='button';undo.disabled=operations.length===0||saving;undo.addEventListener('click',()=>void undoEdit());
+  summary.append(undo,save);content.append(summary);
   for(const p of v.phases){
    const section=el('section');section.append(el('h3',p.name+' · '+p.minutes+' min'));
    for(const b of p.blocks)section.append(el('p',b.name+' : '+(operations.length?'organisation à recalculer':b.plannedSeconds===null?'organisation à préciser':b.plannedSeconds+' s prévues / '+b.budgetSeconds+' s disponibles')+(b.issues.length?' — organisation à vérifier':'')));
