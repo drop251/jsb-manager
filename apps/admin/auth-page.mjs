@@ -24,7 +24,19 @@ const workspace=document.querySelector('#workspace');
 const accountTools=document.querySelector('.account-tools');
 let settingsOpen=false;
 const workspacePages={"common":[["accounts","Comptes plateforme","Coach et Particulier",["Comptes Coach","Comptes Particulier","Suspension et réactivation — à raccorder"]],["stats","Statistiques","Indicateurs agrégés uniquement",["Comptes actifs","Inscriptions","Usage agrégé"]],["catalogue","Catalogue de référence","Référentiels indépendants",["Judo — base non validée","Taïso — référentiel à raccorder","Historique des versions"]],["legal","Documents légaux","CGU et confidentialité",["CGU","Politique de confidentialité","CGV — désactivées"]],["tests","Tests des générateurs","Recette isolée",["Judo","Taïso"]],["maintenance","Maintenance","Sécurité et messagerie",["État du serveur","Diagnostic e-mail — non raccordé","Journal administratif","Sauvegardes plateforme"]]]};
-let workspaceIdentity=null;
+let workspaceIdentity=null,adminCollapsed=false,adminMenuOpen=false;
+const adminNarrow=matchMedia('(max-width:859px)');
+function syncAdminNav(){
+ const main=document.querySelector('main'),nav=workspace.querySelector('.jsb-nav'),toggle=workspace.querySelector('#admin-menu-toggle'),backdrop=workspace.querySelector('.admin-menu-backdrop');
+ main.toggleAttribute('data-admin-collapsed',adminCollapsed);
+ if(!nav||!toggle||!backdrop)return;
+ nav.hidden=adminNarrow.matches&&!adminMenuOpen;
+ backdrop.hidden=!adminNarrow.matches||!adminMenuOpen;
+ toggle.setAttribute('aria-expanded',String(adminNarrow.matches?adminMenuOpen:!adminCollapsed));
+ toggle.setAttribute('aria-label',adminNarrow.matches?(adminMenuOpen?'Fermer le menu':'Ouvrir le menu'):(adminCollapsed?'Développer le menu':'Réduire le menu'));
+}
+adminNarrow.addEventListener('change',()=>{adminMenuOpen=false;syncAdminNav();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&adminMenuOpen){adminMenuOpen=false;syncAdminNav();workspace.querySelector('#admin-menu-toggle')?.focus();}});
 const element=(tag,txt)=>{const node=document.createElement(tag);if(txt)node.textContent=txt;return node;};
 
 // Préférences visuelles propres à l'appareil et à cette origine; aucune donnée de compte.
@@ -81,7 +93,7 @@ function versionSettings(){
  const title=element('h3','Version et mises à jour');title.id='version-title';
  const installed=document.querySelector('meta[name="jsb-release"]')?.content;
  const valid=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
- const current=element('p',valid(installed)?'Version chargée : V36 · '+installed.slice(0,12):'Version chargée : V36 (empreinte indisponible)');
+ const current=element('p',valid(installed)?'Version chargée : Admin V37 · '+installed.slice(0,12):'Version chargée : Admin V37 (empreinte indisponible)');
  const status=element('p');status.id='version-status';status.setAttribute('role','status');
  const check=element('button','Rechercher une mise à jour');check.type='button';check.id='version-check';check.disabled=!valid(installed);
  const reload=element('button','Actualiser l’application');reload.type='button';reload.id='version-reload';reload.hidden=true;
@@ -95,11 +107,11 @@ function versionSettings(){
    if(!response.ok||!valid(remote))throw Error('version');
    if(!section.isConnected)return;
    if(remote===installed)status.textContent='Votre version est à jour.';
-   else{status.textContent='Nouvelle version disponible : V36 · '+remote.slice(0,12)+'. Actualisez lorsque vous êtes prêt.';reload.hidden=false;}
+   else{status.textContent='Nouvelle version disponible : '+remote.slice(0,12)+'. Actualisez lorsque vous êtes prêt.';reload.hidden=false;}
   }catch{if(section.isConnected)status.textContent='Vérification indisponible. Vérifiez votre connexion ou votre accès privé et réessayez.';}
   finally{check.disabled=false;}
  });
- section.append(title,current,check,status,reload,element('p','Aucune actualisation automatique pendant la préparation d’une séance.'));
+ section.append(title,current,check,status,reload,element('p','Aucune actualisation automatique pendant une opération administrative.'));
  return section;
 }
 
@@ -113,7 +125,7 @@ const ICONES = {
     retour: 'M15 5l-7 7 7 7'
   };
 const NAV_ICONS={home:'accueil',club:'presences',personal:'suivi',catalogue:'seance',legal:'seance',tests:'presences',stats:'suivi',accounts:'accounts',maintenance:'settings',settings:'settings'};
-const EXTRA_ICONS={accounts:'M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6M2 20v-2a6 6 0 0 1 12 0v2M17 5a3 3 0 0 1 0 6M22 20v-2a6 6 0 0 0-5-6',settings:'M4 6h16M4 12h16M4 18h16M8 4v4M16 10v4M10 16v4'};
+const EXTRA_ICONS={menu:'M4 5h16M4 12h16M4 19h16',search:'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M16 16l5 5',logout:'M10 4H5v16h5M9 12h12m-5-5 5 5-5 5',accounts:'M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6M2 20v-2a6 6 0 0 1 12 0v2M17 5a3 3 0 0 1 0 6M22 20v-2a6 6 0 0 0-5-6',settings:'M4 6h16M4 12h16M4 18h16M8 4v4M16 10v4M10 16v4'};
 function navIcon(key){
  const name=NAV_ICONS[key]||key,ns='http://www.w3.org/2000/svg';
  const svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
@@ -145,7 +157,7 @@ function protectSwipeEditor(editor){
  },true);
 }
 function setWorkspaceView(...nodes){
- stopSwipe();workspace.replaceChildren(...nodes);
+ stopSwipe();adminMenuOpen=false;workspace.replaceChildren(...nodes);syncAdminNav();
  const nav=workspace.querySelector('.jsb-nav');
  if(!nav||nav.querySelector('[aria-current="page"]')?.dataset.navPage==='home')return;
  const valid=()=>!busy&&session?.state==='signed-in'&&!workspace.hidden&&nav.isConnected&&workspace.contains(nav);
@@ -156,7 +168,7 @@ function setWorkspaceView(...nodes){
   getRoot:()=>document.querySelector('main'),
   getEnabled:valid,isBlocked:blocked,
   canGoBack:()=>Boolean(nav.querySelector('[data-nav-page="home"]')),
-  ignoreSelector:window.JSBEdgeSwipe.IGNORE_SELECTOR+',label,summary,form,.account-tools,.jsb-nav,[data-swipe-protected]',
+  ignoreSelector:window.JSBEdgeSwipe.IGNORE_SELECTOR+',label,summary,form,.account-tools,.jsb-nav,.admin-topbar,.admin-menu-backdrop,[data-swipe-protected]',
   onProgress:({distancePx})=>{
    if(reduced())return;
    document.documentElement.dataset.jsbSwipeActive='';
@@ -177,7 +189,7 @@ function renderWorkspace(){
  const account=session?.state==='signed-in'&&!busy?session.account:null;
  const permitted=account&&account.role==='admin';
  if(!permitted){
-  stopSwipe();workspace.hidden=true;workspace.replaceChildren();workspaceIdentity=null;
+  stopSwipe();adminMenuOpen=false;workspace.hidden=true;workspace.replaceChildren();workspaceIdentity=null;document.querySelector('main').removeAttribute('data-admin-collapsed');
   document.querySelector('main').classList.remove('has-session');return;
  }
  const identity=account.id+':'+account.role;
@@ -185,21 +197,48 @@ function renderWorkspace(){
  if(workspaceIdentity===identity)return;
  workspaceIdentity=identity;
  const items=[...workspacePages.common];
+ const shortLabels={home:'Accueil',accounts:'Comptes',stats:'Statistiques',catalogue:'Catalogue',legal:'Documents',tests:'Tests',maintenance:'Maintenance',settings:'Réglages'};
+ function navigate(key,current){
+  if(busy||workspaceIdentity!==identity)return;
+  if(key===current){adminMenuOpen=false;syncAdminNav();return;}
+  if(key==='settings'){settings();return;}
+  home(key==='home');
+  if(key!=='home')workspace.querySelector('[data-workspace-page="'+key+'"]')?.click();
+ }
  function navigation(current){
-  const nav=element('nav');nav.className='jsb-nav';nav.setAttribute('aria-label','Navigation principale');
-  const shortLabels={home:'Accueil',judo:'Judo',taiso:'Taïso',club:'Club',personal:'Suivi',accounts:'Comptes',stats:'Statistiques',catalogue:'Catalogue',legal:'Documents',tests:'Tests',maintenance:'Maintenance',settings:'Réglages'};
+  const nav=element('nav');nav.className='jsb-nav';nav.id='admin-sidebar';nav.setAttribute('aria-label','Navigation principale');
+  const brand=element('div');brand.className='admin-brand';brand.append(navIcon('home'),element('span','JSB Admin'));nav.append(brand);
+  const group=element('div','PLATEFORME');group.className='admin-nav-label';nav.append(group);
   for(const key of ['home',...items.map(item=>item[0]),'settings']){
-   const button=element('button');button.type='button';button.dataset.navPage=key;const text=element('span',shortLabels[key]||key);text.className='onglet-txt';button.append(navIcon(key),text);
+   if(key==='settings'){const general=element('div','GÉNÉRAL');general.className='admin-nav-label';nav.append(general);}
+   const button=element('button');button.type='button';button.dataset.navPage=key;button.setAttribute('aria-label',shortLabels[key]);button.title=shortLabels[key];
+   const text=element('span',shortLabels[key]);text.className='onglet-txt';button.append(navIcon(key),text);
    if(current===key)button.setAttribute('aria-current','page');
-   button.addEventListener('click',()=>{
-    if(busy||workspaceIdentity!==identity||key===current)return;
-    if(key==='settings'){settings();return;}
-    home(key==='home');
-    if(key!=='home')workspace.querySelector('[data-workspace-page="'+key+'"]')?.click();
-   });
-   nav.append(button);
+   button.addEventListener('click',()=>navigate(key,current));nav.append(button);
   }
-  return nav;
+  const footer=element('div');footer.className='admin-nav-footer';
+  const exit=element('button');exit.type='button';exit.setAttribute('aria-label','Déconnexion');exit.title='Déconnexion';const exitLabel=element('span','Déconnexion');exitLabel.className='onglet-txt';exit.append(navIcon('logout'),exitLabel);exit.addEventListener('click',()=>{if(!busy&&session?.state==='signed-in')void transition(()=>client.logout());});footer.append(exit);nav.append(footer);
+  const backdrop=element('button');backdrop.type='button';backdrop.className='admin-menu-backdrop';backdrop.hidden=true;backdrop.tabIndex=-1;backdrop.setAttribute('aria-label','Fermer le menu');backdrop.addEventListener('click',()=>{adminMenuOpen=false;syncAdminNav();workspace.querySelector('#admin-menu-toggle')?.focus();});
+  const bar=element('div');bar.className='admin-topbar';bar.setAttribute('role','group');bar.setAttribute('aria-label','Commandes globales');
+  const toggle=element('button');toggle.type='button';toggle.id='admin-menu-toggle';toggle.setAttribute('aria-controls','admin-sidebar');toggle.append(navIcon('menu'));toggle.addEventListener('click',()=>{
+   if(adminNarrow.matches){adminMenuOpen=!adminMenuOpen;syncAdminNav();if(adminMenuOpen)nav.querySelector('[aria-current="page"]')?.focus();}
+   else{adminCollapsed=!adminCollapsed;syncAdminNav();}
+  });
+  const search=element('form');search.className='admin-search';search.setAttribute('role','search');
+  const query=element('input');query.type='search';query.id='admin-section-search';query.placeholder='Rechercher une rubrique';query.setAttribute('aria-label','Rechercher une rubrique administrative');query.autocomplete='off';
+  const results=element('div');results.className='admin-search-results';results.hidden=true;results.setAttribute('aria-live','polite');
+  const normalize=s=>s.toLocaleLowerCase('fr').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const matches=()=>Object.entries(shortLabels).filter(([,name])=>normalize(name).includes(normalize(query.value.trim())));
+  const showResults=()=>{results.replaceChildren();results.hidden=!query.value.trim();if(results.hidden)return;const found=matches();for(const [key,name] of found){const button=element('button',name);button.type='button';button.addEventListener('click',()=>{results.hidden=true;navigate(key,current);});results.append(button);}if(!found.length)results.append(element('p','Aucune rubrique correspondante.'));};
+  query.addEventListener('input',showResults);query.addEventListener('focus',showResults);
+  search.addEventListener('submit',e=>{e.preventDefault();const found=matches();if(query.value.trim()&&found.length===1){results.hidden=true;navigate(found[0][0],current);}else showResults();});
+  search.addEventListener('focusout',e=>{if(!search.contains(e.relatedTarget))results.hidden=true;});
+  search.addEventListener('keydown',e=>{if(e.key==='Escape'){results.hidden=true;query.focus();}});
+  search.append(query,results);
+  const context=element('span','Préproduction');context.className='admin-context';
+  const action=(key,title,handler)=>{const button=element('button');button.type='button';button.setAttribute('aria-label',title);button.title=title;const text=element('span',title);text.className='admin-action-label';button.append(navIcon(key),text);button.addEventListener('click',handler);return button;};
+  bar.append(toggle,search,context,action('settings','Affichage',()=>settings('display')),action('accounts','Compte',()=>settings('account')));
+  return [nav,backdrop,bar];
  }
  function settings(section='menu'){
   if(busy||workspaceIdentity!==identity)return;
@@ -222,13 +261,13 @@ function renderWorkspace(){
     }
     group.append(label,list);menu.append(group);
    }
-   setWorkspaceView(navigation('settings'),heading,menu);
+   setWorkspaceView(...navigation('settings'),heading,menu);
   }else{
    const back=element('button','Réglages');back.type='button';back.id='settings-back';back.className='workspace-return settings-back';back.prepend(navIcon('retour'));back.addEventListener('click',()=>settings());
-   const nodes=[navigation('settings'),back,heading];
+   const nodes=[...navigation('settings'),back,heading];
    if(section==='display')nodes.push(displaySettings());
    else if(section==='version')nodes.push(versionSettings());
-   else if(section==='general'){const panel=element('section');panel.append(element('p','Application V36 · préproduction privée.'),element('p','Interface à échelle fixe, navigation tactile et réglages d’affichage propres à cet appareil.'));nodes.push(panel);}
+   else if(section==='general'){const panel=element('section');panel.append(element('p','Interface Admin V37 · préproduction privée.'),element('p','Interface à échelle fixe, navigation tactile et réglages d’affichage propres à cet appareil.'));nodes.push(panel);}
    else if(section==='application'){const panel=element('section');panel.append(element('p',"Les actions administratives exigent une connexion et les autorisations du serveur."));nodes.push(panel);}
    
    else if(section==='legal'){const panel=legalView({client,account,admin:true,live:()=>!busy&&workspaceIdentity===identity});protectSwipeEditor(panel);nodes.push(panel);}
@@ -241,10 +280,10 @@ function renderWorkspace(){
   if(busy||workspaceIdentity!==identity)return;
   settingsOpen=false;
   accountTools.hidden=true;
-  setWorkspaceView(navigation('home'));
+  setWorkspaceView(...navigation('home'));
   const heading=element('h2','Tableau de bord Administrateur');heading.tabIndex=-1;
   const intro=element('div');intro.className='workspace-hero';intro.append(heading,element('p','Administration de la plateforme'));workspace.append(intro);
-  const summary=element('section');summary.className='workspace-overview';summary.append(element('strong','Préproduction privée'),element('p','Contrôle et publication des catalogues disponibles. Les autres services restent à raccorder.'));workspace.append(summary,element('h3','Services administratifs'));
+  const summary=element('section');summary.className='workspace-overview';summary.append(element('strong','Préproduction privée'),element('p','Contrôle des catalogues et documents juridiques. Publication selon autorisation serveur. Les autres services restent à raccorder.'));workspace.append(summary,element('h3','Services administratifs'));
   const grid=element('div');grid.className='workspace-grid blocs raccourcis';
   for(const [key,title,description,sections] of items){
    const button=element('button');button.type='button';button.dataset.workspacePage=key;
@@ -256,7 +295,7 @@ function renderWorkspace(){
     const h=element('h3',title);h.tabIndex=-1;detail.append(h,element('p','Fonctionnalités prévues — API métier non raccordée.'));
     const list=element('ul');for(const name of sections)list.append(element('li',name));detail.append(list);
     const back=element('button','Retour à l’accueil');back.type='button';back.id='workspace-back';back.className='workspace-return';back.prepend(navIcon('retour'));back.addEventListener('click',()=>home(true));detail.append(back);
-    setWorkspaceView(navigation(key),detail);window.scrollTo(0,0);h.focus({preventScroll:true});
+    setWorkspaceView(...navigation(key),detail);window.scrollTo(0,0);h.focus({preventScroll:true});
     if(key==='legal'){const panel=legalView({client,account,admin:true,live:()=>!busy&&workspaceIdentity===identity&&detail.isConnected});protectSwipeEditor(panel);list.replaceWith(panel);detail.querySelector('p')?.replaceWith(element('p','Consultation et préparation des documents juridiques. Publication verrouillée.'));}
     if(key==='catalogue'){
      const block=element('section');block.className='workspace-detail';protectSwipeEditor(block);

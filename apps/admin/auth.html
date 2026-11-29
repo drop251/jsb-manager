@@ -123,5 +123,53 @@ input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:max(16px,
 .legal-document label:has(input[type=checkbox]){display:flex;align-items:flex-start;gap:12px}
 .legal-document input[type=checkbox]{width:22px;height:22px;flex-shrink:0}
 .legal-document button{white-space:normal;overflow-wrap:anywhere;min-height:44px}
+/* V37 Admin — shell authentifié uniquement ; aucune modification Manager. */
+body:has(main.has-session){--admin-sidebar:15rem;--admin-gap:1rem}
+body:has(main.has-session[data-admin-collapsed]){--admin-sidebar:4.75rem}
+body:has(main.has-session)>header{display:none}
+main.has-session{max-width:none;width:100%;margin:0;padding:16px max(16px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) calc(var(--admin-sidebar) + 2 * var(--admin-gap));min-width:0}
+main.has-session #active-session,main.has-session #status{font-size:.8125rem;margin:0 0 4px;overflow-wrap:anywhere}
+main.has-session .workspace{min-height:calc(100dvh - 100px);margin:0;min-width:0}
+main.has-session .jsb-nav{position:fixed;inset:var(--admin-gap) auto var(--admin-gap) var(--admin-gap);width:var(--admin-sidebar);display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:4px;padding:12px;border-radius:16px;z-index:12;overflow-y:auto;overflow-x:hidden;box-shadow:none;flex-wrap:nowrap}
+main.has-session .jsb-nav button{flex:0 0 auto;min-width:0;width:100%;min-height:44px;display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;padding:9px 10px;text-align:left;border-radius:9px;overflow-wrap:anywhere}
+main.has-session .jsb-nav .onglet-txt{font-size:.875rem;line-height:1.35}
+.admin-brand{display:flex;align-items:center;gap:10px;padding:6px 6px 18px;font-size:1.1rem;color:var(--accent);font-weight:750;line-height:1.25}
+.admin-brand svg{width:24px;height:24px;flex:none}
+.admin-nav-label{font-size:.6875rem;color:var(--muted);font-weight:700;letter-spacing:.07em;padding:12px 8px 4px}
+.admin-nav-footer{margin-top:auto;padding-top:12px;border-top:1px solid var(--line)}
+main.has-session[data-admin-collapsed] .jsb-nav .onglet-txt,main.has-session[data-admin-collapsed] .admin-brand span,main.has-session[data-admin-collapsed] .admin-nav-label{display:none}
+main.has-session[data-admin-collapsed] .jsb-nav button,main.has-session[data-admin-collapsed] .admin-brand{justify-content:center;padding-left:4px;padding-right:4px}
+.admin-topbar{position:sticky;top:max(8px,env(safe-area-inset-top,0px));z-index:10;display:flex;gap:8px;align-items:center;padding:8px 10px;margin:12px 0 24px;background:var(--surface);border:1px solid var(--line);border-radius:14px;min-width:0}
+.admin-topbar button{width:auto;min-width:44px;margin:0;background:var(--chip);color:var(--ink);border:1px solid var(--line);padding:8px 10px;display:flex;align-items:center;gap:6px;justify-content:center;font-size:.8125rem}
+.admin-topbar svg{width:20px;height:20px;flex:none}
+.admin-topbar .admin-search{position:relative;min-width:0;flex:1}
+.admin-search input{min-height:44px;width:100%;border-radius:9px;font-size:max(16px,.875rem)}
+.admin-search-results{position:absolute;top:calc(100% + 6px);left:0;right:0;max-height:55vh;overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:6px;box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.admin-search-results button{display:block;width:100%;text-align:left;background:transparent;border:0;margin:2px 0}
+.admin-search-results p{margin:8px;font-size:.875rem}
+.admin-topbar .admin-context{font-size:.6875rem;color:var(--muted);white-space:nowrap}
+.admin-menu-backdrop{display:none}
+main.has-session .workspace-hero{margin:0 0 18px}
+main.has-session .workspace-grid.blocs{grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:14px}
+main.has-session .workspace-grid.blocs .bloc{min-height:104px}
+main.has-session .workspace-detail{overflow-wrap:anywhere}
+main.has-session .workspace-detail textarea,main.has-session .workspace-detail input,main.has-session .workspace-detail select{max-width:100%;min-width:0}
+:root[data-texte-grand] main.has-session .workspace-grid.blocs{grid-template-columns:1fr}
+html{scroll-padding-top:calc(84px + env(safe-area-inset-top,0px));scroll-padding-bottom:24px}
+@media(min-width:860px){main.has-session .workspace{max-width:1600px;margin-inline:auto}}
+@media(max-width:859px){
+ main.has-session,main.has-session[data-admin-collapsed]{padding:max(12px,env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px))}
+ main.has-session .jsb-nav{width:min(19rem,calc(100vw - 48px));inset:max(8px,env(safe-area-inset-top,0px)) auto max(8px,env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px));z-index:22}
+ main.has-session[data-admin-collapsed] .jsb-nav .onglet-txt,main.has-session[data-admin-collapsed] .admin-brand span,main.has-session[data-admin-collapsed] .admin-nav-label{display:block}
+ main.has-session[data-admin-collapsed] .jsb-nav button,main.has-session[data-admin-collapsed] .admin-brand{justify-content:flex-start;padding-left:10px;padding-right:10px}
+ .admin-menu-backdrop:not([hidden]){display:block;position:fixed;inset:0;z-index:21;width:100%;height:100%;min-height:0;margin:0;border:0;border-radius:0;background:rgba(0,0,0,.48)}
+ .admin-topbar{margin-bottom:18px;gap:6px}
+ .admin-topbar .admin-context,.admin-topbar .admin-action-label{display:none}
+ main.has-session .workspace-grid.blocs{grid-template-columns:repeat(2,minmax(0,1fr))}
+ :root[data-texte-grand] main.has-session .workspace-grid.blocs{grid-template-columns:1fr}
+}
+@media(max-width:359px){main.has-session .workspace-grid.blocs{grid-template-columns:1fr}.admin-topbar{flex-wrap:wrap}.admin-search{flex-basis:100%}}
+:root[data-texte-grand] .admin-topbar{flex-wrap:wrap}
+.workspace[data-swipe-moving] > .admin-topbar,.workspace.swipe-returned > .admin-topbar,.workspace[data-swipe-moving] > .admin-menu-backdrop,.workspace.swipe-returned > .admin-menu-backdrop{transform:none;animation:none}
 </style></head>
-<body><header><strong>JSB Admin</strong><small>V36 · Préproduction</small></header><main><section><h1>Connexion administrateur</h1><p class="login-intro">Accès réservé à l’administration de la plateforme. Double authentification obligatoire.</p><p id="status" role="status" aria-live="polite">Vérification de la disponibilité du serveur…</p><section id="workspace" class="workspace" hidden aria-label="Tableau de bord authentifié"></section><section class="account-tools" aria-label="Compte et sécurité"><h2 class="account-heading">Compte et sécurité</h2><form id="login" autocomplete="on"><fieldset id="fields" disabled style="border:0;padding:0;margin:0;min-width:0"><label for="email">Adresse e-mail</label><input type="email" id="email" name="email" autocomplete="username" required maxlength="254"><label for="password">Mot de passe</label><input type="password" id="password" name="password" autocomplete="current-password" required maxlength="1024"><label for="mfa">Code de double authentification</label><input id="mfa" name="mfa" autocomplete="one-time-code" required maxlength="128"><button type="submit">Se connecter</button></fieldset></form><button type="button" id="logout" hidden disabled>Se déconnecter</button><p class="note"><a href="/switch-workspace" target="_blank" rel="noopener noreferrer" style="color:var(--accent);display:inline-flex;align-items:center;min-height:44px;font-weight:650">Ouvrir mon espace Coach ↗</a><br>Ouverture dans un autre onglet, sans déconnecter ce compte. La connexion de l’autre espace reste indépendante.</p><p class="note">Page de développement. N’utilisez pas vos identifiants réels avant la mise en service sur l’adresse officielle JSB. La navigation authentifiée est disponible ; les données et actions métier ne sont pas encore raccordées.</p></section><details id="legal-entry"><summary>Conditions générales et confidentialité</summary><div class="legal-entry-content"></div></details></section></main><script type="module" src="./auth-page.mjs"></script></body></html>
+<body><header><strong>JSB Admin</strong><small>V37 · Préproduction</small></header><main><section><h1>Connexion administrateur</h1><p class="login-intro">Accès réservé à l’administration de la plateforme. Double authentification obligatoire.</p><p id="status" role="status" aria-live="polite">Vérification de la disponibilité du serveur…</p><section id="workspace" class="workspace" hidden aria-label="Tableau de bord authentifié"></section><section class="account-tools" aria-label="Compte et sécurité"><h2 class="account-heading">Compte et sécurité</h2><form id="login" autocomplete="on"><fieldset id="fields" disabled style="border:0;padding:0;margin:0;min-width:0"><label for="email">Adresse e-mail</label><input type="email" id="email" name="email" autocomplete="username" required maxlength="254"><label for="password">Mot de passe</label><input type="password" id="password" name="password" autocomplete="current-password" required maxlength="1024"><label for="mfa">Code de double authentification</label><input id="mfa" name="mfa" autocomplete="one-time-code" required maxlength="128"><button type="submit">Se connecter</button></fieldset></form><button type="button" id="logout" hidden disabled>Se déconnecter</button><p class="note"><a href="/switch-workspace" target="_blank" rel="noopener noreferrer" style="color:var(--accent);display:inline-flex;align-items:center;min-height:44px;font-weight:650">Ouvrir mon espace Coach ↗</a><br>Ouverture dans un autre onglet, sans déconnecter ce compte. La connexion de l’autre espace reste indépendante.</p><p class="note">Page de développement. N’utilisez pas vos identifiants réels avant la mise en service sur l’adresse officielle JSB. La navigation authentifiée est disponible ; les données et actions métier ne sont pas encore raccordées.</p></section><details id="legal-entry"><summary>Conditions générales et confidentialité</summary><div class="legal-entry-content"></div></details></section></main><script type="module" src="./auth-page.mjs"></script></body></html>
