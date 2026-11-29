@@ -229,6 +229,14 @@ main.has-session #status{margin:0 0 6px}
 @media(max-width:759px){.jsb-nav{border-radius:24px}.workspace-grid.blocs .bloc{grid-template-columns:30px minmax(0,1fr);grid-template-areas:"ico nom" "ico txt";gap:3px 8px;padding:10px}.bloc-ico{width:30px;height:30px}.bloc-ico svg{width:20px;height:20px}}
 @media(max-width:350px){.workspace-grid.blocs .bloc{grid-template-columns:30px minmax(0,1fr)}}
 :root[data-texte-grand] .workspace-grid.blocs .bloc{grid-template-columns:1fr;grid-template-areas:"ico" "nom" "txt"}
+
+/* Réduction de la profondeur visuelle des pages métiers, sans masquer les commandes. */
+.workspace>.workspace-detail{padding:0;border:0;background:transparent;margin-top:8px}
+.workspace>.workspace-detail>.discipline-heading{font-size:1.125rem;margin:0 0 8px}
+.workspace>.workspace-detail>.catalogue-browser{margin:8px 0 14px;padding:12px}
+.workspace>.workspace-detail>.session-preparation{margin:14px 0;scroll-margin-top:calc(132px + env(safe-area-inset-top,0px))}
+.discipline-prepare{margin:4px 0 8px;background:var(--control)!important;color:var(--on-control)!important;border-radius:12px}
+.workspace>.workspace-detail>[aria-label="Présences"]{margin-top:8px}
 </style></head>
 <body><header><div class="shell-brand"><strong id="shell-title">JSB Manager</strong><small id="shell-subtitle">V36 · Préproduction</small></div></header><main><section><h1>Connexion</h1><p class="login-intro">Accédez à votre espace Coach ou Particulier.</p><p id="status" role="status" aria-live="polite">Vérification de la disponibilité du serveur…</p><section id="workspace" class="workspace" hidden aria-label="Espace authentifié"></section><section class="account-tools" aria-label="Compte et sécurité"><h2 class="account-heading">Compte et sécurité</h2><form id="login" autocomplete="on"><fieldset id="fields" disabled style="border:0;padding:0;margin:0;min-width:0"><label for="email">Adresse e-mail</label><input type="email" id="email" name="email" autocomplete="username" required maxlength="254"><label for="password">Mot de passe</label><input type="password" id="password" name="password" autocomplete="current-password" required maxlength="1024"><button type="submit">Se connecter / Changer de compte</button></fieldset></form><button type="button" id="logout" hidden disabled>Se déconnecter</button><p class="note"><a href="/switch-workspace" target="_blank" rel="noopener noreferrer" style="color:var(--accent);display:inline-flex;align-items:center;min-height:44px;font-weight:650">Ouvrir JSB Admin (accès réservé) ↗</a><br>Ouverture dans un autre onglet, sans déconnecter ce compte. La connexion de l’autre espace reste indépendante.</p><nav class="account-actions" aria-label="Gestion du compte" id="account-actions" hidden>
 <button type="button" data-panel="register-panel" disabled>Créer un compte</button>
