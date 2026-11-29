@@ -518,6 +518,16 @@ function renderWorkspace(){
               controls.append(picker,add);section.append(controls);
              }
             }
+            if(phase.canAdd&&phase.alternatives?.length){
+             const controls=element('div');controls.className='exercise-group session-actions';
+             const picker=element('select');picker.setAttribute('aria-label','Ajouter un exercice à la phase '+phase.name);
+             const placeholder=element('option','Choisir un exercice compatible');placeholder.value='';picker.append(placeholder);
+             for(const candidate of phase.alternatives){const option=element('option',candidate.name);option.value=candidate.reference;picker.append(option);}
+             const add=element('button','Ajouter à la phase '+phase.name);add.type='button';add.disabled=true;picker.disabled=(planSettings.edits||[]).length>=60;
+             picker.addEventListener('change',()=>{add.disabled=picker.disabled||!picker.value;});
+             add.addEventListener('click',()=>{if(!add.disabled&&picker.value)void editProposal(answer,planSettings,{action:'add',phase:phase.name,reference:picker.value});});
+             controls.append(picker,add);section.append(controls);
+            }
             for(const e of phase.exercises){
              section.append(element('h5',e.name),element('p','Budget indicatif : '+e.allocationMinutes+' min'),element('p','Prescription sélectionnée : '+(answer.mode==='Durée'?e.prescription.effortSeconds+' s d’effort':e.prescription.repetitions+' répétitions')),element('p','Dosage source : '+e.dosage),element('p','Sécurité : '+e.safety));
              const actions=element('div');actions.className='exercise-group session-actions';
@@ -530,10 +540,11 @@ function renderWorkspace(){
              const remove=element('button','Retirer');remove.type='button';remove.disabled=limit;remove.setAttribute('aria-label','Retirer '+e.name);
              up.addEventListener('click',()=>modify('up'));down.addEventListener('click',()=>modify('down'));remove.addEventListener('click',()=>modify('remove'));
              actions.append(up,down,remove);
-             if(block?.alternatives?.length){
+             const alternatives=block?.alternatives??phase.alternatives;
+             if(alternatives?.length){
               const chooser=element('select');chooser.setAttribute('aria-label','Remplacement de '+e.name);
               const placeholder=element('option','Choisir une alternative');placeholder.value='';chooser.append(placeholder);
-              for(const candidate of block.alternatives){const option=element('option',candidate.name);option.value=candidate.reference;chooser.append(option);}
+              for(const candidate of alternatives){const option=element('option',candidate.name);option.value=candidate.reference;chooser.append(option);}
               const replace=element('button','Remplacer');replace.type='button';replace.disabled=true;chooser.disabled=limit;
               chooser.addEventListener('change',()=>{replace.disabled=limit||!chooser.value;});
               replace.addEventListener('click',()=>{if(chooser.value)modify('replace',chooser.value);});

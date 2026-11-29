@@ -228,3 +228,36 @@ test('Edition Taïso : ajout manuel dans un bloc compatible et restitution du bu
  for(const invalid of [{...add,reference:'JSB-TAISO-ADD-BLOCKED'},{...add,reference:block.references[1]},{...add,block:'unknown'},{...add,phase:'Mobilité'}])assert.equal(generateTaisoDraft(items,criteria,{...options,edits:[removed,invalid]}),null);
  assert.equal(generateTaisoDraft(items,criteria,{...options,edits:[add]}),null);
 });
+
+test('Edition Taïso : ajout et remplacement des phases hors corps de séance avec rôle explicite',()=>{
+ const {generateTaisoDraft}=require('../core/taiso-versioned-planner.cjs');
+ const items=[];
+ for(const [prefix,classification,moment,name] of [['MOB','Mobilité articulaire (routine)','Échauffement','Mobilité'],['WARM','Cardio','Échauffement','Échauffement'],['CALM','Relaxation','Retour au calme','Respiration calme'],['STRETCH','Étirements','Fin de séance','Étirement']]){
+  for(let i=0;i<6;i++)items.push(fixture('taiso',{reference:'JSB-TAISO-PHASE-'+prefix+'-'+i,classification,moment,name:name+' '+i,level:'Débutant'}));
+ }
+ for(let i=0;i<8;i++)items.push(fixture('taiso',{reference:'JSB-TAISO-PHASE-BODY-'+i,classification:'Renforcement',moment:'Corps de séance',name:'Renforcement '+i}));
+ items.push(fixture('taiso',{reference:'JSB-TAISO-PHASE-BLOCKED',classification:'Mobilité articulaire (routine)',moment:'Échauffement',restrictions:'Vérification requise'}));
+ const options={minutes:60,seed:42},original=JSON.stringify(items),base=generateTaisoDraft(items,criteria,options);
+ for(const [index,prefix] of [[0,'MOB'],[1,'WARM'],[3,'CALM'],[4,'STRETCH']]){
+  const phase=base.phases[index],old=phase.exercises[0];
+  assert.ok(old,phase.name);
+  assert.ok(phase.alternatives.length,phase.name);
+  assert.ok(phase.alternatives.every(a=>a.reference.includes('-'+prefix+'-')));
+  const replacement=phase.alternatives[0].reference;
+  const replace={action:'replace',phase:phase.name,reference:old.reference,replacement};
+  const replaced=generateTaisoDraft(items,criteria,{...options,edits:[replace]});
+  assert.equal(replaced.phases[index].exercises[0].reference,replacement);
+  assert.equal(replaced.phases[index].exercises[0].allocationMinutes,old.allocationMinutes);
+  const remove={action:'remove',phase:phase.name,reference:old.reference};
+  const partial=generateTaisoDraft(items,criteria,{...options,edits:[remove]});
+  assert.equal(partial.phases[index].canAdd,true);
+  const add={action:'add',phase:phase.name,reference:replacement};
+  const restored=generateTaisoDraft(items,criteria,{...options,edits:[remove,add]});
+  assert.equal(restored.phases[index].unallocatedMinutes,0);
+  assert.equal(restored.phases[index].exercises.length,phase.exercises.length);
+  assert.ok(!restored.missing.includes(phase.name));
+  assert.deepEqual(restored,generateTaisoDraft(items,criteria,{...options,edits:[remove,add]}));
+  for(const invalid of [{...add,reference:'JSB-TAISO-PHASE-BLOCKED'},{...add,reference:'JSB-TAISO-PHASE-BODY-7'},{...add,block:'Circuit'}])assert.equal(generateTaisoDraft(items,criteria,{...options,edits:[remove,invalid]}),null);
+ }
+ assert.equal(JSON.stringify(items),original);
+});
