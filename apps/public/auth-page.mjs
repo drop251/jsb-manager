@@ -595,25 +595,39 @@ function renderWorkspace(){
          const save=element('button',savedDraft?'Enregistrer les modifications':'Enregistrer le brouillon');save.type='button';
          const feedback=element('p');feedback.id='taiso-save-status';
          const run=requestId,target=savedDraft;
-         const eligible=()=>{save.disabled=!title.value.trim()||title.value.trim().length>120;};
+         let saving=false,conflict=false;
+         const eligible=()=>{save.disabled=saving||conflict||!title.value.trim()||title.value.trim().length>120;};
          eligible();title.addEventListener('input',()=>{eligible();if(lastProposal)lastProposal.title=title.value;if(!loaded||title.value!==(savedDraft?.title??''))setUnsaved(true);});
-         save.addEventListener('click',async()=>{
-          if(!live()||run!==requestId||save.disabled||!save.isConnected)return;
-          save.disabled=true;
+         async function saveProposal(asCopy=false){
+          if(!live()||run!==requestId||saving||!save.isConnected||!title.value.trim()||title.value.trim().length>120||(!asCopy&&conflict))return;
+          saving=true;eligible();
+          const submittedTitle=title.value.trim(),copyTitle=asCopy?submittedTitle.slice(0,100)+' — copie locale':submittedTitle;
           try{
-           const response=await client.privateTaisoDraft('save',account.id,{title:title.value.trim(),settings:planSettings,...(target?{id:target.id,revision:savedDraft?.revision??target.revision}:{})});
+           const response=await client.privateTaisoDraft('save',account.id,{title:copyTitle,settings:planSettings,...(!asCopy&&target?{id:target.id,revision:target.revision}:{})});
            if(!live()||run!==requestId)return;
-           if(response.state!=='ready'){feedback.textContent=draftError(response);return;}
+           if(response.state!=='ready'){
+            if(response.state==='conflict'&&target&&!asCopy){
+             conflict=true;setUnsaved(true);
+             feedback.replaceChildren(element('p','Conflit d’enregistrement : la séance serveur ou le catalogue a changé. Aucun écrasement effectué.'));
+             const copy=element('button','Enregistrer une copie distincte');copy.type='button';
+             copy.addEventListener('click',()=>{if(!saving&&window.confirm('Créer un nouveau brouillon sans modifier la séance serveur ?'))void saveProposal(true);});
+             feedback.append(copy,element('p','La copie sera recalculée par le serveur avec le catalogue actif. Si le catalogue a changé, elle pourra être refusée.'));
+            }else{
+             feedback.append(element('p',draftError(response)));
+            }
+            return;
+           }
            savedDraft={...response.saved,settings:planSettings};editing.textContent='Brouillon : '+savedDraft.title+' · révision '+savedDraft.revision;
            feedback.textContent='Brouillon enregistré. Révision '+savedDraft.revision+'.';
            save.textContent='Enregistrer les modifications';
            // Re-render so a subsequent save updates the same new id.
            renderProposal(answer,planSettings,true);
-           const status=result.querySelector('#taiso-save-status');if(status)status.textContent='Brouillon enregistré. Révision '+savedDraft.revision+'.';
+           const status=result.querySelector('#taiso-save-status');if(status)status.textContent=(asCopy?'Copie distincte enregistrée. Révision ':'Brouillon enregistré. Révision ')+savedDraft.revision+'.';
            libraryRun++;libraryStatus.replaceChildren();
-          }catch{if(live()&&run===requestId)feedback.textContent='Sauvegarde non confirmée. Consultez la liste avant de réessayer.';}
-          finally{if(live()&&run===requestId&&save.isConnected)eligible();}
-         });
+          }catch{if(live()&&run===requestId)feedback.append(element('p','Sauvegarde non confirmée. Consultez la liste avant de réessayer.'));}
+          finally{saving=false;if(live()&&run===requestId&&save.isConnected)eligible();}
+         }
+         save.addEventListener('click',()=>void saveProposal());
          result.append(titleLabel,title,save,feedback);
          if(loaded&&savedDraft){
           const stored=savedDraft,tools=element('section');tools.className='exercise-group';
