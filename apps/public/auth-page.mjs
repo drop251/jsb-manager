@@ -760,7 +760,7 @@ function renderWorkspace(){
        }
        preparePanel.append(preparation);
       }
-      if(data.state==='published'){
+      if(['published','unpublished'].includes(data.state)){
        const browser=element('section');browser.className='workspace-detail';browser.setAttribute('aria-label','Catalogue '+title);
        const heading=element('h3','Exercices');browser.append(heading);
        const queryLabel=element('label','Rechercher par nom ou référence'),query=element('input');query.id='catalogue-query';query.type='search';query.maxLength=120;queryLabel.htmlFor=query.id;
@@ -819,6 +819,7 @@ function renderWorkspace(){
        async function load(page){
         if(!live())return;
         const run=++generation;results.replaceChildren();info.textContent='Recherche…';previous.hidden=next.hidden=true;
+        if(data.state==='unpublished'){info.textContent='0 exercice publié';const empty=element('p','Le catalogue '+title+' n’est pas encore publié. Les filtres seront opérationnels dès sa publication.');empty.className='catalogue-empty';results.append(empty);return;}
         try{
          const result=await client.searchCatalogue(key,{version:data.version,...criteria,offset:page});
          const confirmed=await client.session();
