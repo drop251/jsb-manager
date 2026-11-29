@@ -170,7 +170,11 @@ function protectSwipeEditor(editor){
 function setWorkspaceView(...nodes){
  stopSwipe();workspace.replaceChildren(...nodes);
  const nav=workspace.querySelector('.jsb-nav');
- if(!nav||nav.querySelector('[aria-current="page"]')?.dataset.navPage==='home')return;
+ const current=nav?.querySelector('[aria-current="page"]')?.dataset.navPage;
+ const titles={home:'JSB Manager',judo:'Judo',taiso:'Taïso',club:'Présences',personal:'Suivi personnel',settings:'Réglages'};
+ document.querySelector('#shell-title').textContent=titles[current]||'JSB Manager';
+ document.querySelector('#shell-subtitle').textContent='Judo Sans Barrière · Préproduction';
+ if(!nav||current==='home')return;
  const valid=()=>!busy&&session?.state==='signed-in'&&!workspace.hidden&&nav.isConnected&&workspace.contains(nav);
  const blocked=()=>Boolean(workspace.querySelector('[data-swipe-dirty]')||document.querySelector('[role="dialog"][aria-modal="true"]:not([hidden])')||(!accountTools.hidden&&!form.hidden)||document.activeElement?.matches('input,textarea,select,[contenteditable="true"]'));
  const reduced=()=>display.animations||matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -215,7 +219,9 @@ function renderWorkspace(){
  const permitted=account&&['coach','individual'].includes(account.role);
  if(!permitted){
   stopSwipe();workspace.hidden=true;workspace.replaceChildren();workspaceIdentity=null;
-  document.querySelector('main').classList.remove('has-session');return;
+  document.querySelector('main').classList.remove('has-session');
+  document.querySelector('#shell-title').textContent='JSB Manager';
+  document.querySelector('#shell-subtitle').textContent='V36 · Préproduction';return;
  }
  const identity=account.id+':'+account.role;
  workspace.hidden=false;document.querySelector('main').classList.add('has-session');
@@ -225,7 +231,7 @@ function renderWorkspace(){
  function navigation(current){
   const nav=element('nav');nav.className='jsb-nav';nav.setAttribute('aria-label','Navigation principale');
   const shortLabels={home:'Accueil',judo:'Judo',taiso:'Taïso',club:'Club',personal:'Suivi',accounts:'Comptes',stats:'Statistiques',catalogue:'Catalogue',legal:'Documents',tests:'Tests',maintenance:'Maintenance',settings:'Réglages'};
-  for(const key of ['home',...items.map(item=>item[0]),'settings']){
+  for(const key of ['home','taiso','judo',workspacePages[account.role][0],'settings']){
    const button=element('button');button.type='button';button.dataset.navPage=key;const text=element('span',shortLabels[key]||key);text.className='onglet-txt';button.append(navIcon(key),text);
    if(current===key)button.setAttribute('aria-current','page');
    button.addEventListener('click',()=>{
@@ -280,10 +286,17 @@ function renderWorkspace(){
   accountTools.hidden=true;
   setWorkspaceView(navigation('home'));
   const heading=element('h2','Tableau de bord');heading.tabIndex=-1;
-  const intro=element('div');intro.className='workspace-hero';intro.append(heading,element('p','Mon espace '+label(account.role)));workspace.append(intro);
+  const intro=element('div');intro.className='workspace-hero accueil-intro hero';
+  const date=element('p',new Intl.DateTimeFormat('fr-FR',{weekday:'long',day:'numeric',month:'long'}).format(new Date()));date.className='accueil-date';
+  const subtitle=element('p','Mon espace '+label(account.role));subtitle.className='accueil-sous';
+  const shortcuts=element('div');shortcuts.className='accueil-preparer';shortcuts.setAttribute('aria-label','Accès aux disciplines');
+  for(const [key,title] of workspacePages.common){const shortcut=element('button','Ouvrir '+title);shortcut.type='button';shortcut.addEventListener('click',()=>{if(!busy&&workspaceIdentity===identity)workspace.querySelector('[data-workspace-page="'+key+'"]')?.click();});shortcuts.append(shortcut);}
+  const hour=new Date().getHours();
+  const greeting=element('h2',(hour<12?'Bonjour':hour<18?'Bon après-midi':'Bonsoir')+', mon espace.');
+  intro.append(date,greeting,subtitle,shortcuts);workspace.append(intro);
   const summary=element('section');summary.className='workspace-overview';summary.setAttribute('aria-label','État des fonctionnalités');
   const heading2=element('h3','Catalogue et espaces');
-  summary.append(element('strong','Préproduction privée'),element('p','Les catalogues publiés et les préparations Taïso sont accessibles selon leur disponibilité. Les autres fonctions restent à raccorder.'));workspace.append(summary,heading2);
+  summary.append(element('strong','Préproduction privée'),element('p','Les catalogues publiés et les préparations Taïso sont accessibles selon leur disponibilité. Les autres fonctions restent à raccorder.'));workspace.append(heading2);
   const grid=element('div');grid.className='workspace-grid blocs raccourcis';
   for(const [key,title,description,sections] of items){
    const button=element('button');button.type='button';button.dataset.workspacePage=key;
@@ -292,7 +305,8 @@ function renderWorkspace(){
    button.addEventListener('click',()=>{
     if(busy||workspaceIdentity!==identity)return;
     const detail=element('div');detail.className='workspace-detail';
-    const h=element('h3',title);h.tabIndex=-1;detail.append(h,element('p','Catalogue en lecture seule lorsque publié. Autres fonctionnalités à raccorder.'));
+    const h=element('h3',title);h.tabIndex=-1;h.className='discipline-heading';detail.append(h);
+    if(key!=='judo'&&key!=='taiso'&&key!=='club')detail.append(element('p','Fonctions disponibles selon votre profil.'));
     const list=element('ul');for(const name of sections)list.append(element('li',name));detail.append(list);
     const back=element('button','Retour à l’accueil');back.type='button';back.id='workspace-back';back.className='workspace-return';back.prepend(navIcon('retour'));back.addEventListener('click',()=>home(true));detail.append(back);
     setWorkspaceView(navigation(key),detail);window.scrollTo(0,0);h.focus({preventScroll:true});
@@ -313,15 +327,15 @@ function renderWorkspace(){
       if(checked.state!=='signed-in'||checked.account.id!==account.id||checked.account.role!==account.role){void refresh();return;}
       catalogue.textContent=data.state==='unpublished'?'Aucun catalogue publié pour cette discipline.':'Version '+data.version+' · '+data.count+' exercice(s)';
       if(key==='taiso'&&data.state==='published'){
-       const preparation=element('section');preparation.className='workspace-detail';protectSwipeEditor(preparation);preparation.setAttribute('aria-label','Contrôle de compatibilité Taïso');
+       const preparation=element('section');preparation.className='workspace-detail session-preparation';protectSwipeEditor(preparation);preparation.setAttribute('aria-label','Contrôle de compatibilité Taïso');
        preparation.append(element('h3','Préparer une séance Taïso'),element('p','Choisissez le format et vérifiez les exercices compatibles. Chaque proposition reste à valider avant utilisation.'));
        if(data.journaled!==true||typeof data.generation!=='string')preparation.append(element('p','Le catalogue actif n’est pas encore éligible à la préparation versionnée.'));
        else{
-        const form=element('div');
+        const form=element('div');form.className='session-form';
         const makeSelect=(id,label,options,initial)=>{
          const l=element('label',label),s=element('select');s.id=id;l.htmlFor=id;
          for(const name of options){const option=element('option',name);option.value=name;s.append(option);}
-         s.value=initial;form.append(l,s);return s;
+         s.value=initial;const field=element('div');field.className='session-field';field.append(l,s);form.append(field);return s;
         };
         const group=makeSelect('taiso-group','Groupe',['Gym douce','Training'],'Training');
         const level=makeSelect('taiso-level','Niveau maximal',['Débutant','Intermédiaire','Expert'],'Intermédiaire');
@@ -329,10 +343,10 @@ function renderWorkspace(){
         const duration=makeSelect('taiso-duration','Durée totale (minutes)',['45','60','75','90'],'60');
         const format=makeSelect('taiso-format','Format',['Séries classiques','Circuit','EMOM','Tabata','AMRAP','Pilates / yoga','Mixte'],'Séries classiques');
         function makeCheck(id,label,checked=false){
-         const row=element('div'),input=element('input'),l=element('label',label);input.type='checkbox';input.id=id;input.checked=checked;l.htmlFor=id;row.append(input,l);form.append(row);return input;
+         const row=element('div'),input=element('input'),l=element('label',label);row.className='session-check';input.type='checkbox';input.id=id;input.checked=checked;l.htmlFor=id;row.append(input,l);form.append(row);return input;
         }
         const configure=makeCheck('taiso-configure','Préciser l’organisation du corps de séance');
-        const org=element('section');org.className='exercise-group';form.append(org);
+        const org=element('section');org.className='exercise-group session-organization';form.append(org);
         let settingsReader=()=>undefined;
         function rebuildOrganization(){
          org.replaceChildren();
@@ -435,7 +449,7 @@ function renderWorkspace(){
            result.replaceChildren(element('h4','Proposition à valider · '+answer.minutes+' min'),element('p',answer.format+' · '+answer.mode+' · catalogue '+answer.version));
            if(answer.missing.length)result.append(element('p','Couverture insuffisante : '+answer.missing.join(' ; ')+'. Aucun exercice manquant n’a été inventé.'));
            for(const phase of answer.phases){
-            const section=element('section');section.className='exercise-group';
+            const section=element('section');section.className='exercise-group session-phase';
             section.append(element('h4',phase.name+' · '+phase.minutes+' min'));
             for(const block of phase.blocks){
              const o=block.organization;
@@ -446,7 +460,7 @@ function renderWorkspace(){
             }
             for(const e of phase.exercises){
              section.append(element('h5',e.name),element('p','Budget indicatif : '+e.allocationMinutes+' min'),element('p','Prescription sélectionnée : '+(answer.mode==='Durée'?e.prescription.effortSeconds+' s d’effort':e.prescription.repetitions+' répétitions')),element('p','Dosage source : '+e.dosage),element('p','Sécurité : '+e.safety));
-             const actions=element('div');actions.className='exercise-group';
+             const actions=element('div');actions.className='exercise-group session-actions';
              const block=phase.blocks.find(b=>b.references.includes(e.reference));
              const order=block?block.references:phase.exercises.map(x=>x.reference),position=order.indexOf(e.reference);
              const limit=(planSettings.edits||[]).length>=60;
@@ -706,6 +720,9 @@ function renderWorkspace(){
         form.append(check,generate,result);preparation.append(library,form);
        }
        detail.insertBefore(preparation,list);
+       const prepareLink=element('button','Préparer une séance');prepareLink.type='button';prepareLink.className='discipline-prepare';
+       prepareLink.addEventListener('click',()=>{if(!busy&&workspaceIdentity===identity&&preparation.isConnected){preparation.scrollIntoView({block:'start'});preparation.querySelector('h3').tabIndex=-1;preparation.querySelector('h3').focus({preventScroll:true});}});
+       catalogue.after(prepareLink);
       }
       if(data.state==='published'){
        const browser=element('section');browser.className='workspace-detail';browser.setAttribute('aria-label','Catalogue '+title);
@@ -718,7 +735,13 @@ function renderWorkspace(){
        const results=element('div');results.id='catalogue-results';
        const info=element('p');info.setAttribute('role','status');
        const previous=element('button','Précédent'),next=element('button','Suivant');previous.type=next.type='button';previous.hidden=next.hidden=true;
-       browser.append(queryLabel,query,familyLabel,family,search,info,results,previous,next);detail.insertBefore(browser,list);
+       browser.classList.add('catalogue-browser');
+       const filters=element('div');filters.className='catalogue-filters';
+       const queryField=element('div');queryField.append(queryLabel,query);
+       const familyField=element('div');familyField.append(familyLabel,family);
+       filters.append(queryField,familyField,search);
+       const pagination=element('div');pagination.className='catalogue-pagination';pagination.append(previous,next);
+       browser.append(filters,info,results,pagination);detail.insertBefore(browser,detail.querySelector('.session-preparation')||list);
        let generation=0,offset=0,criteria={query:'',family:''};
        const live=()=>!busy&&workspaceIdentity===identity&&browser.isConnected;
        async function load(page){
@@ -777,7 +800,33 @@ function renderWorkspace(){
     }
    });grid.append(button);
   }
-  workspace.append(grid);window.scrollTo(0,0);if(focus)heading.focus({preventScroll:true});
+  workspace.append(grid);
+  const dashboard=element('section');dashboard.className='dashboard-metrics';dashboard.setAttribute('aria-label','Indicateurs du compte');
+  const metrics=element('div');metrics.className='dashboard-grid';
+  const values={};
+  for(const [key,title] of [['judo','Exercices Judo publiés'],['taiso','Exercices Taïso publiés'],['drafts','Séances Taïso enregistrées']]){
+   const tile=element('div');tile.className='dashboard-tile';const number=element('strong','—');number.dataset.metric=key;values[key]=number;tile.append(number,element('span',title));metrics.append(tile);
+  }
+  const recent=element('div');recent.className='dashboard-recent';recent.append(element('h3','Activité récente'));
+  const activity=element('p','Chargement des séances Taïso enregistrées…');activity.setAttribute('role','status');recent.append(activity);
+    const overview=element('p','Vue d’ensemble');overview.className='dashboard-eyebrow';
+  dashboard.append(overview,heading,metrics,recent);
+  workspace.insertBefore(dashboard,heading2);workspace.append(summary);
+  const live=()=>!busy&&workspaceIdentity===identity&&dashboard.isConnected;
+  async function confirmed(){if(!live())return false;const checked=await client.session();return live()&&checked.state==='signed-in'&&checked.account.id===account.id&&checked.account.role===account.role;}
+  // Published catalogue counts are not personal training statistics.
+  for(const key of ['judo','taiso'])void client.catalogue(key).then(async data=>{
+   if(await confirmed()){values[key].textContent=String(data.count);if(data.state==='unpublished')values[key].title='Aucun catalogue publié';}
+  }).catch(()=>{});
+  void client.privateTaisoDraft('list',account.id,{offset:0}).then(async data=>{
+   if(!await confirmed())return;
+   if(data.state!=='ready'){activity.textContent='Activité indisponible.';return;}
+   values.drafts.textContent=String(data.total);
+   const entries=[...data.items].sort((a,b)=>Number(b.updatedAt)-Number(a.updatedAt)).slice(0,3);
+   activity.textContent=entries.length?'Dernières séances enregistrées':'Aucune séance Taïso enregistrée.';
+   for(const entry of entries){const line=element('div');line.className='dashboard-activity';line.append(element('strong',entry.title),element('span',entry.validatedAt?'Validée':'Brouillon'));recent.append(line);}
+  }).catch(()=>{if(live())activity.textContent='Activité indisponible.';});
+  window.scrollTo(0,0);if(focus)heading.focus({preventScroll:true});
  }
  home();
 }
