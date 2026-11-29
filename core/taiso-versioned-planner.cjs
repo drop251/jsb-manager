@@ -189,6 +189,7 @@ function planFromCandidates(selection,criteria,{minutes,seed,objective='',format
   phase.unallocatedMinutes=phase.minutes-phase.exercises.reduce((n,e)=>n+e.allocationMinutes,0);
   if(phase.name!=='Corps de séance'){
    phase.alternatives=items.filter(e=>!allUsed().has(e.id)&&phaseAllowed(e,phase)).slice(0,12).map(alternative);
+   phase.addLimit=Math.min(phase.minutes,phase.name==='Mobilité'?3:Math.max(phaseTarget(phase),1));
    phase.canAdd=phaseCanAdd(phase)&&phase.alternatives.length>0;
   }
   for(const block of phase.blocks){
@@ -196,6 +197,7 @@ function planFromCandidates(selection,criteria,{minutes,seed,objective='',format
    block.organization=blockOrganization(block.name,criteria.mode,blockSettings,phase.exercises.filter(e=>block.references.includes(e.reference)),block.minutes);
    // Choices are bounded, are not prescriptions, and are rechecked on use.
    block.alternatives=items.filter(e=>!allUsed().has(e.id)&&replacementAllowed(e,block)).slice(0,12).map(alternative);
+   block.addLimit=Math.min(block.minutes,requestedCount(block.name,blockSettings)??block.minutes);
    block.canAdd=canAdd(phase,block)&&block.alternatives.length>0;
   }
  }

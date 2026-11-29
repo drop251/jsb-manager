@@ -229,8 +229,8 @@ async function ensureOfflineReader(){
  await Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>setTimeout(()=>reject(Error('Lecteur indisponible')),10000))]);
  const paths=["/public/offline.html","/public/offline.mjs","/public/offline-vault.mjs","/public/attendance-vault.mjs","/public/attendance-ui.mjs","/shared/attendance-sync.js","/shared/auth-client.mjs"],deadline=Date.now()+10000;
  while(Date.now()<deadline){
-  if(await caches.has('jsb-manager-offline-reader-v7')){
-   const cache=await caches.open('jsb-manager-offline-reader-v7');
+  if(await caches.has('jsb-manager-offline-reader-v8')){
+   const cache=await caches.open('jsb-manager-offline-reader-v8');
    if((await Promise.all(paths.map(path=>cache.match(path)))).every(Boolean))return;
   }
   await new Promise(resolve=>setTimeout(resolve,200));
@@ -678,7 +678,7 @@ function renderWorkspace(){
             const q=response.draft,d=q.snapshot;
             const offlineChoices=options=>(options||[]).filter(a=>a.offline&&a.offline.reference===a.reference).slice(0,3).map(a=>a.offline);
             const copy={schema:'JSB-TAISO-OFFLINE-1',draftId:q.id,generation:q.generation,baseEditCount:(q.settings.edits||[]).length,title:q.title,version:q.version,revision:q.revision,minutes:d.minutes,format:d.format,mode:d.mode,status:q.stale?'Catalogue ancien à revérifier':q.validatedAt?'Validation déclarée à l’export':'Brouillon non validé',missing:d.missing,
-             phases:d.phases.map(p=>({name:p.name,minutes:p.minutes,unallocatedMinutes:p.unallocatedMinutes,alternatives:offlineChoices(p.alternatives),exercises:p.exercises.map(e=>({reference:e.reference,name:e.name,allocationMinutes:e.allocationMinutes,dosage:e.dosage,safety:e.safety,prescription:e.prescription,...Object.fromEntries(['description','successCriteria','easier','harder','equipment','accessibility'].filter(k=>typeof e[k]==='string').map(k=>[k,e[k]]))})),blocks:p.blocks.map(b=>({name:b.name,references:b.references,alternatives:offlineChoices(b.alternatives),budgetSeconds:b.organization.budgetSeconds,plannedSeconds:b.organization.plannedSeconds,issues:b.organization.issues}))}))};
+             phases:d.phases.map(p=>({name:p.name,minutes:p.minutes,unallocatedMinutes:p.unallocatedMinutes,addLimit:p.addLimit,alternatives:offlineChoices(p.alternatives),exercises:p.exercises.map(e=>({reference:e.reference,name:e.name,allocationMinutes:e.allocationMinutes,dosage:e.dosage,safety:e.safety,prescription:e.prescription,...Object.fromEntries(['description','successCriteria','easier','harder','equipment','accessibility'].filter(k=>typeof e[k]==='string').map(k=>[k,e[k]]))})),blocks:p.blocks.map(b=>({name:b.name,references:b.references,addLimit:b.addLimit,alternatives:offlineChoices(b.alternatives),budgetSeconds:b.organization.budgetSeconds,plannedSeconds:b.organization.plannedSeconds,issues:b.organization.issues}))}))};
             const data=new Blob([JSON.stringify(copy)],{type:'application/json'});
             if(data.size>524288)throw Error('Copie trop volumineuse');
             await ensureOfflineReader();
@@ -781,20 +781,23 @@ function renderWorkspace(){
         const importStatus=element('p');importStatus.id='taiso-import-status';importStatus.setAttribute('role','status');
         async function reviewOfflinePatch(load){
          if(!live()||importFile.disabled)return;
-         const run=++requestId;
+         const run=requestId;
          importFile.disabled=true;check.disabled=generate.disabled=true;importStatus.textContent='Contrôle des modifications locales…';
          try{
           const patch=await load();
           if(!patch||patch.schema!=='JSB-TAISO-EDITS-1'||typeof patch.draftId!=='string'||!/^[a-f0-9]{32}$/.test(patch.draftId)||
            !Number.isSafeInteger(patch.revision)||patch.revision<1||typeof patch.version!=='string'||typeof patch.generation!=='string'||!Number.isSafeInteger(patch.baseEditCount)||patch.baseEditCount<0||
            !Array.isArray(patch.edits)||!patch.edits.length||patch.baseEditCount+patch.edits.length>60||
-           patch.edits.some(e=>!e||typeof e!=='object'||Array.isArray(e)||!['up','down','remove','replace'].includes(e.action)||Object.keys(e).some(k=>!['action','phase','reference',...(e.action==='replace'?['replacement']:[])].includes(k))||Object.keys(e).length!==(e.action==='replace'?4:3)||typeof e.phase!=='string'||e.phase.length>100||typeof e.reference!=='string'||e.reference.length>80||(e.action==='replace'&&(typeof e.replacement!=='string'||!e.replacement||e.replacement.length>80))))throw Error('Fichier de modifications non conforme.');
+           patch.edits.some(e=>!e||typeof e!=='object'||Array.isArray(e)||!['up','down','remove','replace','add'].includes(e.action)||Object.keys(e).some(k=>!['action','phase','reference',...(e.action==='replace'?['replacement']:e.action==='add'&&e.phase==='Corps de séance'?['block']:[])].includes(k))||Object.keys(e).length!==3+(e.action==='replace'?['replacement']:e.action==='add'&&e.phase==='Corps de séance'?['block']:[]).length||(e.action==='add'&&e.phase==='Corps de séance'&&(typeof e.block!=='string'||!e.block||e.block.length>40))||typeof e.phase!=='string'||e.phase.length>100||typeof e.reference!=='string'||e.reference.length>80||(e.action==='replace'&&(typeof e.replacement!=='string'||!e.replacement||e.replacement.length>80))))throw Error('Fichier de modifications non conforme.');
           const response=await client.privateTaisoDraft('read',account.id,{id:patch.draftId});
           if(!live()||run!==requestId)return;
           if(response.state!=='ready'){importStatus.textContent=draftError(response);return;}
           const q=response.draft;
           if(q.stale||q.revision!==patch.revision||q.version!==patch.version||q.generation!==patch.generation||q.version!==data.version||q.generation!==data.generation||(q.settings.edits||[]).length!==patch.baseEditCount){
-           importStatus.textContent='Le brouillon ou le catalogue a changé. Aucun écrasement effectué. Conservez votre fichier pour une reprise manuelle.';return;
+           importStatus.replaceChildren(element('p','Conflit de synchronisation : aucun écrasement effectué.'),element('p','Révision locale : '+patch.revision+' · révision serveur : '+q.revision+'. Catalogue local : '+patch.version+' · catalogue serveur : '+q.version+'.'));
+           const exportPatch=element('button','Conserver les modifications locales en fichier');exportPatch.type='button';
+           exportPatch.addEventListener('click',()=>{if(!live())return;const url=URL.createObjectURL(new Blob([JSON.stringify(patch)],{type:'application/json'})),a=element('a');a.href=url;a.download='JSB-Taiso-conflit-r'+patch.revision+'.jsb-edits.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);});
+           importStatus.append(exportPatch,element('p','Le coffre local et la séance serveur restent inchangés. Consultez la version serveur dans Mes brouillons ; le fichier permet de conserver vos opérations pour une reprise manuelle.'));return;
           }
           const nextSettings={...q.settings,edits:[...(q.settings.edits||[]),...patch.edits]};
           const next=await client.taisoDraft(nextSettings);
@@ -802,8 +805,8 @@ function renderWorkspace(){
           if(!live()||run!==requestId)return;
           if(current.state!=='signed-in'||current.account.id!==account.id||current.account.role!==account.role){void refresh();return;}
           if(next.state!=='ready'){importStatus.textContent='Modifications non acceptées par le référentiel actif.';return;}
-          savedDraft=q;restoreSettings(q.settings);editing.textContent='Brouillon : '+q.title+' · révision '+q.revision;
-          renderProposal(next,nextSettings,false);
+          requestId++;savedDraft=q;restoreSettings(q.settings);editing.textContent='Brouillon : '+q.title+' · révision '+q.revision;
+          renderProposal(next,nextSettings,false);check.disabled=generate.disabled=false;
           importStatus.textContent='Modifications locales vérifiées. Enregistrez les modifications pour les conserver sur le serveur.';
          }catch(e){if(live()&&run===requestId)importStatus.textContent='Import refusé ou indisponible. Aucun changement enregistré.';}
          finally{if(live()){importFile.disabled=false;importFile.value='';if(run===requestId)check.disabled=generate.disabled=false;}}
