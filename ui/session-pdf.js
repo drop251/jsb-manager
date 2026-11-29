@@ -81,15 +81,16 @@ function judo(J,logo,info,phases,items,durations,plan,blank,mode){
 function taiso(J,logo,info,phases,items,durations,plan,blank,mode){
  const L=layout(J,logo,'Taïso',blank,mode);
  L.cards([['Public',info.groupe||info.public],['Durée',info.duree],['Objectif',info.objectif],['Effectif',info.participants],['Matériel',info.materiel],['Niveau',info.niveau]]);
- const sums=phases.map((_,i)=>minutes(items[i]||[],durations));
+ const sums=phases.map((_,i)=>minutes(items[i]||[],durations,info.phaseMinutes?.[i]));
  const combine=ids=>{const v=ids.map(i=>sums[i]).filter(x=>x!=null);return v.length?v.reduce((a,b)=>a+b,0):null;};
  L.bar([{name:'Échauffement',minutes:combine([0,1])},{name:'Travail',minutes:sums[2]},{name:'Retour au calme',minutes:combine([3,4])}]);
  if(info.intensite)L.paragraph(field('Intensité',info.intensite));
- phases.forEach((name,i)=>{const list=items[i]||[];L.room(blank?(i===2?141:50):110);L.phase(name,null,sums[i]);if(i===2&&info.format)L.paragraph(field('Format',info.format),{bold:true});if(!list.length){if(blank){if(i===2)L.blankTable(4);else L.blankLines(1);}else L.paragraph('Aucun exercice enregistré');return;}
+ phases.forEach((name,i)=>{const list=items[i]||[];L.room(blank?(i===2?141:50):110);L.phase(name,null,sums[i]);if(info.phaseUnallocated?.[i]>0)L.paragraph(info.phaseUnallocated[i]+' min non attribuées - à organiser.',{bold:true});if(i===2&&info.format)L.paragraph(field('Format',info.format),{bold:true});if(!list.length){if(blank){if(i===2)L.blankTable(4);else L.blankLines(1);}else L.paragraph('Aucun exercice enregistré');return;}
  let bloc=null;list.forEach((e,index)=>{const p=plan[e.id]||{},next=p.bloc||'';if(next!==bloc||index===0){bloc=next;if(bloc)L.heading(bloc);L.tableHeader();}L.row(e.nom,p.dosage||e.dosage,p.recuperation||e.recuperation||'');});
  if(mode==='synthetique'){
   list.forEach(e=>{const p=plan[e.id]||{};L.room(55);L.paragraph(e.nom+' - '+[field('Point de sécurité',e.vigilance),field('Critère',e.critere),field('Adaptation',e.varianteFacile),field('Travail',p.travail),field('Tours',p.tours)].filter(Boolean).join(' · '),{size:9});});
  }else list.forEach(e=>{const p=plan[e.id]||{};L.room(L.headingHeight(e.nom)+detailsHeight(L,e,p,false,mode)+12);L.heading(e.nom);details(L,e,p,false,mode);});});
+ if(info.organization)L.notes('Organisation du travail',info.organization);
  L.notes('Sécurité et adaptations',[info.vigilance,info.adaptations].filter(Boolean).join('\n'));L.notes('Observations du coach',info.note);return L.finish();
 }
 root.JSBSessionPDF={judo,taiso};

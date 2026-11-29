@@ -19,7 +19,7 @@ jobs:
           python - <<'PY'
           import fitz, pathlib
           files=list(pathlib.Path('qa-pdf').glob('*.pdf'))
-          assert len(files)==6
+          assert len(files)==9
           for f in files:
               with fitz.open(f) as doc:
                   text=' '.join(p.get_text() for p in doc)
@@ -33,6 +33,14 @@ jobs:
                   assert ('Fiche de séance Judo' if f.name.startswith('judo') else 'Fiche de séance Taïso') in text, f
                   if not blank: assert ('Synthétique' if 'synthetique' in f.name else 'Détaillée') in text, f
                   if not blank: assert ('4 répétitions' if f.name.startswith('judo') else '15 répétitions') in text, f
+                  if 'enregistre' in f.name:
+                      normalized=' '.join(text.split())
+                      for expected in ['60 min','Échauffement : 13 min','Travail : 35 min','Retour au calme : 12 min','30 min non attribuées','Stations : 4','Tours : 2','Genoux','fixture-pdf-v1','révision 4','Nombre de stations insuffisant','Fixture sécurité']:
+                          assert expected in normalized, (f,expected)
+                      assert 'repWindowSeconds' not in text and 'roundRestSeconds' not in text, f
+                      assert ('Catalogue ancien' if 'ancien' in f.name else 'BROUILLON NON VALIDÉ') in text, f
+                      assert 'Validation déclarée par le propriétaire' not in text, f
+                      if 'detaille' in f.name: assert 'Fixture consigne détaillée' in text, f
                   for i,p in enumerate(doc):
                       assert abs(p.rect.width-595.28)<1 and abs(p.rect.height-841.89)<1
                       assert p.get_images(), (f,i,'logo absent')

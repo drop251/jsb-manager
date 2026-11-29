@@ -24,4 +24,12 @@ const fixtures={
    fs.writeFileSync('qa-pdf/'+key+'-'+mode+'.pdf',Buffer.from(await blob.arrayBuffer()));
   }
  }
+ const {renderTaisoSavedPdf}=require('../backend/taiso-saved-pdf.cjs');
+ const record={title:'Recette séance enregistrée',version:'fixture-pdf-v1',revision:4,validatedAt:null,stale:false,
+  settings:{criteria:{groupe:'Training',niveau:'Intermédiaire',sansMateriel:true,materiel:[],contraintes:['Genoux'],binome:false,supervision:true}},
+  snapshot:{discipline:'taiso',minutes:60,format:'Circuit',missing:['Échauffement'],phases:fixtures.taiso.phases.map((name,i)=>({name,minutes:[5,8,35,4,8][i],unallocatedMinutes:[5,8,30,4,8][i],blocks:i===2?[{name:'Circuit',minutes:35,references:['JSB-TAISO-PDF-FIXTURE'],organization:{plannedSeconds:120,budgetSeconds:2100,issues:['insufficient-stations'],settings:{stations:4,rounds:2,recoverySeconds:20,repWindowSeconds:30,roundRestSeconds:60}}}]:[],exercises:i===2?[{reference:'JSB-TAISO-PDF-FIXTURE',name:'Fixture exercice enregistré',allocationMinutes:5,dosage:'15 répétitions, récupération 20 s',safety:'Fixture sécurité',description:'Fixture consigne détaillée',successCriteria:'Fixture critère',prescription:{mode:'Répétitions',repetitions:15}}]:[]}))}};
+ for(const mode of ['detaille','synthetique']){
+  fs.writeFileSync('qa-pdf/taiso-enregistre-'+mode+'.pdf',Buffer.from(await renderTaisoSavedPdf(record,mode),'base64'));
+ }
+ fs.writeFileSync('qa-pdf/taiso-enregistre-ancien.pdf',Buffer.from(await renderTaisoSavedPdf({...record,stale:true,validatedAt:Date.now()},'detaille'),'base64'));
 })().catch(e=>{console.error(e);process.exitCode=1;});
