@@ -50,9 +50,16 @@ test('Catalogues : séparation des disciplines, publication explicite et permiss
   assert.equal((await service.search(actor('admin'),'taiso',{...base,family:'Fixture J'})).results.total,0);
   assert.equal((await service.search(actor('coach'),'taiso',{...base,category:'Benjamins'})).status,400);
   assert.equal((await service.search(actor('coach'),'taiso',{...base,level:'invalid'})).status,400);
-  await pool.query("UPDATE jsb_catalogue.exercises SET pedagogical_details=$1 WHERE discipline='taiso' AND version='ci-fixture' AND reference='ci-1'",[JSON.stringify({...details,level:'Intermédiaire',subgroup:'Gym douce, Training'})]);
+  await pool.query("UPDATE jsb_catalogue.exercises SET pedagogical_details=$1 WHERE discipline='taiso' AND version='ci-fixture' AND reference='ci-1'",[JSON.stringify({...details,level:'Intermédiaire',subgroup:'Gym douce, Training',equipment:'Poids du corps',format:'Solo',subfamily:'Gainage'})]);
   for(const category of ['Gym douce','Training'])assert.equal((await service.search(actor('coach'),'taiso',{...base,category,level:'Intermédiaire',family:'Fixture T'})).results.total,1);
   assert.equal((await service.search(actor('coach'),'taiso',{...base,category:'Gym douce',level:'Expert'})).results.total,0);
+  const facets=(await service.read(actor('coach'),'taiso')).catalogue.facets;
+  assert.ok(facets.some(f=>f.field==='equipment'&&f.value==='Poids du corps'&&f.count===1));
+  assert.equal((await service.search(actor('coach'),'taiso',{...base,category:'Training',filters:{equipment:'Poids du corps',format:'Solo'},sort:'level'})).results.total,1);
+  assert.equal((await service.search(actor('coach'),'taiso',{...base,filters:{equipment:'Haltères'}})).results.total,0);
+  assert.equal((await service.search(actor('coach'),'taiso',{...base,filters:{ageCategory:'Benjamins'}})).status,400);
+  assert.equal((await service.search(actor('coach'),'taiso',{...base,filters:{safety:'secret'}})).status,400);
+  assert.equal((await service.search(actor('coach'),'taiso',{...base,sort:'invalid'})).status,400);
   await pool.query("INSERT INTO jsb_catalogue.current_release(discipline,version) VALUES ('judo','ci-fixture')");
   await pool.query("UPDATE jsb_catalogue.exercises SET pedagogical_details=$1 WHERE discipline='judo' AND version='ci-fixture' AND reference='ci-1'",[JSON.stringify({ageCategory:'Benjamins; Minimes',level:'Intermédiaire'})]);
   for(const category of ['Benjamins','Minimes'])assert.equal((await service.search(actor('coach'),'judo',{...base,category,level:'Intermédiaire'})).results.total,1);
