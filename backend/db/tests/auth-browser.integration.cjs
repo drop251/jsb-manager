@@ -185,6 +185,9 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
   await pool.query("INSERT INTO jsb_catalogue.current_release(discipline,version) VALUES ('taiso','browser-fixture')");
   for(const [name,launcher] of [['Chromium',chromium],['WebKit',webkit]]){
    network.length=0;
+   // Each engine represents an independent synthetic usage scenario. Reset only
+   // the ephemeral CI quota ledger between scenarios, not production limits.
+   await pool.query('DELETE FROM jsb_auth.quota_events');
    // Reset only the synthetic factor between engines; production never resets replay counters.
    await pool.query('UPDATE jsb_auth.mfa_factors SET last_step=-1 WHERE account_id=$1',[ids.admin]);
    // The test uses an ephemeral self-signed loopback certificate. Chromium's
@@ -458,6 +461,12 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
     await page.getByRole('button',{name:'Retirer Fixture compatible',exact:true}).click();
     await page.locator('#taiso-candidate-result').filter({hasText:'Modification appliquée au brouillon en cours'}).waitFor({state:'visible',timeout:15000});
     assert.equal(await page.getByRole('button',{name:'Retirer Fixture compatible',exact:true}).count(),0);
+    await page.getByRole('button',{name:'Annuler la dernière modification',exact:true}).click();
+    await page.locator('#taiso-candidate-result').filter({hasText:'Dernière modification annulée'}).waitFor({state:'visible',timeout:15000});
+    await page.getByRole('button',{name:'Retirer Fixture compatible',exact:true}).waitFor();
+    assert.equal((await pool.query('SELECT revision FROM jsb_private.taiso_drafts WHERE owner_id=$1 AND id=$2',[ids.coach,savedRow.id])).rows[0].revision,2);
+    await page.getByRole('button',{name:'Retirer Fixture compatible',exact:true}).click();
+    await page.locator('#taiso-candidate-result').filter({hasText:'Modification appliquée au brouillon en cours'}).waitFor({state:'visible',timeout:15000});
     await page.getByRole('button',{name:'Enregistrer les modifications',exact:true}).click();
     await page.locator('#taiso-save-status').filter({hasText:'Révision 3'}).waitFor({state:'visible',timeout:15000});
     const editedRow=(await pool.query('SELECT revision,settings,snapshot FROM jsb_private.taiso_drafts WHERE owner_id=$1 AND id=$2',[ids.coach,savedRow.id])).rows[0];
