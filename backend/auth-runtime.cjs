@@ -27,6 +27,7 @@ const {createAdminAccounts}=require('./db/admin-accounts.cjs');
 const {createAdminAccountActions}=require('./db/admin-account-actions.cjs');
 const {createAdminJournal}=require('./db/admin-journal.cjs');
 const {createAdminStatistics}=require('./db/admin-statistics.cjs');
+const {runAdminGeneratorTest}=require('./admin-generator-test.cjs');
 const {createGeneratorSource}=require('./catalogue-generator-source.cjs');
 const {planFromCandidates}=require('../core/taiso-versioned-planner.cjs');
 const {createTaisoDraftStore}=require('./db/taiso-draft-store.cjs');
@@ -224,7 +225,14 @@ function createAuthRuntime({pool,publicOrigin,adminOrigin,sourceId,quotaSecret,d
   if(!await statisticsLimiter.reserve({accountKey:actor.id,sourceId:source}))return {ok:false,status:429};
   return statistics.read(actor,body);
  }
- const adminHandler=createAuthHttpHandler({app:'admin',origin:adminOrigin,sourceId,sessions,loginService:createAdminLoginService({...loginOptions,limiter:limiter('admin-login',5,20)}),catalogue,catalogueImport,catalogueHistory,legal,adminOverview,adminAccounts,adminJournal,adminStatistics,...(accountActions?{adminAccountAction}:{}),...(publication?{cataloguePublish}:{}),...((enableCataloguePublication||restoreScope)?{catalogueRestore}:{}),now});
+ const generatorTestLimiter=limiter('admin-generator-test',10,20);
+ async function adminGeneratorTest(actor,body,source){
+  if(!authorize(actor,'generatorTest','run'))return {ok:false,status:403};
+  if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).length!==1||body.discipline!=='taiso')return {ok:false,status:400};
+  if(!await generatorTestLimiter.reserve({accountKey:actor.id,sourceId:source}))return {ok:false,status:429};
+  return {ok:true,status:200,report:runAdminGeneratorTest({now})};
+ }
+ const adminHandler=createAuthHttpHandler({app:'admin',origin:adminOrigin,sourceId,sessions,loginService:createAdminLoginService({...loginOptions,limiter:limiter('admin-login',5,20)}),catalogue,catalogueImport,catalogueHistory,legal,adminOverview,adminAccounts,adminJournal,adminStatistics,adminGeneratorTest,...(accountActions?{adminAccountAction}:{}),...(publication?{cataloguePublish}:{}),...((enableCataloguePublication||restoreScope)?{catalogueRestore}:{}),now});
  async function checkReady(){
   const [delivery,mfa]=await Promise.all([deliveryKeys.loadKey(deliveryKeys.activeKeyId),mfaKeys.loadKey(mfaKeys.activeKeyId)]);
   if(!Buffer.isBuffer(delivery)||delivery.length!==32||!Buffer.isBuffer(mfa)||mfa.length!==32||timingSafeEqual(delivery,mfa)||[delivery,mfa].some(k=>quotaSecret.length===k.length&&timingSafeEqual(k,quotaSecret)))throw Error('Clés serveur absentes ou non distinctes');

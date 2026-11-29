@@ -836,6 +836,12 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
     await admin.locator('#admin-journal-status').filter({hasText:'opération(s) journalisée(s)'}).waitFor({state:'visible',timeout:15000});
     await captureManagerPage(admin,name,'admin-v37-journal');
     await admin.locator('#workspace-back').click();
+    await clickNav(admin,'tests');
+    await admin.locator('#admin-test-run').click();
+    await admin.locator('#admin-test-status').filter({hasText:'Recette synthétique réussie'}).waitFor({state:'visible',timeout:15000});
+    assert.equal(await admin.locator('#admin-test-results .admin-overview-row').count(),10);
+    await captureManagerPage(admin,name,'admin-v37-tests');
+    await admin.locator('#workspace-back').click();
     assert.equal(await admin.locator('[data-workspace-page="club"]').count(),0);
     assert.equal(await admin.locator('[data-nav-page="club"]').count(),0);
     await clickNav(admin,'maintenance');

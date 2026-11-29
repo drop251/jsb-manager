@@ -277,6 +277,36 @@ function renderWorkspace(){
   accountTools.hidden=section!=='account';paint(status.textContent);
   window.scrollTo(0,0);heading.focus({preventScroll:true});
  }
+ function testCenterPanel(detail){
+  const panel=element('section');panel.className='admin-accounts';panel.id='admin-test-center';
+  const grid=element('div');grid.className='admin-overview-grid';
+  const taiso=element('section');taiso.className='admin-overview-card';taiso.append(element('h3','Taïso — recette synthétique'),element('p','Contrôles du moteur avec fiches fictives fixes. Aucun catalogue réel, aucune sauvegarde, aucune publication.'));
+  const runButton=element('button','Lancer la recette Taïso');runButton.type='button';runButton.id='admin-test-run';
+  const status=element('p','Recette non exécutée pour cette ouverture.');status.id='admin-test-status';status.setAttribute('role','status');
+  const results=element('div');results.id='admin-test-results';taiso.append(runButton,status,results);
+  const judo=element('section');judo.className='admin-overview-card';judo.append(element('h3','Judo'),element('p','Recette différée : référentiel pédagogique non validé.'));
+  const external=element('section');external.className='admin-overview-card';external.append(element('h3','Recettes externes'),element('p','GitHub Actions et Render : supervision non raccordée. Aucun résultat de CI estimé.'));
+  const physical=element('section');physical.className='admin-overview-card';physical.append(element('h3','Validation manuelle'),element('p','Recette physique iPhone et validation pédagogique du classeur réel : à réaliser séparément.'));
+  grid.append(taiso,judo,external,physical);panel.append(grid);
+  const labels={'phase-budgets':'Budgets des cinq phases','unique-exercises':'Absence de doublons','source-repetitions':'Répétitions sources','source-duration':'Durées sources','restricted-exclusion':'Exclusion des fiches restreintes','determinism':'Résultat reproductible','empty-catalogue':'Catalogue vide sans invention','invalid-parameters':'Paramètres invalides refusés','coach-review':'Validation du coach requise','role-isolation':'Cloisonnement des rôles'};
+  const live=()=>!busy&&workspaceIdentity===identity&&detail.isConnected&&session?.account?.id===account.id;
+  runButton.addEventListener('click',async()=>{
+   if(!live()||runButton.disabled)return;
+   runButton.disabled=true;results.replaceChildren();status.textContent='Recette en cours…';
+   try{
+    const response=await fetch(location.origin+'/api/admin/tests/generator',{method:'POST',credentials:'same-origin',mode:'same-origin',referrer:location.origin+'/',referrerPolicy:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify({discipline:'taiso'})});
+    if(!live())return;if(response.status===401){void refresh();return;}if(!response.ok)throw Error('indisponible');
+    const data=await response.json(),r=data.report;
+    if(!live())return;
+    if(data.ok!==true||r?.scope!=='synthetic-taiso-v1'||!Number.isSafeInteger(r.at)||r.at<0||typeof r.passed!=='boolean'||!Array.isArray(r.checks)||r.checks.length!==Object.keys(labels).length||new Set(r.checks.map(c=>c?.id)).size!==r.checks.length||r.checks.some(c=>!Object.hasOwn(labels,c.id)||typeof c.passed!=='boolean')||r.passed!==r.checks.every(c=>c.passed))throw Error('invalide');
+    const list=element('div');list.className='admin-test-list';
+    for(const c of r.checks){const row=element('div');row.className='admin-overview-row';row.append(element('strong',labels[c.id]),element('span',c.passed?'Réussi':'Échec'));list.append(row);}results.append(list);
+    status.textContent=(r.passed?'Recette synthétique réussie':'Anomalie détectée')+' · '+r.checks.filter(c=>c.passed).length+'/'+r.checks.length+' · '+new Date(r.at).toLocaleString('fr-FR')+'.';
+   }catch{if(live())status.textContent='Recette indisponible. Aucun résultat confirmé.';}
+   finally{if(live())runButton.disabled=false;}
+  });
+  return panel;
+ }
  function statisticsPanel(detail){
   const panel=element('section');panel.className='admin-accounts';panel.id='admin-statistics';
   const form=element('form');form.className='admin-accounts-filters';
@@ -508,6 +538,9 @@ function renderWorkspace(){
     const back=element('button','Retour à l’accueil');back.type='button';back.id='workspace-back';back.className='workspace-return';back.prepend(navIcon('retour'));back.addEventListener('click',()=>home(true));detail.append(back);
     setWorkspaceView(...navigation(key),detail);window.scrollTo(0,0);h.focus({preventScroll:true});
     if(key==='legal'){const panel=legalView({client,account,admin:true,live:()=>!busy&&workspaceIdentity===identity&&detail.isConnected});protectSwipeEditor(panel);list.replaceWith(panel);detail.querySelector('p')?.replaceWith(element('p','Consultation et préparation des documents juridiques. Publication verrouillée.'));}
+    if(key==='tests'){
+     list.replaceWith(testCenterPanel(detail));detail.querySelector('p')?.replaceWith(element('p','Centre de recette isolée. Les tests techniques ne constituent pas une validation pédagogique.'));
+    }
     if(key==='stats'){
      list.replaceWith(statisticsPanel(detail));detail.querySelector('p')?.replaceWith(element('p','Indicateurs agrégés de la plateforme, sans suivi individuel.'));
     }
