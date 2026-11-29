@@ -465,6 +465,13 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
     await page.getByRole('button',{name:'Enregistrer les modifications',exact:true}).click();
     await page.locator('#taiso-save-status').filter({hasText:'Révision 2'}).waitFor({state:'visible',timeout:15000});
     assert.equal((await pool.query('SELECT revision FROM jsb_private.taiso_drafts WHERE owner_id=$1 AND id=$2',[ids.coach,savedRow.id])).rows[0].revision,2);
+    await page.locator('#taiso-import-offline').setInputFiles({name:'old.jsb-edits.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(patch))});
+    await page.locator('#taiso-import-status').filter({hasText:'Conflit de synchronisation : aucun écrasement effectué.'}).waitFor({state:'visible',timeout:15000});
+    assert.match(await page.locator('#taiso-import-status').textContent(),/Révision locale : 1 · révision serveur : 2/);
+    const conflictDownload=page.waitForEvent('download',{timeout:15000});
+    await page.getByRole('button',{name:'Conserver les modifications locales en fichier'}).click();
+    assert.deepEqual(JSON.parse(readFileSync(await (await conflictDownload).path(),'utf8')),patch);
+    assert.equal((await pool.query('SELECT revision FROM jsb_private.taiso_drafts WHERE owner_id=$1 AND id=$2',[ids.coach,savedRow.id])).rows[0].revision,2);
     await page.getByRole('button',{name:'Retirer Fixture compatible',exact:true}).click();
     await page.locator('#taiso-candidate-result').filter({hasText:'Modification appliquée au brouillon en cours'}).waitFor({state:'visible',timeout:15000});
     assert.equal(await page.getByRole('button',{name:'Retirer Fixture compatible',exact:true}).count(),0);
