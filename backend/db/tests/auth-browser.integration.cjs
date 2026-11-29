@@ -346,7 +346,10 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
     await settingsPage(page,'display');
     await page.locator('#display-animations').uncheck();
     await page.locator('[data-nav-page="home"]').click();
-    await page.locator('[data-workspace-page="taiso"]').click();
+    await page.getByRole('button',{name:'Préparer une séance Taïso',exact:true}).click();
+    await page.locator('#taiso-duration').waitFor({state:'visible'});
+    assert.equal(await page.locator('#discipline-library').isVisible(),false);
+    await page.getByRole('button',{name:'Exercices',exact:true}).click();
     await page.locator('#catalogue-results summary').filter({hasText:'Fixture Alpha'}).waitFor({state:'visible'});
     await captureManagerPage(page,name,'taiso');
     await page.locator('[data-catalogue-category="Training"]').click();
@@ -366,6 +369,18 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
     await page.getByRole('button',{name:'Préparer une séance Taïso',exact:true}).click();
     assert.equal(await page.locator('#discipline-library').isVisible(),false);
     assert.ok(await page.locator('#discipline-generator').isVisible());
+    await page.locator('#taiso-duration').selectOption('75');
+    await page.locator('#taiso-constraint-1').check();
+    await page.getByRole('button',{name:'Exercices',exact:true}).click();
+    await page.getByRole('button',{name:'Préparer une séance Taïso',exact:true}).click();
+    assert.equal(await page.locator('#taiso-duration').inputValue(),'75');
+    assert.ok(await page.locator('#taiso-constraint-1').isChecked());
+    await page.locator('#taiso-duration').selectOption('60');
+    await page.locator('#taiso-constraint-1').uncheck();
+    await page.getByRole('button',{name:'Mes séances et brouillons',exact:true}).click();
+    assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Mes séances et brouillons');
+    await page.getByRole('button',{name:'Retour aux réglages de séance',exact:true}).click();
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'taiso-form-heading');
     await captureManagerPage(page,name,'taiso-generateur');
     await page.getByRole('button',{name:'Vérifier les exercices compatibles'}).click();
     await page.locator('#taiso-candidate-result').filter({hasText:'1 exercice(s) compatible(s) · 2 non retenu(s)'}).waitFor({state:'visible',timeout:15000});
@@ -398,6 +413,7 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
      await module.createVault(phrase,'other-account',copy);
      const wrong=await module.openVault(phrase);await wrong.save(patch.edits);wrong.close();
     },{patch,owner:String(ids.coach),phrase});
+    await page.locator('.taiso-offline-tools summary').click();
     await page.locator('#taiso-vault-password').fill(phrase);
     await page.getByRole('button',{name:'Reprendre le coffre hors connexion'}).click();
     await page.locator('#taiso-import-status').filter({hasText:'Import refusé'}).waitFor({state:'visible'});
