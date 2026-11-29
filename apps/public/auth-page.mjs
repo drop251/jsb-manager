@@ -305,7 +305,8 @@ function renderWorkspace(){
    button.addEventListener('click',()=>{
     if(busy||workspaceIdentity!==identity)return;
     const detail=element('div');detail.className='workspace-detail';
-    const h=element('h3',title);h.tabIndex=-1;detail.append(h,element('p','Catalogue en lecture seule lorsque publié. Autres fonctionnalités à raccorder.'));
+    const h=element('h3',title);h.tabIndex=-1;h.className='discipline-heading';detail.append(h);
+    if(key!=='judo'&&key!=='taiso'&&key!=='club')detail.append(element('p','Fonctions disponibles selon votre profil.'));
     const list=element('ul');for(const name of sections)list.append(element('li',name));detail.append(list);
     const back=element('button','Retour à l’accueil');back.type='button';back.id='workspace-back';back.className='workspace-return';back.prepend(navIcon('retour'));back.addEventListener('click',()=>home(true));detail.append(back);
     setWorkspaceView(navigation(key),detail);window.scrollTo(0,0);h.focus({preventScroll:true});
@@ -719,6 +720,9 @@ function renderWorkspace(){
         form.append(check,generate,result);preparation.append(library,form);
        }
        detail.insertBefore(preparation,list);
+       const prepareLink=element('button','Préparer une séance');prepareLink.type='button';prepareLink.className='discipline-prepare';
+       prepareLink.addEventListener('click',()=>{if(!busy&&workspaceIdentity===identity&&preparation.isConnected){preparation.scrollIntoView({block:'start'});preparation.querySelector('h3').tabIndex=-1;preparation.querySelector('h3').focus({preventScroll:true});}});
+       catalogue.after(prepareLink);
       }
       if(data.state==='published'){
        const browser=element('section');browser.className='workspace-detail';browser.setAttribute('aria-label','Catalogue '+title);
@@ -737,7 +741,7 @@ function renderWorkspace(){
        const familyField=element('div');familyField.append(familyLabel,family);
        filters.append(queryField,familyField,search);
        const pagination=element('div');pagination.className='catalogue-pagination';pagination.append(previous,next);
-       browser.append(filters,info,results,pagination);detail.insertBefore(browser,list);
+       browser.append(filters,info,results,pagination);detail.insertBefore(browser,detail.querySelector('.session-preparation')||list);
        let generation=0,offset=0,criteria={query:'',family:''};
        const live=()=>!busy&&workspaceIdentity===identity&&browser.isConnected;
        async function load(page){
