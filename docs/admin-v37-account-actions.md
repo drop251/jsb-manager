@@ -1,0 +1,5 @@
+# Actions administratives V37 — déploiement bloqué jusqu'à recette et migration coordonnée
+
+Autorisation explicite Admin `JSB_ADMIN_ACCOUNT_ACTIONS=enabled`, absente par défaut. Suspension d'un compte public actif vérifié, réactivation d'un compte suspendu vérifié, révocation des sessions d'un compte actif. Confirmation e-mail exacte, motif et révision, transaction unique et journal dédié. Aucun accès aux séances, présences ou licenciés. Les sessions et liens de réinitialisation sont invalidés, jamais le mot de passe ni les données privées. La réactivation n'autorise pas les anciennes sessions.
+
+Migration additive 092. IMPORTANT : le migrateur Render actuel refuse un registre comportant une migration plus récente que ses fichiers locaux. Le Manager actuellement déployé n'a pas 092 ; un redémarrage après migration pourrait échouer. Ne pas déployer cette PR sur Admin seul avant un plan coordonné de compatibilité des deux services et une sauvegarde/restauration vérifiée. Aucune modification du Manager en cours, aucune activation des actions, aucune donnée réelle modifiée. Recette de l'interface d'action et consultation du journal à compléter.

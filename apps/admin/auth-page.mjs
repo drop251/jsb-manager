@@ -291,11 +291,11 @@ function renderWorkspace(){
   const navigation=element('div');navigation.className='admin-accounts-pagination';
   const previous=element('button','Précédent'),next=element('button','Suivant');previous.type=next.type='button';previous.disabled=next.disabled=true;navigation.append(previous,next);
   panel.append(form,feedback,results,navigation);
-  let run=0,offset=0,total=0,filters={query:'',role:'all',status:'all'};
+  let run=0,offset=0,total=0,acting=false,filters={query:'',role:'all',status:'all'};
   const live=()=>!busy&&workspaceIdentity===identity&&detail.isConnected&&session?.account?.id===account.id;
   const count=v=>Number.isSafeInteger(v)&&v>=0;
   async function load(position){
-   if(!live())return;
+   if(!live()||acting)return;
    const request=++run;previous.disabled=next.disabled=true;results.replaceChildren();feedback.textContent='Chargement des comptes…';
    try{
     const response=await fetch(location.origin+'/api/admin/accounts/list',{method:'POST',credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify({...filters,offset:position})});
@@ -304,7 +304,7 @@ function renderWorkspace(){
     if(!response.ok)throw Error('indisponible');
     const data=await response.json(),a=data.accounts;
     if(!live()||request!==run)return;
-    if(data.ok!==true||!count(a?.total)||a.offset!==position||a.limit!==25||!Array.isArray(a.items)||a.items.length>25||a.items.some(x=>typeof x.id!=='string'||!/^[a-f0-9]{32}$/.test(x.id)||typeof x.email!=='string'||x.email.length>254||!['coach','individual'].includes(x.role)||!['active','pending','suspended'].includes(x.status)||typeof x.emailVerified!=='boolean'||!count(Number(x.createdAt))))throw Error('invalide');
+    if(data.ok!==true||!count(a?.total)||a.offset!==position||a.limit!==25||typeof a.actionsEnabled!=='boolean'||!Array.isArray(a.items)||a.items.length>25||a.items.some(x=>typeof x.id!=='string'||!/^[a-f0-9]{32}$/.test(x.id)||typeof x.email!=='string'||x.email.length>254||!['coach','individual'].includes(x.role)||!['active','pending','suspended'].includes(x.status)||typeof x.emailVerified!=='boolean'||typeof x.revision!=='string'||!/^[1-9][0-9]{0,18}$/.test(x.revision)||!count(Number(x.createdAt))))throw Error('invalide');
     total=a.total;offset=position;feedback.textContent=total+' compte(s) · '+(a.items.length?String(offset+1)+'–'+String(offset+a.items.length):'aucun résultat');
     if(!a.items.length)results.append(element('p','Aucun compte correspondant.'));
     const list=element('div');list.className='admin-account-list';
@@ -313,7 +313,38 @@ function renderWorkspace(){
      const primary=element('div');primary.append(element('strong',entry.email),element('small',entry.role==='coach'?'Coach':'Particulier'));
      const status=element('span',({active:'Actif',pending:'À confirmer',suspended:'Suspendu'})[entry.status]);status.className='admin-account-state';status.dataset.state=entry.status;
      const date=element('small','Inscription : '+new Date(Number(entry.createdAt)).toLocaleDateString('fr-FR')+' · E-mail '+(entry.emailVerified?'vérifié':'non vérifié'));
-     card.append(primary,status,date);list.append(card);
+     card.append(primary,status,date);
+     if(a.actionsEnabled&&entry.emailVerified&&['active','suspended'].includes(entry.status)){
+      const disclosure=element('details');disclosure.className='admin-account-action';
+      disclosure.append(element('summary','Actions sécurisées'));
+      const action=element('select');action.setAttribute('aria-label','Action administrative');
+      for(const [key,name] of entry.status==='active'?[['suspend','Suspendre le compte'],['revoke','Révoquer les sessions']]:[['reactivate','Réactiver le compte']]){const opt=element('option',name);opt.value=key;action.append(opt);}
+      const reason=element('textarea');reason.maxLength=500;reason.placeholder='Motif administratif (sans donnée privée)';reason.setAttribute('aria-label','Motif administratif');
+      const confirmation=element('input');confirmation.type='text';confirmation.autocomplete='off';confirmation.maxLength=254;confirmation.placeholder='Saisir exactement l’adresse e-mail';confirmation.setAttribute('aria-label','Confirmer l’adresse e-mail');
+      const confirm=element('button','Confirmer l’action');confirm.type='button';confirm.disabled=true;
+      const msg=element('p');msg.setAttribute('role','status');
+      const eligible=()=>{confirm.disabled=acting||!reason.value.trim()||confirmation.value!==entry.email;};
+      reason.addEventListener('input',eligible);confirmation.addEventListener('input',eligible);
+      confirm.addEventListener('click',async()=>{
+       if(!live()||acting||confirm.disabled)return;
+       const request=run;
+       if(!window.confirm('Confirmer cette action sur '+entry.email+' ? Les sessions et liens de récupération seront révoqués.'))return;
+       acting=true;confirm.disabled=true;submit.disabled=true;previous.disabled=next.disabled=true;msg.textContent='Opération en cours…';
+       try{
+        const response=await fetch(location.origin+'/api/admin/accounts/action',{method:'POST',credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify({action:action.value,targetId:entry.id,expectedStatus:entry.status,expectedRevision:entry.revision,confirmationEmail:confirmation.value,reason:reason.value,confirmed:true})});
+        if(!live()||request!==run)return;
+        if(response.status===401){void refresh();return;}
+        if(!response.ok){msg.textContent=response.status===409?'Compte modifié depuis la consultation. Actualisez la liste.':'Action refusée. Actualisez la liste.';return;}
+        const data=await response.json();
+        if(!live()||request!==run)return;
+        if(data.ok!==true||data.action?.targetId!==entry.id)throw Error('Résultat incohérent');
+        acting=false;await load(offset);if(live())feedback.textContent='Action confirmée et journalisée. '+feedback.textContent;
+       }catch{if(live())msg.textContent='Résultat non confirmé. Actualisez la liste avant toute nouvelle tentative.';}
+       finally{acting=false;if(live()){submit.disabled=false;previous.disabled=offset===0;next.disabled=offset+25>=total||offset>=1000000;}}
+      });
+      disclosure.append(element('p','Action tracée. Les données privées restent conservées.'),action,reason,confirmation,confirm,msg);card.append(disclosure);
+     }
+     list.append(card);
     }
     results.append(list);previous.disabled=offset===0;next.disabled=offset+25>=total||offset>=1000000;
    }catch{if(live()&&request===run)feedback.textContent='Liste indisponible. Relancez la recherche.';}
