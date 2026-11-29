@@ -261,3 +261,33 @@ test('Edition Taïso : ajout et remplacement des phases hors corps de séance av
  }
  assert.equal(JSON.stringify(items),original);
 });
+
+test('Taïso manuel : trame vide versionnée, blocs mixtes, ajout contrôlé et rejeu',()=>{
+ const {generateTaisoDraft}=require('../core/taiso-versioned-planner.cjs');
+ const items=[
+  fixture('taiso',{reference:'JSB-TAISO-MANUAL-MOB',classification:'Mobilité articulaire (routine)',moment:'Échauffement',level:'Débutant'}),
+  ...Array.from({length:6},(_,i)=>fixture('taiso',{reference:'JSB-TAISO-MANUAL-'+i,classification:'Gainage',moment:'Corps de séance',inspiration:'Pilates',name:'Gainage '+i})),
+  fixture('taiso',{reference:'JSB-TAISO-MANUAL-BLOCKED',classification:'Gainage',moment:'Corps de séance',restrictions:'Vérification requise'})
+ ];
+ const options={minutes:60,seed:42,startEmpty:true,format:'Mixte',organization:{circuit:{stations:2,rounds:2,recoverySeconds:20,repWindowSeconds:30,roundRestSeconds:30},pilates:{series:2,recoverySeconds:30,repWindowSeconds:30}}};
+ const blank=generateTaisoDraft(items,criteria,options);
+ assert.equal(blank.startEmpty,true);
+ assert.equal(blank.phases.length,5);assert.equal(blank.missing.length,5);assert.equal(blank.organizationPending,true);
+ assert.ok(blank.phases.every(p=>p.exercises.length===0&&p.unallocatedMinutes===p.minutes));
+ const body=blank.phases[2];
+ assert.deepEqual(body.blocks.map(b=>b.name),['Circuit','Pilates / yoga']);
+ assert.equal(body.blocks.reduce((n,b)=>n+b.minutes,0),body.minutes);
+ assert.ok(body.blocks.every(b=>b.canAdd&&b.references.length===0));
+ const edits=[{action:'add',phase:'Mobilité',reference:'JSB-TAISO-MANUAL-MOB'},{action:'add',phase:body.name,block:'Circuit',reference:'JSB-TAISO-MANUAL-0'},{action:'add',phase:body.name,block:'Circuit',reference:'JSB-TAISO-MANUAL-1'},{action:'add',phase:body.name,block:'Pilates / yoga',reference:'JSB-TAISO-MANUAL-2'}];
+ const next=generateTaisoDraft(items,criteria,{...options,edits});
+ assert.equal(next.phases[0].exercises[0].reference,edits[0].reference);
+ assert.equal(next.phases[2].unallocatedMinutes,0);
+ assert.equal(next.phases[2].blocks[0].organization.state,'budgeted');
+ assert.equal(next.phases[2].blocks[1].organization.state,'budgeted');
+ assert.equal(next.organizationPending,false);
+ assert.ok(next.missing.includes('Échauffement')&&!next.missing.includes('Corps de séance'));
+ assert.deepEqual(next,generateTaisoDraft(items,criteria,{...options,edits}));
+ for(const invalid of [{...edits[1],reference:'JSB-TAISO-MANUAL-BLOCKED'},{...edits[1],block:'Unknown'},{...edits[1],reference:edits[2].reference},{...edits[1],reference:'JSB-TAISO-MANUAL-3'}])assert.equal(generateTaisoDraft(items,criteria,{...options,edits:[...edits,invalid]}),null);
+ assert.equal(generateTaisoDraft(items,criteria,{...options,startEmpty:'true'}),null);
+ assert.equal(generateTaisoDraft(items,criteria,{...options,startEmpty:false}).startEmpty,undefined);
+});
