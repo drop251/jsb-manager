@@ -290,6 +290,23 @@ body:has(main.has-session)>header{padding-top:calc(6px + env(safe-area-inset-top
 @media(min-width:760px){#catalogue-results[data-catalogue-view=cards]{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:350px){.catalogue-categories{grid-template-columns:repeat(2,minmax(0,1fr))}.catalogue-advanced-fields,#catalogue-results[data-catalogue-view=cards]{grid-template-columns:1fr}}
 :root[data-texte-grand] .catalogue-categories,:root[data-texte-grand] .catalogue-advanced-fields,:root[data-texte-grand] #catalogue-results[data-catalogue-view=cards]{grid-template-columns:1fr}
+
+/* Taïso : réglages par étape, reprise et actions lisibles sans modifier les prescriptions. */
+.session-form>.session-fieldset{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:end;min-width:0;margin:0;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.session-fieldset legend{font-weight:750;color:var(--ink);padding:0 6px;font-size:.9375rem;max-width:100%;overflow-wrap:anywhere}
+.session-fieldset>.session-field{min-width:0}
+.session-fieldset>.session-check,.session-fieldset>.session-wide-field,.session-fieldset>.session-organization{grid-column:1/-1;min-width:0}
+.session-fieldset:last-of-type>.session-check{grid-column:auto}
+.session-fieldset .session-check label{overflow-wrap:anywhere}
+.taiso-submit-actions,.taiso-library-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.taiso-submit-actions button,.taiso-library-actions button{margin:0;min-height:44px;overflow-wrap:anywhere}
+.taiso-submit-actions .taiso-generate-primary{background:var(--control);color:var(--on-control);border-color:transparent}
+.taiso-draft-library,#taiso-form-heading{scroll-margin-top:calc(138px + env(safe-area-inset-top,0px))}
+.taiso-draft-library{margin-top:16px}
+.taiso-offline-tools{border-top:1px solid var(--line);padding-top:8px;margin-top:12px}
+.taiso-offline-tools>summary{cursor:pointer;min-height:44px;padding:10px 0;font-weight:650}
+@media(max-width:350px){.session-form>.session-fieldset,.taiso-submit-actions,.taiso-library-actions{grid-template-columns:1fr}}
+:root[data-texte-grand] .session-form>.session-fieldset,:root[data-texte-grand] .taiso-submit-actions,:root[data-texte-grand] .taiso-library-actions{grid-template-columns:1fr}
 </style></head>
 <body><header><div class="shell-leading"><button type="button" id="shell-back" class="shell-icon-button" aria-label="Retour" hidden></button><span id="shell-section-icon" class="shell-section-icon" hidden></span><div class="shell-brand"><strong id="shell-title">JSB Manager</strong><small id="shell-subtitle">V36 · Préproduction</small></div></div><button type="button" id="shell-profile" class="shell-profile" aria-label="Ouvrir les réglages du profil" hidden></button></header><main><section><h1>Connexion</h1><p class="login-intro">Accédez à votre espace Coach ou Particulier.</p><p id="status" role="status" aria-live="polite">Vérification de la disponibilité du serveur…</p><section id="workspace" class="workspace" hidden aria-label="Espace authentifié"></section><section class="account-tools" aria-label="Compte et sécurité"><h2 class="account-heading">Compte et sécurité</h2><form id="login" autocomplete="on"><fieldset id="fields" disabled style="border:0;padding:0;margin:0;min-width:0"><label for="email">Adresse e-mail</label><input type="email" id="email" name="email" autocomplete="username" required maxlength="254"><label for="password">Mot de passe</label><input type="password" id="password" name="password" autocomplete="current-password" required maxlength="1024"><button type="submit">Se connecter / Changer de compte</button></fieldset></form><button type="button" id="logout" hidden disabled>Se déconnecter</button><p class="note"><a href="/switch-workspace" target="_blank" rel="noopener noreferrer" style="color:var(--accent);display:inline-flex;align-items:center;min-height:44px;font-weight:650">Ouvrir JSB Admin (accès réservé) ↗</a><br>Ouverture dans un autre onglet, sans déconnecter ce compte. La connexion de l’autre espace reste indépendante.</p><nav class="account-actions" aria-label="Gestion du compte" id="account-actions" hidden>
 <button type="button" data-panel="register-panel" disabled>Créer un compte</button>
