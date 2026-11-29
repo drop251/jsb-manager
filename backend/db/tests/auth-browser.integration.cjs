@@ -163,7 +163,7 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
    const directory=path.join(dir,app);
    await build(app,directory);
    // Synthetic access gateway, only on the isolated loopback CI listeners.
-   handlers.set(app,await createPreproductionHandler({app,origin,directory,authHandler,otherOrigin:app==='admin'?publicOrigin:adminOrigin,authorizeAccess:req=>['127.0.0.1','127.0.0.2'].includes(req.socket.remoteAddress)}));
+   handlers.set(app,await createPreproductionHandler({app,origin,directory,authHandler:(req,res)=>(app==='admin'?runtime.adminHandler:runtime.publicHandler)(req,res),otherOrigin:app==='admin'?publicOrigin:adminOrigin,authorizeAccess:req=>['127.0.0.1','127.0.0.2'].includes(req.socket.remoteAddress)}));
   }
   const ids={};const hash=await hashPassword(password);
   for(const role of Object.keys(emails)){
