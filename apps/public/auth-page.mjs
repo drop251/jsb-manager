@@ -229,8 +229,8 @@ async function ensureOfflineReader(){
  await Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>setTimeout(()=>reject(Error('Lecteur indisponible')),10000))]);
  const paths=["/public/offline.html","/public/offline.mjs","/public/offline-vault.mjs","/public/attendance-vault.mjs","/public/attendance-ui.mjs","/shared/attendance-sync.js","/shared/auth-client.mjs"],deadline=Date.now()+10000;
  while(Date.now()<deadline){
-  if(await caches.has('jsb-manager-offline-reader-v6')){
-   const cache=await caches.open('jsb-manager-offline-reader-v6');
+  if(await caches.has('jsb-manager-offline-reader-v7')){
+   const cache=await caches.open('jsb-manager-offline-reader-v7');
    if((await Promise.all(paths.map(path=>cache.match(path)))).every(Boolean))return;
   }
   await new Promise(resolve=>setTimeout(resolve,200));
@@ -676,8 +676,9 @@ function renderWorkspace(){
             if(!live()||run!==requestId)return;
             if(response.state!=='ready'||response.draft.revision!==stored.revision){message.textContent='Révision modifiée. Rechargez la séance.';return;}
             const q=response.draft,d=q.snapshot;
+            const offlineChoices=options=>(options||[]).filter(a=>a.offline&&a.offline.reference===a.reference).slice(0,3).map(a=>a.offline);
             const copy={schema:'JSB-TAISO-OFFLINE-1',draftId:q.id,generation:q.generation,baseEditCount:(q.settings.edits||[]).length,title:q.title,version:q.version,revision:q.revision,minutes:d.minutes,format:d.format,mode:d.mode,status:q.stale?'Catalogue ancien à revérifier':q.validatedAt?'Validation déclarée à l’export':'Brouillon non validé',missing:d.missing,
-             phases:d.phases.map(p=>({name:p.name,minutes:p.minutes,unallocatedMinutes:p.unallocatedMinutes,exercises:p.exercises.map(e=>({reference:e.reference,name:e.name,allocationMinutes:e.allocationMinutes,dosage:e.dosage,safety:e.safety,prescription:e.prescription,...Object.fromEntries(['description','successCriteria','easier','harder','equipment','accessibility'].filter(k=>typeof e[k]==='string').map(k=>[k,e[k]]))})),blocks:p.blocks.map(b=>({name:b.name,references:b.references,budgetSeconds:b.organization.budgetSeconds,plannedSeconds:b.organization.plannedSeconds,issues:b.organization.issues}))}))};
+             phases:d.phases.map(p=>({name:p.name,minutes:p.minutes,unallocatedMinutes:p.unallocatedMinutes,alternatives:offlineChoices(p.alternatives),exercises:p.exercises.map(e=>({reference:e.reference,name:e.name,allocationMinutes:e.allocationMinutes,dosage:e.dosage,safety:e.safety,prescription:e.prescription,...Object.fromEntries(['description','successCriteria','easier','harder','equipment','accessibility'].filter(k=>typeof e[k]==='string').map(k=>[k,e[k]]))})),blocks:p.blocks.map(b=>({name:b.name,references:b.references,alternatives:offlineChoices(b.alternatives),budgetSeconds:b.organization.budgetSeconds,plannedSeconds:b.organization.plannedSeconds,issues:b.organization.issues}))}))};
             const data=new Blob([JSON.stringify(copy)],{type:'application/json'});
             if(data.size>524288)throw Error('Copie trop volumineuse');
             await ensureOfflineReader();
@@ -787,7 +788,7 @@ function renderWorkspace(){
           if(!patch||patch.schema!=='JSB-TAISO-EDITS-1'||typeof patch.draftId!=='string'||!/^[a-f0-9]{32}$/.test(patch.draftId)||
            !Number.isSafeInteger(patch.revision)||patch.revision<1||typeof patch.version!=='string'||typeof patch.generation!=='string'||!Number.isSafeInteger(patch.baseEditCount)||patch.baseEditCount<0||
            !Array.isArray(patch.edits)||!patch.edits.length||patch.baseEditCount+patch.edits.length>60||
-           patch.edits.some(e=>!e||typeof e!=='object'||Array.isArray(e)||Object.keys(e).length!==3||!['up','down','remove'].includes(e.action)||typeof e.phase!=='string'||e.phase.length>100||typeof e.reference!=='string'||e.reference.length>80))throw Error('Fichier de modifications non conforme.');
+           patch.edits.some(e=>!e||typeof e!=='object'||Array.isArray(e)||!['up','down','remove','replace'].includes(e.action)||Object.keys(e).some(k=>!['action','phase','reference',...(e.action==='replace'?['replacement']:[])].includes(k))||Object.keys(e).length!==(e.action==='replace'?4:3)||typeof e.phase!=='string'||e.phase.length>100||typeof e.reference!=='string'||e.reference.length>80||(e.action==='replace'&&(typeof e.replacement!=='string'||!e.replacement||e.replacement.length>80))))throw Error('Fichier de modifications non conforme.');
           const response=await client.privateTaisoDraft('read',account.id,{id:patch.draftId});
           if(!live()||run!==requestId)return;
           if(response.state!=='ready'){importStatus.textContent=draftError(response);return;}
