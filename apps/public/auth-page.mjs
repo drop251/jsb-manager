@@ -458,7 +458,7 @@ function renderWorkspace(){
         const updateConstruction=()=>{generate.textContent=construction.value==='Construction manuelle'?'Construire une séance vide':'Proposer une séance';};
         construction.addEventListener('change',updateConstruction);
         const result=element('div');result.id='taiso-candidate-result';result.setAttribute('role','status');
-        let requestId=0,savedDraft=null,lastProposal=null;
+        let requestId=0,savedDraft=null,lastProposal=null,pendingCreationKey=null;
         const unsavedStatus=element('p');unsavedStatus.setAttribute('role','status');unsavedStatus.id='taiso-unsaved-status';unsavedStatus.hidden=true;
         function setUnsaved(value){preparation.toggleAttribute('data-taiso-unsaved',Boolean(value));unsavedStatus.hidden=!value;unsavedStatus.textContent=value?'Modifications non enregistrées. Enregistrez le brouillon avant de quitter.':'';}
         const live=()=>!busy&&workspaceIdentity===identity&&preparation.isConnected;
@@ -595,7 +595,7 @@ function renderWorkspace(){
          const titleLabel=element('label','Nom du brouillon'),title=element('input');title.id='taiso-draft-title';titleLabel.htmlFor=title.id;title.maxLength=120;title.value=savedDraft?.title??'';
          const save=element('button',savedDraft?'Enregistrer les modifications':'Enregistrer le brouillon');save.type='button';
          const feedback=element('p');feedback.id='taiso-save-status';
-         const run=requestId,target=savedDraft;
+         const run=requestId,target=savedDraft,creationKey=!savedDraft?pendingCreationKey:null;
          let saving=false,conflict=false;
          const eligible=()=>{save.disabled=saving||conflict||!title.value.trim()||title.value.trim().length>120;};
          eligible();title.addEventListener('input',()=>{eligible();if(lastProposal)lastProposal.title=title.value;if(!loaded||title.value!==(savedDraft?.title??''))setUnsaved(true);});
@@ -604,7 +604,7 @@ function renderWorkspace(){
           saving=true;eligible();
           const submittedTitle=title.value.trim(),copyTitle=asCopy?submittedTitle.slice(0,100)+' — copie locale':submittedTitle;
           try{
-           const response=await client.privateTaisoDraft('save',account.id,{title:copyTitle,settings:planSettings,...(!asCopy&&target?{id:target.id,revision:target.revision}:{})});
+           const response=await client.privateTaisoDraft('save',account.id,{title:copyTitle,settings:planSettings,...(!asCopy&&target?{id:target.id,revision:target.revision}:!asCopy&&creationKey?{creationKey}:{})});
            if(!live()||run!==requestId)return;
            if(response.state!=='ready'){
             if(response.state==='conflict'&&target&&!asCopy){
@@ -614,11 +614,12 @@ function renderWorkspace(){
              copy.addEventListener('click',()=>{if(!saving&&window.confirm('Créer un nouveau brouillon sans modifier la séance serveur ?'))void saveProposal(true);});
              feedback.append(copy,element('p','La copie sera recalculée par le serveur avec le catalogue actif. Si le catalogue a changé, elle pourra être refusée.'));
             }else{
-             feedback.append(element('p',draftError(response)));
+             if(response.state==='conflict'&&creationKey){conflict=true;feedback.replaceChildren(element('p','Création locale déjà enregistrée ou catalogue modifié. Consultez Mes brouillons ; aucun doublon ni écrasement effectué. Le coffre est conservé.'));}
+             else feedback.append(element('p',draftError(response)));
             }
             return;
            }
-           savedDraft={...response.saved,settings:planSettings};editing.textContent='Brouillon : '+savedDraft.title+' · révision '+savedDraft.revision;
+           pendingCreationKey=null;savedDraft={...response.saved,settings:planSettings};editing.textContent='Brouillon : '+savedDraft.title+' · révision '+savedDraft.revision;
            feedback.textContent='Brouillon enregistré. Révision '+savedDraft.revision+'.';
            save.textContent='Enregistrer les modifications';
            // Re-render so a subsequent save updates the same new id.
@@ -796,7 +797,7 @@ function renderWorkspace(){
              const read=await client.privateTaisoDraft('read',account.id,{id:d.id});
              if(!live()||run!==libraryRun||editingRun!==requestId)return;
              if(read.state!=='ready'){libraryStatus.textContent=draftError(read);return;}
-             const q=read.draft;savedDraft=q;lastProposal=null;setUnsaved(false);restoreProposal.hidden=true;proposalNotice.textContent='';restoreSettings(q.settings);editing.textContent='Brouillon : '+q.title+' · révision '+q.revision;
+             const q=read.draft;pendingCreationKey=null;savedDraft=q;lastProposal=null;setUnsaved(false);restoreProposal.hidden=true;proposalNotice.textContent='';restoreSettings(q.settings);editing.textContent='Brouillon : '+q.title+' · révision '+q.revision;
              if(q.stale||q.version!==data.version||q.generation!==data.generation){
               result.replaceChildren(element('p','Catalogue modifié depuis l’enregistrement. Les réglages sont repris ; générez une nouvelle proposition avant de sauvegarder.'));
              }else renderProposal(q.snapshot,q.settings,true);
@@ -819,7 +820,7 @@ function renderWorkspace(){
         // An explicit search avoids replacing a clicked history row during input blur.
         const historySearch=element('button','Rechercher une séance');historySearch.type='button';historySearch.addEventListener('click',()=>void listDrafts());historyFilters.append(historySearch);
         historyQuery.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();void listDrafts();}});
-        newDraft.addEventListener('click',()=>{if(!live()||!confirmTaisoDeparture())return;requestId++;libraryRun++;savedDraft=null;lastProposal=null;setUnsaved(false);restoreProposal.hidden=true;proposalNotice.textContent='';editing.textContent='Nouvelle séance';result.replaceChildren();libraryStatus.replaceChildren();check.disabled=generate.disabled=showSaved.disabled=false;});
+        newDraft.addEventListener('click',()=>{if(!live()||!confirmTaisoDeparture())return;requestId++;libraryRun++;pendingCreationKey=null;savedDraft=null;lastProposal=null;setUnsaved(false);restoreProposal.hidden=true;proposalNotice.textContent='';editing.textContent='Nouvelle séance';result.replaceChildren();libraryStatus.replaceChildren();check.disabled=generate.disabled=showSaved.disabled=false;});
 
         const importLabel=element('label','Reprendre des modifications hors connexion'),importFile=element('input');importFile.id='taiso-import-offline';importFile.type='file';importFile.accept='.json,application/json';importLabel.htmlFor=importFile.id;
         const importStatus=element('p');importStatus.id='taiso-import-status';importStatus.setAttribute('role','status');
@@ -831,13 +832,16 @@ function renderWorkspace(){
           const patch=await load();
           if(patch?.schema==='JSB-TAISO-NEW-EDITS-1'){
            const request=parseNewDraftPatch(patch),settings=request.settings;
+           const stable=v=>Array.isArray(v)?v.map(stable):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().filter(k=>v[k]!==undefined).map(k=>[k,stable(v[k])])):v;
+           const bytes=new TextEncoder().encode(JSON.stringify(stable({title:request.title,settings:{...settings,edits:[]}})));
+           const creationKey=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
            if(settings.version!==data.version||settings.generation!==data.generation){importStatus.textContent='Catalogue modifié : la nouvelle séance locale est conservée. Aucun enregistrement effectué.';return;}
            const next=await client.taisoDraft(settings),current=await client.session();
            if(!live()||run!==requestId)return;
            if(current.state!=='signed-in'||current.account.id!==account.id||current.account.role!==account.role){void refresh();return;}
            if(next.state!=='ready'){importStatus.textContent='Création locale non acceptée par le catalogue actif. Coffre conservé.';return;}
            if(!confirmTaisoDeparture()){importStatus.textContent='Reprise annulée. Coffre conservé.';return;}
-           requestId++;savedDraft=null;restoreSettings(settings);editing.textContent='Nouvelle séance locale à enregistrer';renderProposal(next,settings,false);
+           requestId++;pendingCreationKey=creationKey;savedDraft=null;restoreSettings(settings);editing.textContent='Nouvelle séance locale à enregistrer';renderProposal(next,settings,false);
            const title=result.querySelector('#taiso-draft-title');title.value=request.title;title.dispatchEvent(new Event('input',{bubbles:true}));
            check.disabled=generate.disabled=false;importStatus.textContent='Nouvelle séance locale vérifiée. Enregistrez le brouillon pour créer une séance sur le serveur.';return;
           }
@@ -861,7 +865,7 @@ function renderWorkspace(){
           if(!live()||run!==requestId)return;
           if(current.state!=='signed-in'||current.account.id!==account.id||current.account.role!==account.role){void refresh();return;}
           if(next.state!=='ready'){importStatus.textContent='Modifications non acceptées par le référentiel actif.';return;}
-          requestId++;savedDraft=q;restoreSettings(q.settings);editing.textContent='Brouillon : '+q.title+' · révision '+q.revision;
+          requestId++;pendingCreationKey=null;savedDraft=q;restoreSettings(q.settings);editing.textContent='Brouillon : '+q.title+' · révision '+q.revision;
           renderProposal(next,nextSettings,false);check.disabled=generate.disabled=false;
           importStatus.textContent='Modifications locales vérifiées. Enregistrez les modifications pour les conserver sur le serveur.';
          }catch(e){if(live()&&run===requestId)importStatus.textContent='Import refusé ou indisponible. Aucun changement enregistré.';}
