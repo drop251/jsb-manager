@@ -451,6 +451,12 @@ function renderWorkspace(){
         const library=element('section');library.className='workspace-detail taiso-draft-library';library.id='taiso-draft-library';
         const libraryStatus=element('div');libraryStatus.setAttribute('role','status');libraryStatus.id='taiso-saved-list';
         const showSaved=element('button','Mes brouillons Taïso');showSaved.type='button';
+        const historyFilters=element('div');historyFilters.className='taiso-history-filters';
+        const historyQueryLabel=element('label','Rechercher une séance'),historyQuery=element('input');historyQueryLabel.htmlFor=historyQuery.id='taiso-history-query';historyQuery.type='search';historyQuery.maxLength=120;
+        const historyStateLabel=element('label','Statut'),historyState=element('select');historyStateLabel.htmlFor=historyState.id='taiso-history-state';
+        for(const [value,title] of [['all','Toutes les séances'],['draft','Brouillons'],['validated','Séances validées']]){const opt=element('option',title);opt.value=value;historyState.append(opt);}
+        for(const [label,control] of [[historyQueryLabel,historyQuery],[historyStateLabel,historyState]]){const field=element('div');field.append(label,control);historyFilters.append(field);}
+        const historyFeedback=element('p');historyFeedback.setAttribute('role','status');historyFeedback.id='taiso-history-feedback';
         const newDraft=element('button','Nouvelle séance');newDraft.type='button';
         const editing=element('p','Nouvelle séance');editing.id='taiso-editing';
         let libraryRun=0;
@@ -652,17 +658,39 @@ function renderWorkspace(){
          if(!live())return;
          const run=++libraryRun;showSaved.disabled=true;libraryStatus.textContent='Chargement…';
          try{
-          const response=await client.privateTaisoDraft('list',account.id,{offset});
+          const response=await client.privateTaisoDraft('list',account.id,{offset,query:historyQuery.value.trim(),status:historyState.value});
           if(!live()||run!==libraryRun)return;
           if(response.state!=='ready'){libraryStatus.textContent=draftError(response);return;}
-          libraryStatus.replaceChildren(element('p',response.total+' brouillon(s) privé(s)'));
+          libraryStatus.replaceChildren(element('p',response.total+' séance(s) privée(s)'));
+          if(!response.total)libraryStatus.append(element('p','Aucune séance ne correspond à cette recherche.'));
           for(const d of response.items){
-           const entry=element('section');entry.className='exercise-group';
+           const entry=element('section');entry.className='exercise-group taiso-history-entry';
            const open=element('button','Reprendre '+d.title);open.type='button';
-           entry.append(element('h4',d.title),element('p','Révision '+d.revision+' · catalogue '+d.version),open);
+           const remove=element('button','Supprimer');remove.type='button';remove.className='taiso-history-delete';remove.setAttribute('aria-label','Supprimer '+d.title);
+           const state=element('span',d.validatedAt?'Séance validée':'Brouillon');state.className='taiso-history-state';state.dataset.validated=String(Boolean(d.validatedAt));
+           const changed=new Intl.DateTimeFormat('fr-FR',{dateStyle:'medium',timeStyle:'short'}).format(new Date(Number(d.updatedAt)));
+           const metadata=element('p','Modifiée le '+changed+' · révision '+d.revision);
+           const stale=d.version!==data.version||d.generation!==data.generation;
+           const actions=element('div');actions.className='taiso-history-actions';actions.append(open,remove);
+           entry.append(element('h4',d.title),state,metadata);
+           if(stale)entry.append(element('p','Catalogue ancien : régénération nécessaire avant validation.'));
+           entry.append(actions);
+           remove.addEventListener('click',async()=>{
+            if(!live()||run!==libraryRun||remove.disabled||!window.confirm('Supprimer définitivement « '+d.title+' » ? Les modifications non enregistrées de cette séance seront également perdues.'))return;
+            remove.disabled=open.disabled=true;historyFeedback.textContent='Suppression en cours…';
+            try{
+             const response=await client.privateTaisoDraft('delete',account.id,{id:d.id,revision:d.revision});
+             if(!live())return;
+             if(response.state!=='ready'){historyFeedback.textContent=draftError(response);return;}
+             if(savedDraft?.id===d.id){requestId++;savedDraft=null;editing.textContent='Nouvelle séance';result.replaceChildren();check.disabled=generate.disabled=false;}
+             historyFeedback.textContent='Séance supprimée.';
+             if(run===libraryRun)void listDrafts(offset>0&&libraryStatus.querySelectorAll('.taiso-history-entry').length===1?Math.max(0,offset-30):offset);
+            }catch{if(live())historyFeedback.textContent='Suppression non confirmée. Actualisez la liste.';}
+            finally{if(live()&&remove.isConnected)remove.disabled=open.disabled=false;}
+           });
            open.addEventListener('click',async()=>{
             if(!live()||run!==libraryRun)return;
-            const editingRun=++requestId;open.disabled=true;
+            const editingRun=++requestId;open.disabled=remove.disabled=true;
             try{
              const read=await client.privateTaisoDraft('read',account.id,{id:d.id});
              if(!live()||run!==libraryRun||editingRun!==requestId)return;
@@ -672,8 +700,9 @@ function renderWorkspace(){
               result.replaceChildren(element('p','Catalogue modifié depuis l’enregistrement. Les réglages sont repris ; générez une nouvelle proposition avant de sauvegarder.'));
              }else renderProposal(q.snapshot,q.settings,true);
              check.disabled=generate.disabled=false;
+             result.tabIndex=-1;result.scrollIntoView({block:'start'});result.focus({preventScroll:true});
             }catch{if(live()&&editingRun===requestId)result.textContent='Reprise indisponible.';}
-            finally{if(live()&&open.isConnected)open.disabled=false;}
+            finally{if(live()&&open.isConnected)open.disabled=remove.disabled=false;}
            });
            libraryStatus.append(entry);
           }
@@ -685,6 +714,9 @@ function renderWorkspace(){
          finally{if(live()&&run===libraryRun)showSaved.disabled=false;}
         }
         showSaved.addEventListener('click',()=>void listDrafts());
+        historyState.addEventListener('change',()=>void listDrafts());
+        historyQuery.addEventListener('change',()=>void listDrafts());
+        historyQuery.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();void listDrafts();}});
         newDraft.addEventListener('click',()=>{if(!live())return;requestId++;libraryRun++;savedDraft=null;editing.textContent='Nouvelle séance';result.replaceChildren();libraryStatus.replaceChildren();check.disabled=generate.disabled=showSaved.disabled=false;});
 
         const importLabel=element('label','Reprendre des modifications hors connexion'),importFile=element('input');importFile.id='taiso-import-offline';importFile.type='file';importFile.accept='.json,application/json';importLabel.htmlFor=importFile.id;
@@ -731,8 +763,8 @@ function renderWorkspace(){
         const libraryHeading=element('h3','Mes séances et brouillons');libraryHeading.tabIndex=-1;
         const libraryActions=element('div');libraryActions.className='taiso-library-actions';libraryActions.append(showSaved,newDraft);
         const offlineGroup=element('details');offlineGroup.className='taiso-offline-tools';offlineGroup.append(element('summary','Reprise hors connexion'),importLabel,importFile,vaultLabel,vaultPassword,resumeVault,importStatus);
-        library.append(libraryHeading,libraryActions,editing,libraryStatus,offlineGroup);
-        const jumpToLibrary=element('button','Mes séances et brouillons');jumpToLibrary.type='button';jumpToLibrary.className='taiso-library-jump';jumpToLibrary.addEventListener('click',()=>{if(!live())return;library.scrollIntoView({block:'start'});libraryHeading.focus({preventScroll:true});});
+        library.append(libraryHeading,libraryActions,editing,historyFilters,historyFeedback,libraryStatus,offlineGroup);
+        const jumpToLibrary=element('button','Mes séances et brouillons');jumpToLibrary.type='button';jumpToLibrary.className='taiso-library-jump';jumpToLibrary.addEventListener('click',()=>{if(!live())return;library.scrollIntoView({block:'start'});libraryHeading.focus({preventScroll:true});void listDrafts();});
         const jumpToForm=element('button','Retour aux réglages de séance');jumpToForm.type='button';jumpToForm.addEventListener('click',()=>{if(!live())return;formHeading.scrollIntoView({block:'start'});formHeading.focus({preventScroll:true});});library.append(jumpToForm);
         async function prepareDraft(isDraft){
          if(!live()||check.disabled||generate.disabled)return;
