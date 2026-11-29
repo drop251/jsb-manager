@@ -277,6 +277,96 @@ function renderWorkspace(){
   accountTools.hidden=section!=='account';paint(status.textContent);
   window.scrollTo(0,0);heading.focus({preventScroll:true});
  }
+ function statisticsPanel(detail){
+  const panel=element('section');panel.className='admin-accounts';panel.id='admin-statistics';
+  const form=element('form');form.className='admin-accounts-filters';
+  const group=element('div'),label=element('label','Période des inscriptions'),period=element('select');period.id='statistics-period';label.htmlFor=period.id;
+  for(const n of [7,30,90]){const opt=element('option',n+' jours');opt.value=String(n);period.append(opt);}period.value='30';group.append(label,period);
+  const submit=element('button','Actualiser');submit.type='submit';form.append(group,submit);
+  const status=element('p');status.id='admin-statistics-status';status.setAttribute('role','status');
+  const results=element('div');results.id='admin-statistics-results';panel.append(form,status,results);
+  let run=0;
+  const live=()=>!busy&&workspaceIdentity===identity&&detail.isConnected&&session?.account?.id===account.id;
+  const count=v=>Number.isSafeInteger(v)&&v>=0;
+  async function load(){
+   if(!live())return;
+   const request=++run,days=Number(period.value);results.replaceChildren();status.textContent='Chargement des statistiques…';
+   try{
+    const response=await fetch(location.origin+'/api/admin/statistics',{method:'POST',credentials:'same-origin',mode:'same-origin',referrer:location.origin+'/',referrerPolicy:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify({days})});
+    if(!live()||request!==run)return;
+    if(response.status===401){void refresh();return;}
+    if(!response.ok)throw Error('indisponible');
+    const data=await response.json(),s=data.statistics,t=s?.totals;
+    if(!live()||request!==run)return;
+    if(data.ok!==true||s?.days!==days||!count(s.at)||!count(s.start)||!t||!['active_coaches','active_individuals','pending','suspended'].every(k=>count(t[k]))||!Array.isArray(s.daily)||s.daily.length!==days||s.daily.some((d,i)=>Number(d?.day)!==s.start+i*86400000||!count(d.coaches)||!count(d.individuals)))throw Error('invalide');
+    const total=s.daily.reduce((sum,d)=>sum+d.coaches+d.individuals,0);
+    const kpis=element('div');kpis.className='admin-kpis';
+    for(const [name,value,sub] of [['Inscriptions sur la période',total,'Comptes non supprimés'],['Coachs actifs',t.active_coaches,'Statut actuel'],['Particuliers actifs',t.active_individuals,'Statut actuel'],['En attente / suspendus',t.pending+' / '+t.suspended,'Statuts actuels']]){const card=element('div');card.className='admin-kpi';card.append(element('span',name),element('strong',String(value)),element('small',sub));kpis.append(card);}
+    const chart=element('section');chart.className='admin-overview-card';chart.append(element('h3','Inscriptions quotidiennes'),element('p','Coachs / Particuliers · Jours calendaires UTC, aujourd’hui inclus.'));
+    const legend=element('div');legend.className='admin-stat-legend';for(const [name,role] of [['Coachs','coach'],['Particuliers','individual']]){const l=element('span',name);l.dataset.role=role;legend.append(l);}chart.append(legend);
+    const max=Math.max(1,...s.daily.map(d=>d.coaches+d.individuals));
+    const bars=element('div');bars.className='admin-stat-chart';bars.setAttribute('aria-hidden','true');
+    const table=element('table');table.className='admin-stat-table';const head=element('thead'),header=element('tr');for(const name of ['Date (UTC)','Coachs','Particuliers','Total']){const th=element('th',name);th.scope='col';header.append(th);}head.append(header);table.append(head);
+    const body=element('tbody');
+    for(const d of s.daily){
+     const day=new Date(Number(d.day)).toLocaleDateString('fr-FR',{timeZone:'UTC'});
+     const bar=element('div');bar.className='admin-stat-bar';bar.title=day+' · '+d.coaches+' coach(s) · '+d.individuals+' particulier(s)';
+     for(const [role,value] of [['coach',d.coaches],['individual',d.individuals]]){const part=element('span');part.dataset.role=role;part.style.height=(100*value/max)+'%';bar.append(part);}bars.append(bar);
+     const row=element('tr');for(const value of [day,d.coaches,d.individuals,d.coaches+d.individuals])row.append(element('td',String(value)));body.append(row);
+    }
+    table.append(body);chart.append(bars);
+    const dates=element('div');dates.className='admin-stat-dates';dates.append(element('span',new Date(s.start).toLocaleDateString('fr-FR',{timeZone:'UTC'})),element('span',new Date(s.start+(days-1)*86400000).toLocaleDateString('fr-FR',{timeZone:'UTC'})));chart.append(dates);
+    const accessible=element('details');accessible.append(element('summary','Données détaillées par jour'),table);chart.append(accessible);
+    results.append(kpis,chart,element('p','Les comptes actifs sont des comptes autorisés à se connecter, et non une mesure de fréquentation. Aucun suivi des séances, présences ni activité individuelle.'));
+    status.textContent='Statistiques actualisées le '+new Date(s.at).toLocaleString('fr-FR')+'.';
+   }catch{if(live()&&request===run)status.textContent='Statistiques indisponibles. Réessayez.';}
+  }
+  form.addEventListener('submit',e=>{e.preventDefault();void load();});
+  period.addEventListener('change',()=>void load());
+  queueMicrotask(()=>void load());return panel;
+ }
+ function journalPanel(detail){
+  const panel=element('section');panel.className='admin-accounts';panel.id='admin-account-journal';
+  panel.append(element('h3','Journal des actions sur les comptes'),element('p','Consultation uniquement. Les identifiants sont techniques ; aucune adresse e-mail ni donnée de pratique n’est affichée.'));
+  const form=element('form');form.className='admin-accounts-filters';
+  const action=element('select');action.id='journal-action';
+  for(const [key,name] of [['all','Toutes les actions'],['suspend','Suspension'],['reactivate','Réactivation'],['revoke','Révocation']]){const opt=element('option',name);opt.value=key;action.append(opt);}
+  const target=element('input');target.id='journal-target';target.type='text';target.maxLength=32;target.pattern='[a-f0-9]{32}';target.autocomplete='off';target.placeholder='Identifiant technique (facultatif)';
+  function field(title,input){const label=element('label',title);label.htmlFor=input.id;const wrap=element('div');wrap.append(label,input);return wrap;}
+  const search=element('button','Consulter le journal');search.type='submit';form.append(field('Action',action),field('Compte cible',target),search);
+  const feedback=element('p','Sélectionnez les filtres puis consultez le journal.');feedback.id='admin-journal-status';feedback.setAttribute('role','status');
+  const results=element('div');results.id='admin-journal-results';
+  const nav=element('div');nav.className='admin-accounts-pagination';const prev=element('button','Précédent'),next=element('button','Suivant');prev.type=next.type='button';prev.disabled=next.disabled=true;nav.append(prev,next);
+  panel.append(form,feedback,results,nav);
+  let filters={action:'all',targetId:''},run=0,offset=0,total=0;
+  const live=()=>!busy&&workspaceIdentity===identity&&detail.isConnected&&session?.account?.id===account.id;
+  const count=v=>Number.isSafeInteger(v)&&v>=0;
+  async function load(position){
+   if(!live())return;
+   const request=++run;prev.disabled=next.disabled=true;results.replaceChildren();feedback.textContent='Chargement du journal…';
+   try{
+    const response=await fetch(location.origin+'/api/admin/journal/accounts',{method:'POST',credentials:'same-origin',mode:'same-origin',referrer:location.origin+'/',referrerPolicy:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify({...filters,offset:position})});
+    if(!live()||request!==run)return;
+    if(response.status===401){void refresh();return;}
+    if(response.status===403)throw Error('Accès refusé');
+    if(!response.ok)throw Error('indisponible');
+    const data=await response.json(),j=data.journal;
+    if(!live()||request!==run)return;
+    if(data.ok!==true||!count(j?.total)||j.offset!==position||j.limit!==25||!Array.isArray(j.items)||j.items.length>25||j.items.some(e=>typeof e.id!=='string'||!/^[1-9][0-9]{0,18}$/.test(e.id)||typeof e.actorId!=='string'||!/^[a-f0-9]{32}$/.test(e.actorId)||typeof e.targetId!=='string'||!/^[a-f0-9]{32}$/.test(e.targetId)||!['suspend','reactivate','revoke'].includes(e.action)||!['active','suspended'].includes(e.previousStatus)||!['active','suspended'].includes(e.nextStatus)||typeof e.reason!=='string'||e.reason.length>500||!count(Number(e.occurredAt))||!count(e.revokedSessions)))throw Error('invalide');
+    total=j.total;offset=position;feedback.textContent=total+' opération(s) journalisée(s).';
+    const list=element('div');list.className='admin-account-list';
+    for(const entry of j.items){const row=element('article');row.className='admin-journal-row';
+     row.append(element('strong',({suspend:'Suspension',reactivate:'Réactivation',revoke:'Révocation des sessions'})[entry.action]),element('small',new Date(Number(entry.occurredAt)).toLocaleString('fr-FR')),element('p',entry.reason),element('small','Compte : '+entry.targetId),element('small','Administrateur : '+entry.actorId),element('small',({active:'Actif',suspended:'Suspendu'})[entry.previousStatus]+' → '+({active:'Actif',suspended:'Suspendu'})[entry.nextStatus]+' · '+entry.revokedSessions+' session(s) révoquée(s)'));
+     list.append(row);
+    }
+    if(!j.items.length)results.append(element('p','Aucune opération correspondant aux filtres.'));
+    results.append(list);prev.disabled=offset===0;next.disabled=offset+25>=total||offset>=1000000;
+   }catch{if(live()&&request===run)feedback.textContent='Journal indisponible. Réessayez après vérification du service.';}
+  }
+  form.addEventListener('submit',e=>{e.preventDefault();filters={action:action.value,targetId:target.value.trim()};void load(0);});
+  prev.addEventListener('click',()=>void load(Math.max(0,offset-25)));next.addEventListener('click',()=>void load(offset+25));
+  return panel;
+ }
  function accountsPanel(detail){
   const panel=element('section');panel.className='admin-accounts';panel.id='admin-accounts';
   const form=element('form');form.className='admin-accounts-filters';
@@ -291,11 +381,11 @@ function renderWorkspace(){
   const navigation=element('div');navigation.className='admin-accounts-pagination';
   const previous=element('button','Précédent'),next=element('button','Suivant');previous.type=next.type='button';previous.disabled=next.disabled=true;navigation.append(previous,next);
   panel.append(form,feedback,results,navigation);
-  let run=0,offset=0,total=0,filters={query:'',role:'all',status:'all'};
+  let run=0,offset=0,total=0,acting=false,filters={query:'',role:'all',status:'all'};
   const live=()=>!busy&&workspaceIdentity===identity&&detail.isConnected&&session?.account?.id===account.id;
   const count=v=>Number.isSafeInteger(v)&&v>=0;
   async function load(position){
-   if(!live())return;
+   if(!live()||acting)return;
    const request=++run;previous.disabled=next.disabled=true;results.replaceChildren();feedback.textContent='Chargement des comptes…';
    try{
     const response=await fetch(location.origin+'/api/admin/accounts/list',{method:'POST',credentials:'same-origin',mode:'same-origin',referrer:location.origin+'/',referrerPolicy:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify({...filters,offset:position})});
@@ -305,7 +395,7 @@ function renderWorkspace(){
     if(!response.ok)throw Error('indisponible');
     const data=await response.json(),a=data.accounts;
     if(!live()||request!==run)return;
-    if(data.ok!==true||!count(a?.total)||a.offset!==position||a.limit!==25||!Array.isArray(a.items)||a.items.length>25||a.items.some(x=>typeof x.id!=='string'||!/^[a-f0-9]{32}$/.test(x.id)||typeof x.email!=='string'||x.email.length>254||!['coach','individual'].includes(x.role)||!['active','pending','suspended'].includes(x.status)||typeof x.emailVerified!=='boolean'||!count(Number(x.createdAt))))throw Error('invalide');
+    if(data.ok!==true||!count(a?.total)||a.offset!==position||a.limit!==25||typeof a.actionsEnabled!=='boolean'||!Array.isArray(a.items)||a.items.length>25||a.items.some(x=>typeof x.id!=='string'||!/^[a-f0-9]{32}$/.test(x.id)||typeof x.email!=='string'||x.email.length>254||!['coach','individual'].includes(x.role)||!['active','pending','suspended'].includes(x.status)||typeof x.emailVerified!=='boolean'||typeof x.revision!=='string'||!/^[1-9][0-9]{0,18}$/.test(x.revision)||!count(Number(x.createdAt))))throw Error('invalide');
     total=a.total;offset=position;feedback.textContent=total+' compte(s) · '+(a.items.length?String(offset+1)+'–'+String(offset+a.items.length):'aucun résultat');
     if(!a.items.length)results.append(element('p','Aucun compte correspondant.'));
     const list=element('div');list.className='admin-account-list';
@@ -314,7 +404,38 @@ function renderWorkspace(){
      const primary=element('div');primary.append(element('strong',entry.email),element('small',entry.role==='coach'?'Coach':'Particulier'));
      const status=element('span',({active:'Actif',pending:'À confirmer',suspended:'Suspendu'})[entry.status]);status.className='admin-account-state';status.dataset.state=entry.status;
      const date=element('small','Inscription : '+new Date(Number(entry.createdAt)).toLocaleDateString('fr-FR')+' · E-mail '+(entry.emailVerified?'vérifié':'non vérifié'));
-     card.append(primary,status,date);list.append(card);
+     card.append(primary,status,date);
+     if(a.actionsEnabled&&entry.emailVerified&&['active','suspended'].includes(entry.status)){
+      const disclosure=element('details');disclosure.className='admin-account-action';
+      disclosure.append(element('summary','Actions sécurisées'));
+      const action=element('select');action.setAttribute('aria-label','Action administrative');
+      for(const [key,name] of entry.status==='active'?[['suspend','Suspendre le compte'],['revoke','Révoquer les sessions']]:[['reactivate','Réactiver le compte']]){const opt=element('option',name);opt.value=key;action.append(opt);}
+      const reason=element('textarea');reason.maxLength=500;reason.placeholder='Motif administratif (sans donnée privée)';reason.setAttribute('aria-label','Motif administratif');
+      const confirmation=element('input');confirmation.type='text';confirmation.autocomplete='off';confirmation.maxLength=254;confirmation.placeholder='Saisir exactement l’adresse e-mail';confirmation.setAttribute('aria-label','Confirmer l’adresse e-mail');
+      const confirm=element('button','Confirmer l’action');confirm.type='button';confirm.disabled=true;
+      const msg=element('p');msg.setAttribute('role','status');
+      const eligible=()=>{confirm.disabled=acting||!reason.value.trim()||confirmation.value!==entry.email;};
+      reason.addEventListener('input',eligible);confirmation.addEventListener('input',eligible);
+      confirm.addEventListener('click',async()=>{
+       if(!live()||acting||confirm.disabled)return;
+       const request=run;
+       if(!window.confirm('Confirmer cette action sur '+entry.email+' ? Les sessions et liens de récupération seront révoqués.'))return;
+       acting=true;confirm.disabled=true;submit.disabled=true;previous.disabled=next.disabled=true;msg.textContent='Opération en cours…';
+       try{
+        const response=await fetch(location.origin+'/api/admin/accounts/action',{method:'POST',credentials:'same-origin',mode:'same-origin',referrer:location.origin+'/',referrerPolicy:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify({action:action.value,targetId:entry.id,expectedStatus:entry.status,expectedRevision:entry.revision,confirmationEmail:confirmation.value,reason:reason.value,confirmed:true})});
+        if(!live()||request!==run)return;
+        if(response.status===401){void refresh();return;}
+        if(!response.ok){msg.textContent=response.status===409?'Compte modifié depuis la consultation. Actualisez la liste.':'Action refusée. Actualisez la liste.';return;}
+        const data=await response.json();
+        if(!live()||request!==run)return;
+        if(data.ok!==true||data.action?.targetId!==entry.id)throw Error('Résultat incohérent');
+        acting=false;await load(offset);if(live())feedback.textContent='Action confirmée et journalisée. '+feedback.textContent;
+       }catch{if(live())msg.textContent='Résultat non confirmé. Actualisez la liste avant toute nouvelle tentative.';}
+       finally{acting=false;if(live()){submit.disabled=false;previous.disabled=offset===0;next.disabled=offset+25>=total||offset>=1000000;}}
+      });
+      disclosure.append(element('p','Action tracée. Les données privées restent conservées.'),action,reason,confirmation,confirm,msg);card.append(disclosure);
+     }
+     list.append(card);
     }
     results.append(list);previous.disabled=offset===0;next.disabled=offset+25>=total||offset>=1000000;
    }catch{if(live()&&request===run)feedback.textContent='Liste indisponible. Relancez la recherche.';}
@@ -387,6 +508,13 @@ function renderWorkspace(){
     const back=element('button','Retour à l’accueil');back.type='button';back.id='workspace-back';back.className='workspace-return';back.prepend(navIcon('retour'));back.addEventListener('click',()=>home(true));detail.append(back);
     setWorkspaceView(...navigation(key),detail);window.scrollTo(0,0);h.focus({preventScroll:true});
     if(key==='legal'){const panel=legalView({client,account,admin:true,live:()=>!busy&&workspaceIdentity===identity&&detail.isConnected});protectSwipeEditor(panel);list.replaceWith(panel);detail.querySelector('p')?.replaceWith(element('p','Consultation et préparation des documents juridiques. Publication verrouillée.'));}
+    if(key==='stats'){
+     list.replaceWith(statisticsPanel(detail));detail.querySelector('p')?.replaceWith(element('p','Indicateurs agrégés de la plateforme, sans suivi individuel.'));
+    }
+    if(key==='maintenance'){
+     detail.insertBefore(journalPanel(detail),list);
+     detail.querySelector('p')?.replaceWith(element('p','Journal des comptes disponible en lecture seule. Les autres diagnostics restent à raccorder.'));
+    }
     if(key==='accounts'){
      list.replaceWith(accountsPanel(detail));detail.querySelector('p')?.replaceWith(element('p','Consultation administrative des comptes Coach et Particulier. Aucune donnée privée de pratique.'));
     }

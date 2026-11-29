@@ -41,7 +41,9 @@ function readConfig(env){
   if(env.JSB_APP!=='admin'||taisoPublication||!validVersion(restoreVersion)||!validVersion(expectedVersion)||restoreVersion===expectedVersion||typeof restoreHash!=='string'||!/^[a-f0-9]{64}$/.test(restoreHash)||typeof expectedGeneration!=='string'||!/^[1-9][0-9]{0,18}$/.test(expectedGeneration))throw Error('Autorisation de restauration Taïso invalide');
   taisoRestoration={version:restoreVersion,hash:restoreHash,expectedVersion,expectedGeneration};
  }
- return {xlsxPython,taisoPublication,taisoRestoration,publicOrigin:pub.origin,adminOrigin:adm.origin,databaseUrl:env.DATABASE_URL,quotaSecret,deliveryKeys:keyset('JSB_DELIVERY_KEY_ID',delivery),mfaKeys:keyset('JSB_MFA_KEY_ID',mfa),gateway,port};
+ const flag=env.JSB_ADMIN_ACCOUNT_ACTIONS;
+ if(flag!==undefined&&(flag!=='enabled'||env.JSB_APP!=='admin'))throw Error('Autorisation actions comptes invalide');
+ return {xlsxPython,taisoPublication,taisoRestoration,enableAdminAccountActions:flag==='enabled',publicOrigin:pub.origin,adminOrigin:adm.origin,databaseUrl:env.DATABASE_URL,quotaSecret,deliveryKeys:keyset('JSB_DELIVERY_KEY_ID',delivery),mfaKeys:keyset('JSB_MFA_KEY_ID',mfa),gateway,port};
 }
 // A trusted local TLS gateway must authenticate the tester, strip these headers
 // from untrusted input and inject its own proof and verified client IP.

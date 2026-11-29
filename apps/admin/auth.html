@@ -199,5 +199,23 @@ html{scroll-padding-top:calc(84px + env(safe-area-inset-top,0px));scroll-padding
 .admin-account-state{color:var(--accent);font-weight:600;font-size:.8125rem}
 .admin-accounts-pagination{display:flex;gap:10px;margin-top:12px}
 @media(max-width:480px){.admin-account-row{grid-template-columns:1fr}}
+.admin-account-action{grid-column:1/-1;border-top:1px solid var(--line);padding-top:8px;min-width:0}
+.admin-account-action summary{cursor:pointer;min-height:44px;padding:10px 0;color:var(--accent)}
+.admin-account-action select,.admin-account-action textarea,.admin-account-action input{width:100%;margin:4px 0;padding:10px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px}
+.admin-account-action textarea{min-height:85px}
+.admin-journal-row{display:grid;gap:6px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);overflow-wrap:anywhere;min-width:0}
+.admin-journal-row p{margin:0;color:var(--ink);white-space:pre-wrap}
+.admin-journal-row small{color:var(--muted);font-size:.8125rem}
+.admin-stat-legend{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0;font-size:.8125rem}
+.admin-stat-legend span:before{content:'';display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:middle}
+.admin-stat-legend [data-role=coach]:before,.admin-stat-bar [data-role=coach]{background:var(--accent)}
+.admin-stat-legend [data-role=individual]:before,.admin-stat-bar [data-role=individual]{background:#669ec9}
+.admin-stat-chart{display:flex;align-items:stretch;gap:2px;height:180px;padding:4px 0 0;border-bottom:1px solid var(--line);min-width:0}
+.admin-stat-bar{display:flex;flex-direction:column-reverse;justify-content:flex-start;flex:1;min-width:0}
+.admin-stat-bar span{display:block;width:100%;min-width:0}
+.admin-stat-dates{display:flex;justify-content:space-between;font-size:.75rem;color:var(--muted);gap:8px;margin-bottom:12px}
+.admin-stat-table{width:100%;border-collapse:collapse;font-size:.8125rem;table-layout:fixed;overflow-wrap:anywhere}
+.admin-stat-table th,.admin-stat-table td{text-align:center;border-bottom:1px solid var(--line);padding:8px 3px;font-variant-numeric:tabular-nums}
+.admin-stat-table th:first-child,.admin-stat-table td:first-child{text-align:left;width:35%}
 </style></head>
 <body><header><strong>JSB Admin</strong><small>V37 · Préproduction</small></header><main><section><h1>Connexion administrateur</h1><p class="login-intro">Accès réservé à l’administration de la plateforme. Double authentification obligatoire.</p><p id="status" role="status" aria-live="polite">Vérification de la disponibilité du serveur…</p><section id="workspace" class="workspace" hidden aria-label="Tableau de bord authentifié"></section><section class="account-tools" aria-label="Compte et sécurité"><h2 class="account-heading">Compte et sécurité</h2><form id="login" autocomplete="on"><fieldset id="fields" disabled style="border:0;padding:0;margin:0;min-width:0"><label for="email">Adresse e-mail</label><input type="email" id="email" name="email" autocomplete="username" required maxlength="254"><label for="password">Mot de passe</label><input type="password" id="password" name="password" autocomplete="current-password" required maxlength="1024"><label for="mfa">Code de double authentification</label><input id="mfa" name="mfa" autocomplete="one-time-code" required maxlength="128"><button type="submit">Se connecter</button></fieldset></form><button type="button" id="logout" hidden disabled>Se déconnecter</button><p class="note"><a href="/switch-workspace" target="_blank" rel="noopener noreferrer" style="color:var(--accent);display:inline-flex;align-items:center;min-height:44px;font-weight:650">Ouvrir mon espace Coach ↗</a><br>Ouverture dans un autre onglet, sans déconnecter ce compte. La connexion de l’autre espace reste indépendante.</p><p class="note">Page de développement. N’utilisez pas vos identifiants réels avant la mise en service sur l’adresse officielle JSB. La navigation authentifiée est disponible ; les données et actions métier ne sont pas encore raccordées.</p></section><details id="legal-entry"><summary>Conditions générales et confidentialité</summary><div class="legal-entry-content"></div></details></section></main><script type="module" src="./auth-page.mjs"></script></body></html>

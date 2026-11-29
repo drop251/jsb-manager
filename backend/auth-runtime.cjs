@@ -24,6 +24,9 @@ const {createPublicationFlow}=require('./catalogue-publication-flow.cjs');
 const {createCatalogueHistory}=require('./db/catalogue-history.cjs');
 const {createAdminOverview}=require('./db/admin-overview.cjs');
 const {createAdminAccounts}=require('./db/admin-accounts.cjs');
+const {createAdminAccountActions}=require('./db/admin-account-actions.cjs');
+const {createAdminJournal}=require('./db/admin-journal.cjs');
+const {createAdminStatistics}=require('./db/admin-statistics.cjs');
 const {createGeneratorSource}=require('./catalogue-generator-source.cjs');
 const {planFromCandidates}=require('../core/taiso-versioned-planner.cjs');
 const {createTaisoDraftStore}=require('./db/taiso-draft-store.cjs');
@@ -34,7 +37,7 @@ const {createPersonalExport}=require('./db/personal-export.cjs');
 const {renderTaisoSavedPdf}=require('./taiso-saved-pdf.cjs');
 // Composition only, no listener, no environment defaults, no demo keys.
 // Origins and key loaders must come from trusted deployment configuration.
-function createAuthRuntime({pool,publicOrigin,adminOrigin,sourceId,quotaSecret,deliveryKeys,mfaKeys,xlsxPython,enableCataloguePublication=false,taisoPublication,taisoRestoration,legalApprovedHashes={},now=Date.now}={}){
+function createAuthRuntime({pool,publicOrigin,adminOrigin,sourceId,quotaSecret,deliveryKeys,mfaKeys,xlsxPython,enableCataloguePublication=false,taisoPublication,taisoRestoration,enableAdminAccountActions=false,legalApprovedHashes={},now=Date.now}={}){
  function origin(value){
   if(typeof value!=='string')throw TypeError('Origine requise');
   const u=new URL(value);if(u.protocol!=='https:'||u.origin!==value)throw TypeError('Origine HTTPS exacte requise');return u;
@@ -196,13 +199,32 @@ function createAuthRuntime({pool,publicOrigin,adminOrigin,sourceId,quotaSecret,d
   if(!await overviewLimiter.reserve({accountKey:actor.id,sourceId:source}))return {ok:false,status:429};
   return overview.read(actor);
  }
- const accounts=createAdminAccounts(pool),accountsLimiter=limiter('admin-accounts-read',60,120);
+ if(typeof enableAdminAccountActions!=='boolean')throw TypeError('Configuration actions comptes invalide');
+ const accounts=createAdminAccounts(pool,{actionsEnabled:enableAdminAccountActions}),accountsLimiter=limiter('admin-accounts-read',60,120);
+ const accountActions=enableAdminAccountActions?createAdminAccountActions(pool):null,accountActionLimiter=limiter('admin-account-action',10,20);
+ async function adminAccountAction(actor,body,source,sessionHash){
+  if(!authorize(actor,'platformAccounts','read'))return {ok:false,status:403};
+  if(!await accountActionLimiter.reserve({accountKey:actor.id,sourceId:source}))return {ok:false,status:429};
+  return accountActions.execute(actor,sessionHash,body);
+ }
  async function adminAccounts(actor,body,source){
   if(!authorize(actor,'platformAccounts','read'))return {ok:false,status:403};
   if(!await accountsLimiter.reserve({accountKey:actor.id,sourceId:source}))return {ok:false,status:429};
   return accounts.list(actor,body);
  }
- const adminHandler=createAuthHttpHandler({app:'admin',origin:adminOrigin,sourceId,sessions,loginService:createAdminLoginService({...loginOptions,limiter:limiter('admin-login',5,20)}),catalogue,catalogueImport,catalogueHistory,legal,adminOverview,adminAccounts,...(publication?{cataloguePublish}:{}),...((enableCataloguePublication||restoreScope)?{catalogueRestore}:{}),now});
+ const journal=createAdminJournal(pool),journalLimiter=limiter('admin-journal-read',60,120);
+ async function adminJournal(actor,body,source){
+  if(!authorize(actor,'platformAccounts','read'))return {ok:false,status:403};
+  if(!await journalLimiter.reserve({accountKey:actor.id,sourceId:source}))return {ok:false,status:429};
+  return journal.list(actor,body);
+ }
+ const statistics=createAdminStatistics(pool,{now}),statisticsLimiter=limiter('admin-statistics-read',60,120);
+ async function adminStatistics(actor,body,source){
+  if(!authorize(actor,'aggregateStats','read'))return {ok:false,status:403};
+  if(!await statisticsLimiter.reserve({accountKey:actor.id,sourceId:source}))return {ok:false,status:429};
+  return statistics.read(actor,body);
+ }
+ const adminHandler=createAuthHttpHandler({app:'admin',origin:adminOrigin,sourceId,sessions,loginService:createAdminLoginService({...loginOptions,limiter:limiter('admin-login',5,20)}),catalogue,catalogueImport,catalogueHistory,legal,adminOverview,adminAccounts,adminJournal,adminStatistics,...(accountActions?{adminAccountAction}:{}),...(publication?{cataloguePublish}:{}),...((enableCataloguePublication||restoreScope)?{catalogueRestore}:{}),now});
  async function checkReady(){
   const [delivery,mfa]=await Promise.all([deliveryKeys.loadKey(deliveryKeys.activeKeyId),mfaKeys.loadKey(mfaKeys.activeKeyId)]);
   if(!Buffer.isBuffer(delivery)||delivery.length!==32||!Buffer.isBuffer(mfa)||mfa.length!==32||timingSafeEqual(delivery,mfa)||[delivery,mfa].some(k=>quotaSecret.length===k.length&&timingSafeEqual(k,quotaSecret)))throw Error('Clés serveur absentes ou non distinctes');
@@ -214,6 +236,7 @@ function createAuthRuntime({pool,publicOrigin,adminOrigin,sourceId,quotaSecret,d
   await pool.query('SELECT owner_id,revision,snapshot FROM jsb_private.attendance_registers WHERE false');
   await pool.query('SELECT p.version,d.hash,a.kind FROM jsb_legal.published p,jsb_legal.drafts d,jsb_legal.acceptances a WHERE false');
   await pool.query('SELECT id,kind,status,revision FROM jsb_legal.rights_requests WHERE false');
+  if(accountActions)await pool.query('SELECT id,action,expected_version FROM jsb_auth.admin_account_actions WHERE false');
   return true;
  }
  return Object.freeze({publicHandler,adminHandler,checkReady});

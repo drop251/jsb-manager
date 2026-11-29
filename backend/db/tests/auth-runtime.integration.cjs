@@ -81,7 +81,7 @@ test('Runtime PostgreSQL : parcours HTTP publics et MFA administrateur',async()=
   const listing=await adm('/api/admin/accounts/list',{query:publicEmail,role:'coach',status:'active',offset:0},signed.cookie);
   assert.equal(listing.status,200);assert.equal(listing.body.accounts.total,1);
   assert.equal(listing.body.accounts.items[0].email,publicEmail);
-  assert.deepEqual(Object.keys(listing.body.accounts.items[0]).sort(),['createdAt','email','emailVerified','id','role','status'].sort());
+  assert.deepEqual(Object.keys(listing.body.accounts.items[0]).sort(),['createdAt','email','emailVerified','id','revision','role','status'].sort());
   assert.equal((await adm('/api/admin/accounts/list',{query:'%'},signed.cookie)).body.accounts.total,0);
   assert.equal((await adm('/api/admin/accounts/list',{role:'admin'},signed.cookie)).status,400);
   assert.equal((await adm('/api/admin/accounts/list',{offset:1},signed.cookie)).status,400);
@@ -89,6 +89,17 @@ test('Runtime PostgreSQL : parcours HTTP publics et MFA administrateur',async()=
   assert.equal((await adm('/api/admin/accounts/list',{query:adminEmail},signed.cookie)).body.accounts.total,0);
   assert.equal((await adm('/api/admin/accounts/list',{query:'_',offset:25},signed.cookie)).body.accounts.items.length,0);
   assert.equal((await adm('/api/admin/accounts/list',{ownerId:adminId},signed.cookie)).status,400);
+  assert.equal((await adm('/api/admin/statistics',{days:7})).status,401);
+  assert.equal((await pub('/api/admin/statistics',{days:7},fresh.cookie)).status,404);
+  assert.equal((await adm('/api/admin/statistics',{days:31},signed.cookie)).status,400);
+  for(const days of [7,30,90]){
+   const result=await adm('/api/admin/statistics',{days},signed.cookie);
+   assert.equal(result.status,200);const stats=result.body.statistics;
+   assert.equal(stats.daily.length,days);assert.equal(stats.totals.active_coaches,1);assert.equal(stats.totals.active_individuals,0);
+   assert.equal(stats.daily.reduce((n,d)=>n+d.coaches,0),1);
+   assert.ok(stats.daily.every((d,i)=>Number(d.day)===stats.start+i*86400000));
+   assert.doesNotMatch(JSON.stringify(stats),/email|owner_id|password_hash|actor_id/);
+  }
   const overview=await adm('/api/admin/overview',undefined,signed.cookie);
   assert.equal(overview.status,200);assert.equal(overview.body.ok,true);
   assert.equal(overview.body.overview.accounts.active,1);
@@ -98,6 +109,46 @@ test('Runtime PostgreSQL : parcours HTTP publics et MFA administrateur',async()=
   assert.equal(overview.body.overview.openRights,0);
   assert.doesNotMatch(JSON.stringify(overview.body),/runtime-coach@example|runtime-admin@example|password_hash|owner_id|actor_id/);
   assert.equal((await adm('/api/session',undefined,signed.cookie)).body.account.role,'admin');
+  assert.equal(listing.body.accounts.actionsEnabled,false);
+  assert.equal((await adm('/api/admin/accounts/action',{},signed.cookie)).status,404);
+  const actionRuntime=runtime;
+  try{
+   runtime=createAuthRuntime({...options,enableAdminAccountActions:true});
+   const list=await adm('/api/admin/accounts/list',{query:publicEmail},signed.cookie);
+   assert.equal(list.body.accounts.actionsEnabled,true);
+   const target=list.body.accounts.items[0];
+   const session1=await pub('/api/login',{email:publicEmail,password:newPassword}),session2=await pub('/api/login',{email:publicEmail,password:newPassword});
+   assert.equal(session1.status,200);assert.equal(session2.status,200);
+   const change={action:'suspend',targetId:target.id,expectedStatus:'active',expectedRevision:target.revision,confirmationEmail:target.email,confirmed:true,reason:'Synthetic account action'};
+   assert.equal((await pub('/api/admin/accounts/action',change,session1.cookie)).status,404);
+   assert.equal((await adm('/api/admin/accounts/action',{...change,targetId:adminId},signed.cookie)).status,403);
+   assert.equal((await adm('/api/admin/accounts/action',{...change,confirmed:false},signed.cookie)).status,400);
+   const race=await Promise.all([adm('/api/admin/accounts/action',change,signed.cookie),adm('/api/admin/accounts/action',change,signed.cookie)]);
+   assert.deepEqual(race.map(r=>r.status).sort(),[200,409]);
+   const suspended=race.find(r=>r.status===200).body.action;
+   assert.equal(suspended.revokedSessions,2);
+   for(const s of [session1,session2])assert.equal((await pub('/api/session',undefined,s.cookie)).status,401);
+   assert.equal((await pub('/api/login',{email:publicEmail,password:newPassword})).status,401);
+   const reactivate=await adm('/api/admin/accounts/action',{...change,action:'reactivate',expectedStatus:'suspended',expectedRevision:suspended.revision},signed.cookie);
+   assert.equal(reactivate.status,200);
+   const logged=await pub('/api/login',{email:publicEmail,password:newPassword});assert.equal(logged.status,200);
+   const revoke=await adm('/api/admin/accounts/action',{...change,action:'revoke',expectedRevision:reactivate.body.action.revision},signed.cookie);
+   assert.equal(revoke.status,200);assert.equal(revoke.body.action.revokedSessions,1);
+   assert.equal((await pub('/api/session',undefined,logged.cookie)).status,401);
+   assert.equal((await pool.query('SELECT count(*)::int AS n FROM jsb_auth.admin_account_actions WHERE target_id=$1',[target.id])).rows[0].n,3);
+   assert.equal((await adm('/api/admin/journal/accounts',{})).status,401);
+   assert.equal((await pub('/api/admin/journal/accounts',{},logged.cookie)).status,404);
+   const audit=await adm('/api/admin/journal/accounts',{targetId:target.id},signed.cookie);
+   assert.equal(audit.status,200);assert.equal(audit.body.journal.total,3);
+   assert.equal(audit.body.journal.items[0].action,'revoke');
+   assert.equal(audit.body.journal.items[0].reason,'Synthetic account action');
+   assert.doesNotMatch(JSON.stringify(audit.body),/password_hash|owner_id|email/);
+   assert.equal((await adm('/api/admin/journal/accounts',{targetId:target.id,action:'suspend'},signed.cookie)).body.journal.total,1);
+   assert.equal((await adm('/api/admin/journal/accounts',{offset:1},signed.cookie)).status,400);
+  }finally{runtime=actionRuntime;}
+  const historical=await adm('/api/admin/journal/accounts',{action:'revoke'},signed.cookie);
+  assert.equal(historical.status,200);
+  assert.equal(historical.body.journal.total,1);
   assert.equal((await adm('/api/admin/catalogue/publish',{},signed.cookie)).status,404);
   assert.equal((await adm('/api/admin/catalogue/restore',{},signed.cookie)).status,404);
   const original=runtime,scope={version:'runtime-archive',hash:'a'.repeat(64),expectedVersion:'runtime-current',expectedGeneration:'1'};

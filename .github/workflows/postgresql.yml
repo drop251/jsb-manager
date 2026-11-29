@@ -62,6 +62,13 @@ jobs:
           node-version: '22'
       - name: Installer le pilote PostgreSQL de recette
         run: npm install --no-save --no-package-lock --ignore-scripts --prefix "$RUNNER_TEMP/jsb-db-ci" pg@8.16.3 playwright@1.51.1
+      - name: Vérifier la migration indépendante Admin
+        env:
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+          NODE_PATH: ${{ runner.temp }}/jsb-db-ci/node_modules
+        run: |
+          set -euo pipefail
+          node -e 'const {Pool}=require("pg");const {migrateAdmin}=require("./scripts/render-preprod-admin-migrate.cjs");const p=new Pool();(async()=>{try{await migrateAdmin(p,{database:"jsb_ci"});await migrateAdmin(p,{database:"jsb_ci"});const r=await p.query("SELECT count(*)::int AS n FROM jsb_deploy.admin_migrations");if(r.rows[0].n!==1)throw Error("Registre Admin invalide");}finally{await p.end();}})().catch(e=>{console.error(e);process.exitCode=1;})'
       - name: Tester la passerelle Render privée
         run: node --test tests/render-preproduction.test.cjs tests/preproduction-http.test.cjs tests/attendance-sync.test.cjs
 
@@ -204,6 +211,7 @@ jobs:
           for migration in backend/db/migrations/*.sql; do
             psql -X -v ON_ERROR_STOP=1 -f "$migration"
           done
+          node -e 'const {Pool}=require("pg");const {migrateAdmin}=require("./scripts/render-preprod-admin-migrate.cjs");const p=new Pool();(async()=>{try{await migrateAdmin(p,{database:"jsb_preprod"});await migrateAdmin(p,{database:"jsb_preprod"});const r=await p.query("SELECT count(*)::int AS n FROM jsb_deploy.admin_migrations");if(r.rows[0].n!==1)throw Error("Registre Admin invalide");}finally{await p.end();}})().catch(e=>{console.error(e);process.exitCode=1;})'
           node --test backend/db/tests/bootstrap-admin.integration.cjs
           node --test backend/db/tests/render-test-pair.integration.cjs
           JSB_XLSX_PYTHON="$(command -v python)" node --test backend/db/tests/preproduction-preflight.integration.cjs
