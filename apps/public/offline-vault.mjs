@@ -1,3 +1,4 @@
+import {newDraftRequest,newDraftPatch} from './taiso-offline-create.mjs';
 // One explicitly opted-in offline copy per browser origin. Only ciphertext is stored.
 // This is not a session or authorization token. Online writes always revalidate ownership.
 const KEY='jsb-offline-vault-v1',LOCK='jsb-offline-vault-lock-v1',SCHEMA='JSB-OFFLINE-VAULT-1',ITERATIONS=600000;
@@ -14,7 +15,8 @@ async function derive(password,salt){
  return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:ITERATIONS},material,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
 }
 function valid(value){
- return value&&typeof value.owner==='string'&&value.owner.length>0&&value.owner.length<=128&&value.copy?.schema==='JSB-TAISO-OFFLINE-1'&&Array.isArray(value.edits)&&Number.isSafeInteger(value.copy.baseEditCount)&&value.copy.baseEditCount>=0&&value.edits.length+value.copy.baseEditCount<=60&&value.edits.every(e=>e&&['up','down','remove','replace','add'].includes(e.action)&&Object.keys(e).every(k=>['action','phase','reference',...(e.action==='replace'?['replacement']:e.action==='add'&&e.phase==='Corps de séance'?['block']:[])].includes(k))&&Object.keys(e).length===3+(e.action==='replace'?['replacement']:e.action==='add'&&e.phase==='Corps de séance'?['block']:[]).length&&(e.action!=='add'||e.phase!=='Corps de séance'||typeof e.block==='string'&&e.block.length>0&&e.block.length<=40)&&typeof e.phase==='string'&&e.phase.length<=100&&typeof e.reference==='string'&&e.reference.length<=80&&(e.action!=='replace'||(typeof e.replacement==='string'&&e.replacement.length>0&&e.replacement.length<=80)));
+ if(value?.copy?.schema==='JSB-TAISO-OFFLINE-NEW-1'){try{newDraftRequest(value.copy,value.edits);}catch{return false;}}
+ return value&&typeof value.owner==='string'&&value.owner.length>0&&value.owner.length<=128&&['JSB-TAISO-OFFLINE-1','JSB-TAISO-OFFLINE-NEW-1'].includes(value.copy?.schema)&&Array.isArray(value.edits)&&Number.isSafeInteger(value.copy.baseEditCount)&&value.copy.baseEditCount>=0&&value.edits.length+value.copy.baseEditCount<=60&&value.edits.every(e=>e&&['up','down','remove','replace','add'].includes(e.action)&&Object.keys(e).every(k=>['action','phase','reference',...(e.action==='replace'?['replacement']:e.action==='add'&&e.phase==='Corps de séance'?['block']:[])].includes(k))&&Object.keys(e).length===3+(e.action==='replace'?['replacement']:e.action==='add'&&e.phase==='Corps de séance'?['block']:[]).length&&(e.action!=='add'||e.phase!=='Corps de séance'||typeof e.block==='string'&&e.block.length>0&&e.block.length<=40)&&typeof e.phase==='string'&&e.phase.length<=100&&typeof e.reference==='string'&&e.reference.length<=80&&(e.action!=='replace'||(typeof e.replacement==='string'&&e.replacement.length>0&&e.replacement.length<=80)));
 }
 async function seal(key,salt,value){
  if(!valid(value))throw Error('Copie non conforme.');
@@ -67,5 +69,6 @@ export async function openVault(password){
 }
 export function vaultPatch(value){
  const v=value.copy;
+ if(v.schema==='JSB-TAISO-OFFLINE-NEW-1')return newDraftPatch(v,value.edits);
  return {schema:'JSB-TAISO-EDITS-1',draftId:v.draftId,revision:v.revision,version:v.version,generation:v.generation,baseEditCount:v.baseEditCount,edits:value.edits};
 }

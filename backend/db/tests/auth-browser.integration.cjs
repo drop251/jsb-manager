@@ -585,6 +585,27 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
     await page.getByRole('button',{name:'Annuler la dernière modification',exact:true}).click();
     await page.locator('#taiso-candidate-result').filter({hasText:'Dernière modification annulée'}).waitFor({state:'visible',timeout:15000});
     assert.equal(await page.getByRole('button',{name:'Retirer Fixture compatible',exact:true}).count(),0);
+    // Prepare a new local draft without creating a server row.
+    await page.evaluate(async phrase=>{const m=await import('/public/offline-vault.mjs');if(m.hasVault()){const v=await m.openVault(phrase);await v.remove();}},phrase);
+    // Reset synthetic quota only for this independent scenario.
+    await pool.query('DELETE FROM jsb_auth.quota_events');
+    await page.locator('#taiso-draft-title').fill('Nouvelle locale '+name);
+    await page.locator('#taiso-new-vault-password').fill(phrase);
+    await page.getByRole('button',{name:'Préparer une nouvelle séance hors connexion'}).click();
+    await page.locator('#taiso-new-vault-status').filter({hasText:'Aucun brouillon serveur créé'}).waitFor({state:'visible',timeout:15000});
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM jsb_private.taiso_drafts WHERE owner_id=$1 AND title=$2',[ids.coach,'Nouvelle locale '+name])).rows[0].n,0);
+    await page.evaluate(async phrase=>{const m=await import('/public/offline-vault.mjs');const v=await m.openVault(phrase);await v.save([{action:'add',phase:'Corps de séance',block:'Séries classiques',reference:'JSB-TAISO-CANDIDATE-CI'}]);v.close();},phrase);
+    await page.locator('#taiso-vault-password').fill(phrase);
+    page.once('dialog',dialog=>dialog.accept());
+    await page.getByRole('button',{name:'Reprendre le coffre hors connexion'}).click();
+    await page.locator('#taiso-import-status').filter({hasText:'Nouvelle séance locale vérifiée'}).waitFor({state:'visible',timeout:15000});
+    assert.equal(await page.locator('#taiso-draft-title').inputValue(),'Nouvelle locale '+name);
+    await page.getByRole('button',{name:'Retirer Fixture compatible',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Enregistrer le brouillon',exact:true}).click();
+    await page.locator('#taiso-save-status').filter({hasText:'Révision 1'}).waitFor({state:'visible',timeout:15000});
+    const newLocal=(await pool.query('SELECT id,revision FROM jsb_private.taiso_drafts WHERE owner_id=$1 AND title=$2',[ids.coach,'Nouvelle locale '+name])).rows[0];
+    assert.ok(newLocal.id!==savedRow.id);assert.equal(newLocal.revision,1);
+    await page.getByRole('button',{name:'Nouvelle séance',exact:true}).click();
     await page.locator('#taiso-construction').selectOption('Proposition automatique');
     await page.locator('#taiso-mode').selectOption('Durée');
     await page.getByRole('button',{name:'Vérifier les exercices compatibles'}).click();
