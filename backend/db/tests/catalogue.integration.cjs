@@ -48,6 +48,16 @@ test('Catalogues : séparation des disciplines, publication explicite et permiss
   const exact=await service.search(actor('individual'),'taiso',{...base,query:'CI-1',family:'Fixture T'});
   assert.deepEqual(exact.results.items,[{reference:'ci-1',name:'Synthetic fixture',family:'Fixture T'}]);
   assert.equal((await service.search(actor('admin'),'taiso',{...base,family:'Fixture J'})).results.total,0);
+  assert.equal((await service.search(actor('coach'),'taiso',{...base,category:'Benjamins'})).status,400);
+  assert.equal((await service.search(actor('coach'),'taiso',{...base,level:'invalid'})).status,400);
+  await pool.query("UPDATE jsb_catalogue.exercises SET pedagogical_details=$1 WHERE discipline='taiso' AND version='ci-fixture' AND reference='ci-1'",[JSON.stringify({...details,level:'Intermédiaire',subgroup:'Gym douce, Training'})]);
+  for(const category of ['Gym douce','Training'])assert.equal((await service.search(actor('coach'),'taiso',{...base,category,level:'Intermédiaire',family:'Fixture T'})).results.total,1);
+  assert.equal((await service.search(actor('coach'),'taiso',{...base,category:'Gym douce',level:'Expert'})).results.total,0);
+  await pool.query("INSERT INTO jsb_catalogue.current_release(discipline,version) VALUES ('judo','ci-fixture')");
+  await pool.query("UPDATE jsb_catalogue.exercises SET pedagogical_details=$1 WHERE discipline='judo' AND version='ci-fixture' AND reference='ci-1'",[JSON.stringify({ageCategory:'Benjamins; Minimes',level:'Intermédiaire'})]);
+  for(const category of ['Benjamins','Minimes'])assert.equal((await service.search(actor('coach'),'judo',{...base,category,level:'Intermédiaire'})).results.total,1);
+  assert.equal((await service.search(actor('coach'),'judo',{...base,category:'Poussins'})).results.total,0);
+  assert.equal((await service.search(actor('coach'),'judo',{...base,category:'Training'})).status,400);
   for(let i=0;i<32;i++)await pool.query("INSERT INTO jsb_catalogue.exercises(discipline,version,reference,name,family) VALUES ('taiso','ci-fixture',$1,$2,'Fixture T')",['ci-page-'+i,'Page '+String(i).padStart(2,'0')]);
   const page1=(await service.search(actor('coach'),'taiso',base)).results;
   const page2=(await service.search(actor('coach'),'taiso',{...base,offset:30})).results;
