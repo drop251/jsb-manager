@@ -14,10 +14,10 @@ function fixture(reference,overrides={}){
 function runAdminGeneratorTest({now=Date.now}={}){
  const criteria={groupe:'Training',niveau:'Intermédiaire',mode:'Répétitions',supervision:false,binome:false,sansMateriel:true,materiel:[],contraintes:[]};
  const items=[
-  fixture('JSB-TEST-MOB',{classification:'Mobilité articulaire (routine)',moment:'Échauffement',level:'Débutant'}),
-  fixture('JSB-TEST-CHAUD',{classification:'Cardio',moment:'Échauffement'}),
-  ...Array.from({length:10},(_,i)=>fixture('JSB-TEST-CORPS-'+i,{moment:'Corps de séance'})),
-  fixture('JSB-TEST-RESTRICT',{moment:'Corps de séance',restrictions:'Candidat à la recette'})
+  fixture('JSB-TAISO-TEST-MOB',{classification:'Mobilité articulaire (routine)',moment:'Échauffement',level:'Débutant'}),
+  fixture('JSB-TAISO-TEST-CHAUD',{classification:'Cardio',moment:'Échauffement'}),
+  ...Array.from({length:10},(_,i)=>fixture('JSB-TAISO-TEST-CORPS-'+i,{moment:'Corps de séance'})),
+  fixture('JSB-TAISO-TEST-RESTRICT',{moment:'Corps de séance',restrictions:'Candidat à la recette'})
  ];
  const original=JSON.stringify(items),options={minutes:60,seed:42};
  const checks=[];
@@ -29,7 +29,7 @@ function runAdminGeneratorTest({now=Date.now}={}){
  check('unique-exercises',()=>selected().length>0&&new Set(selected().map(e=>e.reference)).size===selected().length);
  check('source-repetitions',()=>selected().length>0&&selected().every(e=>e.prescription.mode==='Répétitions'&&e.prescription.repetitions===8&&!Object.hasOwn(e.prescription,'effortSeconds')));
  check('source-duration',()=>{const exercises=timed.phases.flatMap(p=>p.exercises);return exercises.length>0&&exercises.every(e=>e.prescription.mode==='Durée'&&e.prescription.effortSeconds===30&&!Object.hasOwn(e.prescription,'repetitions'));});
- check('restricted-exclusion',()=>selected().length>0&&selected().every(e=>e.reference!=='JSB-TEST-RESTRICT')&&plan.excludedCount>=1);
+ check('restricted-exclusion',()=>selected().length>0&&selected().every(e=>e.reference!=='JSB-TAISO-TEST-RESTRICT')&&plan.excludedCount>=1);
  check('determinism',()=>!!plan&&JSON.stringify(generateTaisoDraft(items,criteria,options))===JSON.stringify(plan)&&JSON.stringify(items)===original);
  check('empty-catalogue',()=>{const draft=generateTaisoDraft([],criteria,options);return draft.candidateCount===0&&draft.phases.every(p=>p.exercises.length===0&&p.unallocatedMinutes===p.minutes);});
  check('invalid-parameters',()=>generateTaisoDraft(items,criteria,{...options,minutes:61})===null&&validateOrganization('Tabata','Répétitions',{pairs:2})===false);
