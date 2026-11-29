@@ -800,11 +800,15 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
     await signIn(publicTab,emails.individual);
     await waitStatus(publicTab,'Session vérifiée : Particulier');
     await publicTab.close();await admin.bringToFront();
+    await waitStatus(admin,'Session vérifiée : Administrateur');
+    await admin.locator('#admin-menu-toggle').waitFor({state:'visible'});
     assert.equal(await admin.evaluate(async()=> (await fetch('/api/private/taiso/drafts/list',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).status),404);
 
     if(!await admin.locator('[data-workspace-page="accounts"]').isVisible())await clickNav(admin,'home');
     assert.ok(await admin.locator('[data-workspace-page="accounts"]').isVisible());
     await admin.locator('[data-workspace-page="accounts"]').click();
+    await admin.locator('#admin-accounts').waitFor({state:'visible'});
+    await admin.locator('#admin-accounts button[type=submit]').click();
     await admin.locator('#admin-accounts-status').filter({hasText:'compte(s)'}).waitFor({state:'visible'});
     await admin.locator('#account-query').fill(emails.coach);
     await admin.locator('#account-role').selectOption('coach');
