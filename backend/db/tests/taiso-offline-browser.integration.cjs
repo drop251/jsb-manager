@@ -42,7 +42,7 @@ for(const [name,launcher] of [['Chromium',chromium],['WebKit',webkit]])test('Lec
    });
   });
   assert.ok(await page.evaluate(()=>!!navigator.serviceWorker.controller));
-  const cache=await page.evaluate(async()=>{const c=await caches.open('jsb-manager-offline-reader-v5');return (await c.keys()).map(x=>new URL(x.url).pathname).sort();});
+  const cache=await page.evaluate(async()=>{const c=await caches.open('jsb-manager-offline-reader-v6');return (await c.keys()).map(x=>new URL(x.url).pathname).sort();});
   assert.deepEqual(cache,['/public/attendance-ui.mjs','/public/attendance-vault.mjs','/public/offline-vault.mjs','/public/offline.html','/public/offline.mjs','/shared/attendance-sync.js','/shared/auth-client.mjs']);
   assert.equal((await context.request.get(origin+'/api/session')).status(),401);
   // No fallback on a deliberate gateway denial while online.
@@ -92,7 +92,18 @@ for(const [name,launcher] of [['Chromium',chromium],['WebKit',webkit]])test('Lec
   await page.locator('#offline-content').filter({hasText:'Fixture exercice'}).waitFor({state:'visible'});
   await page.getByRole('button',{name:'Retirer Fixture exercice',exact:true}).click();
   await page.locator('#offline-status').filter({hasText:'1 modification(s) conservée(s)'}).waitFor({state:'visible'});
+  await page.getByRole('button',{name:'Annuler la dernière modification locale'}).click();
+  await page.locator('#offline-status').filter({hasText:'0 modification(s) conservée(s)'}).waitFor({state:'visible'});
+  await page.getByRole('button',{name:'Retirer Fixture exercice',exact:true}).waitFor();
+  assert.ok(await page.getByRole('button',{name:'Exporter les modifications locales'}).isDisabled());
   await page.close();
+  const afterUndo=await context.newPage();await afterUndo.goto(origin+'/',{timeout:15000});
+  await afterUndo.locator('#vault-password').fill(phrase);await afterUndo.locator('#vault-open').click();
+  await afterUndo.getByRole('button',{name:'Retirer Fixture exercice',exact:true}).waitFor();
+  assert.ok(await afterUndo.getByRole('button',{name:'Annuler la dernière modification locale'}).isDisabled());
+  await afterUndo.getByRole('button',{name:'Retirer Fixture exercice',exact:true}).click();
+  await afterUndo.locator('#offline-status').filter({hasText:'1 modification(s) conservée(s)'}).waitFor({state:'visible'});
+  await afterUndo.close();
   const reopened=await context.newPage();reopened.on('pageerror',e=>errors.push(e.message));
   await reopened.goto(origin+'/',{timeout:15000});
   assert.equal(await reopened.locator('#offline-content').textContent(),'');
@@ -116,6 +127,9 @@ for(const [name,launcher] of [['Chromium',chromium],['WebKit',webkit]])test('Lec
   assert.match(await reopened.locator('#offline-content').textContent(),/Fixture sécurité/);
   assert.match(await reopened.locator('#offline-content').textContent(),/Brouillon non validé/);
   assert.equal(await reopened.evaluate(async()=>{try{await fetch('/api/session');return false;}catch{return true;}}),true);
+  await reopened.getByRole('button',{name:'Retirer Fixture exercice',exact:true}).click();
+  await reopened.getByRole('button',{name:'Annuler la dernière modification locale'}).click();
+  await reopened.getByRole('button',{name:'Retirer Fixture exercice',exact:true}).waitFor();
   await reopened.getByRole('button',{name:'Retirer Fixture exercice',exact:true}).click();
   assert.match(await reopened.locator('#offline-content').textContent(),/Brouillon modifié localement/);
   assert.match(await reopened.locator('#offline-content').textContent(),/35 min à organiser/);
