@@ -143,6 +143,20 @@ function navIcon(key){
  for(const [k,v] of Object.entries({viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',focusable:'false'}))svg.setAttribute(k,v);
  path.setAttribute('d',ICONES[name]||EXTRA_ICONS[name]||ICONES.seance);svg.append(path);return svg;
 }
+const shellBack=document.querySelector('#shell-back'),shellProfile=document.querySelector('#shell-profile'),shellSectionIcon=document.querySelector('#shell-section-icon');
+shellBack.append(navIcon('retour'));
+function shellCanNavigate(){return !busy&&session?.state==='signed-in'&&!workspace.hidden&&Boolean(workspaceIdentity);}
+shellBack.addEventListener('click',()=>{
+ if(!shellCanNavigate())return;
+ const back=workspace.querySelector('#settings-back,#workspace-back');
+ if(back)back.click();else workspace.querySelector('[data-nav-page="home"]')?.click();
+});
+shellProfile.addEventListener('click',()=>{
+ if(!shellCanNavigate())return;
+ const nav=workspace.querySelector('[data-nav-page="settings"]');
+ if(nav?.getAttribute('aria-current')==='page'){workspace.querySelector('#settings-back')?.click();return;}
+ nav?.click();
+});
 function workspaceTile(key,title,description){
  const icon=element('span');icon.className='bloc-ico';icon.append(navIcon(key));
  const name=element('strong',title);name.className='bloc-nom';
@@ -174,6 +188,10 @@ function setWorkspaceView(...nodes){
  const titles={home:'JSB Manager',judo:'Judo',taiso:'Taïso',club:'Présences',personal:'Suivi personnel',settings:'Réglages'};
  document.querySelector('#shell-title').textContent=titles[current]||'JSB Manager';
  document.querySelector('#shell-subtitle').textContent='Judo Sans Barrière · Préproduction';
+ shellBack.hidden=!current||current==='home';
+ shellSectionIcon.hidden=!current||current==='home';shellSectionIcon.replaceChildren();
+ if(!shellSectionIcon.hidden)shellSectionIcon.append(navIcon(current));
+ shellProfile.hidden=!current;shellProfile.textContent=session?.account?.role==='coach'?'C':'P';
  if(!nav||current==='home')return;
  const valid=()=>!busy&&session?.state==='signed-in'&&!workspace.hidden&&nav.isConnected&&workspace.contains(nav);
  const blocked=()=>Boolean(workspace.querySelector('[data-swipe-dirty]')||document.querySelector('[role="dialog"][aria-modal="true"]:not([hidden])')||(!accountTools.hidden&&!form.hidden)||document.activeElement?.matches('input,textarea,select,[contenteditable="true"]'));
@@ -221,7 +239,9 @@ function renderWorkspace(){
   stopSwipe();workspace.hidden=true;workspace.replaceChildren();workspaceIdentity=null;
   document.querySelector('main').classList.remove('has-session');
   document.querySelector('#shell-title').textContent='JSB Manager';
-  document.querySelector('#shell-subtitle').textContent='V36 · Préproduction';return;
+  document.querySelector('#shell-subtitle').textContent='V36 · Préproduction';
+  shellBack.hidden=shellProfile.hidden=shellSectionIcon.hidden=true;
+  shellProfile.textContent='';shellSectionIcon.replaceChildren();return;
  }
  const identity=account.id+':'+account.role;
  workspace.hidden=false;document.querySelector('main').classList.add('has-session');
