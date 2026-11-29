@@ -230,7 +230,7 @@ function createAuthHttpHandler({app,origin,loginService,sessions,sourceId,regist
    if(catalogueSearchPaths.has(req.url)){
     const actor=await actorFor(oldToken);
     if(!actor)return send(res,401,{ok:false});
-    const result=await catalogue.search(actor,catalogueSearchPaths.get(req.url),{version:body.version,query:body.query,family:body.family,offset:body.offset});
+    const result=await catalogue.search(actor,catalogueSearchPaths.get(req.url),{version:body.version,query:body.query,family:body.family,offset:body.offset,category:body.category,level:body.level});
     if(result?.status!==200||result.ok!==true)return serviceResult(res,result);
     return send(res,200,{ok:true,results:result.results});
    }
