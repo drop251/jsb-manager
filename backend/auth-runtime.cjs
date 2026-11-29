@@ -32,7 +32,7 @@ const {createPersonalExport}=require('./db/personal-export.cjs');
 const {renderTaisoSavedPdf}=require('./taiso-saved-pdf.cjs');
 // Composition only, no listener, no environment defaults, no demo keys.
 // Origins and key loaders must come from trusted deployment configuration.
-function createAuthRuntime({pool,publicOrigin,adminOrigin,sourceId,quotaSecret,deliveryKeys,mfaKeys,xlsxPython,enableCataloguePublication=false,legalApprovedHashes={},now=Date.now}={}){
+function createAuthRuntime({pool,publicOrigin,adminOrigin,sourceId,quotaSecret,deliveryKeys,mfaKeys,xlsxPython,enableCataloguePublication=false,taisoPublication,taisoRestoration,legalApprovedHashes={},now=Date.now}={}){
  function origin(value){
   if(typeof value!=='string')throw TypeError('Origine requise');
   const u=new URL(value);if(u.protocol!=='https:'||u.origin!==value)throw TypeError('Origine HTTPS exacte requise');return u;
@@ -125,18 +125,28 @@ function createAuthRuntime({pool,publicOrigin,adminOrigin,sourceId,quotaSecret,d
  const importLimiter=limiter('catalogue-analysis',20,40);
  const xlsxAnalyzer=xlsxPython===undefined?null:createXlsxRecipeAnalyzer({pythonExecutable:xlsxPython});
  if(typeof enableCataloguePublication!=='boolean')throw TypeError('Configuration publication invalide');
- const publication=enableCataloguePublication?createPublicationFlow({pool,key:createHmac('sha256',quotaSecret).update('JSB/catalogue-publication/v1').digest(),now}):null;
+ if(taisoPublication!==undefined&&(!taisoPublication||enableCataloguePublication||!xlsxAnalyzer||typeof taisoPublication.version!=='string'||!/^[A-Za-z0-9_.-]{1,80}$/.test(taisoPublication.version)||/^recette[-_]/i.test(taisoPublication.version)||typeof taisoPublication.hash!=='string'||!/^[a-f0-9]{64}$/.test(taisoPublication.hash)||Object.keys(taisoPublication).some(k=>!['version','hash'].includes(k))))throw TypeError('Autorisation Taïso invalide');
+ if(taisoRestoration!==undefined&&(enableCataloguePublication||taisoPublication))throw TypeError('Autorisation de restauration exclusive requise');
+ const scope=taisoPublication?Object.freeze({...taisoPublication}):null;
+ const restoreScope=taisoRestoration?Object.freeze({...taisoRestoration}):null;
+ const publication=(enableCataloguePublication||scope)?createPublicationFlow({pool,key:createHmac('sha256',quotaSecret).update('JSB/catalogue-publication/v1').digest(),now}):null;
+ const canPrepare=body=>enableCataloguePublication||!!(scope&&body.discipline==='taiso'&&body.format==='xlsx-contract'&&body.version===scope.version);
+ const canPublishReport=report=>enableCataloguePublication||!!(scope&&report.discipline==='taiso'&&report.version===scope.version&&report.hash===scope.hash);
  const publishLimiter=limiter('catalogue-publication',5,10);
- const history=createCatalogueHistory(pool),historyLimiter=limiter('catalogue-history',60,120),restoreLimiter=limiter('catalogue-restoration',5,10);
+ const history=createCatalogueHistory(pool,{restorationScope:taisoRestoration}),historyLimiter=limiter('catalogue-history',60,120),restoreLimiter=limiter('catalogue-restoration',5,10);
  async function catalogueHistory(actor,body,source){
   if(!authorize(actor,'catalogue','import'))return {ok:false,status:403};
   if(!await historyLimiter.reserve({accountKey:actor.id,sourceId:source}))return {ok:false,status:429};
   const result=await history.list(actor,body.discipline,{offset:body.offset});
-  if(result.ok)result.history.restoreEnabled=!!publication;
+  if(result.ok){
+   const h=result.history;
+   h.restoreEnabled=enableCataloguePublication||!!(restoreScope&&body.discipline==='taiso'&&h.activeVersion===restoreScope.expectedVersion&&h.generation===restoreScope.expectedGeneration);
+   if(restoreScope)h.restoreTarget=h.restoreEnabled?{version:restoreScope.version,hash:restoreScope.hash}:null;
+  }
   return result;
  }
  async function catalogueRestore(actor,body,source,sessionHash){
-  if(!publication||!authorize(actor,'catalogue','import'))return {ok:false,status:403};
+  if((!enableCataloguePublication&&!restoreScope)||!authorize(actor,'catalogue','import'))return {ok:false,status:403};
   if(!await restoreLimiter.reserve({accountKey:actor.id,sourceId:source}))return {ok:false,status:429};
   return history.restore(actor,sessionHash,body);
  }
@@ -156,26 +166,29 @@ function createAuthRuntime({pool,publicOrigin,adminOrigin,sourceId,quotaSecret,d
  async function catalogueImport(actor,body,source,sessionHash){
   if(!authorize(actor,'catalogue','import'))return {ok:false,status:403};
   if(!await importLimiter.reserve({accountKey:actor.id,sourceId:source}))return {ok:false,status:429};
-  const result=await analyzeCandidate(body,!!publication);
+  const permitted=canPrepare(body);
+  const result=await analyzeCandidate(body,permitted);
   if(result.status!==200)return {ok:false,status:result.status};
   const analysis=result.analysis;
-  if(publication&&analysis.valid&&result.canonical){
+  if(publication&&permitted&&analysis.valid&&result.canonical&&canPublishReport(analysis)){
    const confirmation=await publication.prepare(actor,sessionHash,result.canonical);
    if(confirmation)analysis.confirmation=confirmation;
   }
   return {ok:true,status:200,analysis};
  }
  async function cataloguePublish(actor,body,source,sessionHash){
-  if(!publication||!authorize(actor,'catalogue','import'))return {ok:false,status:403};
+  if(!publication||!canPrepare(body)||!authorize(actor,'catalogue','import'))return {ok:false,status:403};
   if(!await publishLimiter.reserve({accountKey:actor.id,sourceId:source}))return {ok:false,status:429};
-  if(!publication.verify(actor,sessionHash,body.receipt))return {ok:false,status:409};
+  const receipt=publication.verify(actor,sessionHash,body.receipt);
+  if(!receipt||!canPublishReport(receipt))return {ok:false,status:409};
   if(body.confirmed!==true||typeof body.confirmationVersion!=='string')return {ok:false,status:400};
   const result=await analyzeCandidate(body,true);
   if(result.status!==200)return {ok:false,status:result.status};
   if(!result.analysis.valid||!result.canonical)return {ok:false,status:400};
+  if(!canPublishReport(result.analysis))return {ok:false,status:409};
   return publication.publish(actor,sessionHash,{receipt:body.receipt,canonical:result.canonical,confirmed:body.confirmed,confirmationVersion:body.confirmationVersion});
  }
- const adminHandler=createAuthHttpHandler({app:'admin',origin:adminOrigin,sourceId,sessions,loginService:createAdminLoginService({...loginOptions,limiter:limiter('admin-login',5,20)}),catalogue,catalogueImport,catalogueHistory,legal,...(publication?{cataloguePublish,catalogueRestore}:{}),now});
+ const adminHandler=createAuthHttpHandler({app:'admin',origin:adminOrigin,sourceId,sessions,loginService:createAdminLoginService({...loginOptions,limiter:limiter('admin-login',5,20)}),catalogue,catalogueImport,catalogueHistory,legal,...(publication?{cataloguePublish}:{}),...((enableCataloguePublication||restoreScope)?{catalogueRestore}:{}),now});
  async function checkReady(){
   const [delivery,mfa]=await Promise.all([deliveryKeys.loadKey(deliveryKeys.activeKeyId),mfaKeys.loadKey(mfaKeys.activeKeyId)]);
   if(!Buffer.isBuffer(delivery)||delivery.length!==32||!Buffer.isBuffer(mfa)||mfa.length!==32||timingSafeEqual(delivery,mfa)||[delivery,mfa].some(k=>quotaSecret.length===k.length&&timingSafeEqual(k,quotaSecret)))throw Error('Clés serveur absentes ou non distinctes');

@@ -163,7 +163,7 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
    const directory=path.join(dir,app);
    await build(app,directory);
    // Synthetic access gateway, only on the isolated loopback CI listeners.
-   handlers.set(app,await createPreproductionHandler({app,origin,directory,authHandler,otherOrigin:app==='admin'?publicOrigin:adminOrigin,authorizeAccess:req=>['127.0.0.1','127.0.0.2'].includes(req.socket.remoteAddress)}));
+   handlers.set(app,await createPreproductionHandler({app,origin,directory,authHandler:(req,res)=>(app==='admin'?runtime.adminHandler:runtime.publicHandler)(req,res),otherOrigin:app==='admin'?publicOrigin:adminOrigin,authorizeAccess:req=>['127.0.0.1','127.0.0.2'].includes(req.socket.remoteAddress)}));
   }
   const ids={};const hash=await hashPassword(password);
   for(const role of Object.keys(emails)){
@@ -831,6 +831,36 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
      assert.ok(await admin.getByRole('button',{name:'Publier le catalogue'}).isDisabled());
     }
     assert.equal((await pool.query("SELECT count(*) AS n FROM jsb_catalogue.releases WHERE version='browser-contract-v1'")).rows[0].n,'0');
+    // Scoped Render-style authorization: no publication, only inspect the signed confirmation.
+    const originalRuntime=runtime,scopedVersion='browser-scope-'+name.toLowerCase();
+    const scopeWorkbook=finalWorkbooks.taiso;
+    await admin.locator('#import-discipline').selectOption('taiso');
+    await admin.locator('#import-version').fill(scopedVersion);
+    await admin.locator('#import-file').setInputFiles(scopeWorkbook);
+    await admin.getByRole('button',{name:'Analyser sans importer'}).click();
+    await admin.locator('#import-report').filter({hasText:'Structure Excel conforme'}).waitFor({state:'visible',timeout:30000});
+    const scopeHash=(await admin.locator('#import-report').textContent()).match(/Empreinte SHA-256 : ([a-f0-9]{64})/)[1];
+    const scopedOptions={pool,publicOrigin,adminOrigin,sourceId:req=>req.socket.remoteAddress,quotaSecret:Buffer.alloc(32,21),deliveryKeys:keyset('browser-mail-ci',22),mfaKeys,xlsxPython};
+    try{
+     runtime=createAuthRuntime({...scopedOptions,taisoPublication:{version:scopedVersion,hash:'0'.repeat(64)}});
+     await admin.getByRole('button',{name:'Analyser sans importer'}).click();
+     await admin.locator('#import-report').filter({hasText:'analyse uniquement, publication interdite à ce stade'}).waitFor({state:'visible',timeout:30000});
+     assert.equal(await admin.getByRole('button',{name:'Publier le catalogue'}).count(),0);
+     runtime=createAuthRuntime({...scopedOptions,taisoPublication:{version:scopedVersion,hash:scopeHash}});
+     await admin.getByRole('button',{name:'Analyser sans importer'}).click();
+     await admin.locator('#publication-attestation').waitFor({state:'visible',timeout:30000});
+     assert.ok(await admin.getByRole('button',{name:'Publier le catalogue'}).isDisabled());
+     const denied=await admin.evaluate(async version=>{
+      const post=(route,body)=>fetch(route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(r=>r.status);
+      return Promise.all([post('/api/admin/catalogue/publish',{discipline:'judo',format:'xlsx-contract',version}),post('/api/admin/catalogue/publish',{discipline:'taiso',format:'json',version}),post('/api/admin/catalogue/publish',{discipline:'taiso',format:'xlsx-contract',version:'wrong'}),post('/api/admin/catalogue/restore',{discipline:'taiso'})]);
+     },scopedVersion);
+     assert.deepEqual(denied,[403,403,403,404]);
+     await admin.locator('#import-version').fill(scopedVersion+'-wrong');
+     await admin.getByRole('button',{name:'Analyser sans importer'}).click();
+     await admin.locator('#import-report').filter({hasText:'analyse uniquement, publication interdite à ce stade'}).waitFor({state:'visible',timeout:30000});
+     assert.equal(await admin.getByRole('button',{name:'Publier le catalogue'}).count(),0);
+     assert.equal((await pool.query('SELECT count(*)::int AS n FROM jsb_catalogue.releases WHERE version=$1',[scopedVersion])).rows[0].n,0);
+    }finally{runtime=originalRuntime;}
     // Explicit publication of a synthetic Judo fixture only, in jsb_ci.
     const publicationVersion='browser-publish-'+name.toLowerCase();
     await admin.locator('#import-discipline').selectOption('judo');

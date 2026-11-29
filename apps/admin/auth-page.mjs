@@ -383,7 +383,7 @@ function renderWorkspace(){
        for(const entry of h.versions){
         const section=element('section');section.className='workspace-detail';
         section.append(element('h4',entry.version+(entry.version===h.activeVersion?' · Active':' · Archivée')),element('p',entry.count+' fiche(s) · '+new Date(Number(entry.publishedAt)).toLocaleString('fr-FR')),element('p','Empreinte : '+entry.hash));
-        if(h.restoreEnabled===true&&h.activeVersion&&entry.version!==h.activeVersion){
+        if(h.restoreEnabled===true&&h.activeVersion&&entry.version!==h.activeVersion&&(h.restoreTarget===undefined||(h.restoreTarget?.version===entry.version&&h.restoreTarget.hash===entry.hash))){
          const open=element('button','Préparer la restauration');open.type='button';
          open.addEventListener('click',()=>{
           if(!current()||restoring)return;
