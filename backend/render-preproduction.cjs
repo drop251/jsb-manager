@@ -3,6 +3,7 @@ const http=require('node:http');
 const {timingSafeEqual,createHash,createHmac,randomBytes}=require('node:crypto');
 const {readConfig,createServer}=require('./preproduction-server.cjs');
 const {migrate}=require('../scripts/render-preprod-migrate.cjs');
+const {migrateAdmin}=require('../scripts/render-preprod-admin-migrate.cjs');
 const MAX=6*1024*1024;
 function renderConfig(env){
  if(!['admin','public'].includes(env.JSB_APP))throw Error('Application requise');
@@ -106,6 +107,7 @@ async function main(){
  let instance,gateway;
  try{
   await migrate(pool);
+  if(process.env.JSB_APP==='admin')await migrateAdmin(pool);
   if(process.env.JSB_TEST_PAIR_BUNDLE!==undefined){
    if(process.env.JSB_APP!=='admin')throw Error('Amorçage réservé au serveur Admin');
    const {initializeTestPair}=require('./render-test-pair.cjs');
