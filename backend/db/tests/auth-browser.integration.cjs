@@ -804,6 +804,18 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
 
     if(!await admin.locator('[data-workspace-page="accounts"]').isVisible())await clickNav(admin,'home');
     assert.ok(await admin.locator('[data-workspace-page="accounts"]').isVisible());
+    await admin.locator('[data-workspace-page="accounts"]').click();
+    await admin.locator('#admin-accounts-status').filter({hasText:'compte(s)'}).waitFor({state:'visible'});
+    await admin.locator('#account-query').fill(emails.coach);
+    await admin.locator('#account-role').selectOption('coach');
+    await admin.locator('#account-state').selectOption('active');
+    await admin.locator('#admin-accounts button[type=submit]').click();
+    await admin.locator('#admin-accounts-status').filter({hasText:'1 compte(s)'}).waitFor({state:'visible'});
+    assert.equal(await admin.locator('.admin-account-row').count(),1);
+    assert.match(await admin.locator('.admin-account-row').textContent(),/Coach/);
+    assert.doesNotMatch(await admin.locator('#admin-accounts-results').textContent(),/password_hash|owner_id/);
+    await captureManagerPage(admin,name,'admin-v37-accounts');
+    await admin.locator('#workspace-back').click();
     assert.equal(await admin.locator('[data-workspace-page="club"]').count(),0);
     assert.equal(await admin.locator('[data-nav-page="club"]').count(),0);
     await clickNav(admin,'maintenance');

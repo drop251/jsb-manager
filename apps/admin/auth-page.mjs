@@ -23,7 +23,7 @@ const label=role=>({coach:'Coach',individual:'Particulier',admin:'Administrateur
 const workspace=document.querySelector('#workspace');
 const accountTools=document.querySelector('.account-tools');
 let settingsOpen=false;
-const workspacePages={"common":[["accounts","Comptes plateforme","Coach et Particulier",["Comptes Coach","Comptes Particulier","Suspension et réactivation — à raccorder"]],["stats","Statistiques","Indicateurs agrégés uniquement",["Comptes actifs","Inscriptions","Usage agrégé"]],["catalogue","Catalogue de référence","Référentiels indépendants",["Judo — base non validée","Taïso — référentiel à raccorder","Historique des versions"]],["legal","Documents légaux","CGU et confidentialité",["CGU","Politique de confidentialité","CGV — désactivées"]],["tests","Tests des générateurs","Recette isolée",["Judo","Taïso"]],["maintenance","Maintenance","Sécurité et messagerie",["État du serveur","Diagnostic e-mail — non raccordé","Journal administratif","Sauvegardes plateforme"]]]};
+const workspacePages={"common":[["accounts","Comptes plateforme","Coach et Particulier",["Comptes Coach","Comptes Particulier","Gestion administrative"]],["stats","Statistiques","Indicateurs agrégés uniquement",["Comptes actifs","Inscriptions","Usage agrégé"]],["catalogue","Catalogue de référence","Référentiels indépendants",["Judo — base non validée","Taïso — référentiel à raccorder","Historique des versions"]],["legal","Documents légaux","CGU et confidentialité",["CGU","Politique de confidentialité","CGV — désactivées"]],["tests","Tests des générateurs","Recette isolée",["Judo","Taïso"]],["maintenance","Maintenance","Sécurité et messagerie",["État du serveur","Diagnostic e-mail — non raccordé","Journal administratif","Sauvegardes plateforme"]]]};
 let workspaceIdentity=null,adminCollapsed=false,adminMenuOpen=false;
 const adminNarrow=matchMedia('(max-width:859px)');
 function syncAdminNav(){
@@ -277,6 +277,51 @@ function renderWorkspace(){
   accountTools.hidden=section!=='account';paint(status.textContent);
   window.scrollTo(0,0);heading.focus({preventScroll:true});
  }
+ function accountsPanel(detail){
+  const panel=element('section');panel.className='admin-accounts';panel.id='admin-accounts';
+  const form=element('form');form.className='admin-accounts-filters';
+  function field(id,title,input){const label=element('label',title);label.htmlFor=id;input.id=id;const wrap=element('div');wrap.append(label,input);return wrap;}
+  const search=element('input');search.type='search';search.maxLength=254;search.placeholder='Adresse e-mail';search.autocomplete='off';
+  const role=element('select'),state=element('select');
+  for(const [key,name] of [['all','Tous les rôles'],['coach','Coach'],['individual','Particulier']]){const option=element('option',name);option.value=key;role.append(option);}
+  for(const [key,name] of [['all','Tous les statuts'],['active','Actif'],['pending','À confirmer'],['suspended','Suspendu']]){const option=element('option',name);option.value=key;state.append(option);}
+  const submit=element('button','Rechercher');submit.type='submit';form.append(field('account-query','Recherche',search),field('account-role','Rôle',role),field('account-state','Statut',state),submit);
+  const feedback=element('p');feedback.id='admin-accounts-status';feedback.setAttribute('role','status');
+  const results=element('div');results.id='admin-accounts-results';
+  const navigation=element('div');navigation.className='admin-accounts-pagination';
+  const previous=element('button','Précédent'),next=element('button','Suivant');previous.type=next.type='button';previous.disabled=next.disabled=true;navigation.append(previous,next);
+  panel.append(form,feedback,results,navigation);
+  let run=0,offset=0,total=0,filters={query:'',role:'all',status:'all'};
+  const live=()=>!busy&&workspaceIdentity===identity&&detail.isConnected&&session?.account?.id===account.id;
+  const count=v=>Number.isSafeInteger(v)&&v>=0;
+  async function load(position){
+   if(!live())return;
+   const request=++run;previous.disabled=next.disabled=true;results.replaceChildren();feedback.textContent='Chargement des comptes…';
+   try{
+    const response=await fetch(location.origin+'/api/admin/accounts/list',{method:'POST',credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify({...filters,offset:position})});
+    if(!live()||request!==run)return;
+    if(response.status===401||response.status===403){void refresh();return;}
+    if(!response.ok)throw Error('indisponible');
+    const data=await response.json(),a=data.accounts;
+    if(!live()||request!==run)return;
+    if(data.ok!==true||!count(a?.total)||a.offset!==position||a.limit!==25||!Array.isArray(a.items)||a.items.length>25||a.items.some(x=>typeof x.id!=='string'||!/^[a-f0-9]{32}$/.test(x.id)||typeof x.email!=='string'||x.email.length>254||!['coach','individual'].includes(x.role)||!['active','pending','suspended'].includes(x.status)||typeof x.emailVerified!=='boolean'||!count(Number(x.createdAt))))throw Error('invalide');
+    total=a.total;offset=position;feedback.textContent=total+' compte(s) · '+(a.items.length?String(offset+1)+'–'+String(offset+a.items.length):'aucun résultat');
+    if(!a.items.length)results.append(element('p','Aucun compte correspondant.'));
+    const list=element('div');list.className='admin-account-list';
+    for(const entry of a.items){
+     const card=element('article');card.className='admin-account-row';
+     const primary=element('div');primary.append(element('strong',entry.email),element('small',entry.role==='coach'?'Coach':'Particulier'));
+     const status=element('span',({active:'Actif',pending:'À confirmer',suspended:'Suspendu'})[entry.status]);status.className='admin-account-state';status.dataset.state=entry.status;
+     const date=element('small','Inscription : '+new Date(Number(entry.createdAt)).toLocaleDateString('fr-FR')+' · E-mail '+(entry.emailVerified?'vérifié':'non vérifié'));
+     card.append(primary,status,date);list.append(card);
+    }
+    results.append(list);previous.disabled=offset===0;next.disabled=offset+25>=total||offset>=1000000;
+   }catch{if(live()&&request===run)feedback.textContent='Liste indisponible. Relancez la recherche.';}
+  }
+  form.addEventListener('submit',e=>{e.preventDefault();filters={query:search.value.trim(),role:role.value,status:state.value};void load(0);});
+  previous.addEventListener('click',()=>void load(Math.max(0,offset-25)));next.addEventListener('click',()=>void load(offset+25));
+  queueMicrotask(()=>void load(0));return panel;
+ }
  function overviewPanel(){
   const panel=element('section');panel.className='admin-overview';panel.id='admin-overview';
   const heading=element('h3','Vue d’ensemble'),reloadOverview=element('button','Actualiser');reloadOverview.type='button';reloadOverview.id='admin-overview-refresh';
@@ -340,6 +385,9 @@ function renderWorkspace(){
     const back=element('button','Retour à l’accueil');back.type='button';back.id='workspace-back';back.className='workspace-return';back.prepend(navIcon('retour'));back.addEventListener('click',()=>home(true));detail.append(back);
     setWorkspaceView(...navigation(key),detail);window.scrollTo(0,0);h.focus({preventScroll:true});
     if(key==='legal'){const panel=legalView({client,account,admin:true,live:()=>!busy&&workspaceIdentity===identity&&detail.isConnected});protectSwipeEditor(panel);list.replaceWith(panel);detail.querySelector('p')?.replaceWith(element('p','Consultation et préparation des documents juridiques. Publication verrouillée.'));}
+    if(key==='accounts'){
+     list.replaceWith(accountsPanel(detail));detail.querySelector('p')?.replaceWith(element('p','Consultation administrative des comptes Coach et Particulier. Aucune donnée privée de pratique.'));
+    }
     if(key==='catalogue'){
      const block=element('section');block.className='workspace-detail';protectSwipeEditor(block);
      block.append(element('h3','Contrôle d’un fichier'),element('p','Analyse JSON ou Excel selon le modèle Judo ou Taïso. Le classeur Taïso provisoire reste réservé à la recette. Toute publication nécessite une confirmation distincte.'));

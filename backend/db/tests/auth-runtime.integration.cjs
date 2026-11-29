@@ -76,6 +76,16 @@ test('Runtime PostgreSQL : parcours HTTP publics et MFA administrateur',async()=
   const signed=adminResults.find(r=>r.status===200);
   assert.equal((await adm('/api/admin/overview')).status,401);
   assert.equal((await pub('/api/admin/overview',undefined,fresh.cookie)).status,404);
+  assert.equal((await adm('/api/admin/accounts/list',{})).status,401);
+  assert.equal((await pub('/api/admin/accounts/list',{},fresh.cookie)).status,404);
+  const listing=await adm('/api/admin/accounts/list',{query:publicEmail,role:'coach',status:'active',offset:0},signed.cookie);
+  assert.equal(listing.status,200);assert.equal(listing.body.accounts.total,1);
+  assert.equal(listing.body.accounts.items[0].email,publicEmail);
+  assert.deepEqual(Object.keys(listing.body.accounts.items[0]).sort(),['createdAt','email','emailVerified','id','role','status'].sort());
+  assert.equal((await adm('/api/admin/accounts/list',{query:'%'},signed.cookie)).body.accounts.total,0);
+  assert.equal((await adm('/api/admin/accounts/list',{role:'admin'},signed.cookie)).status,400);
+  assert.equal((await adm('/api/admin/accounts/list',{offset:1},signed.cookie)).status,400);
+  assert.equal((await adm('/api/admin/accounts/list',{status:'deleted'},signed.cookie)).status,400);
   const overview=await adm('/api/admin/overview',undefined,signed.cookie);
   assert.equal(overview.status,200);assert.equal(overview.body.ok,true);
   assert.equal(overview.body.overview.accounts.active,1);
