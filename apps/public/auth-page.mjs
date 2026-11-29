@@ -715,7 +715,8 @@ function renderWorkspace(){
         }
         showSaved.addEventListener('click',()=>void listDrafts());
         historyState.addEventListener('change',()=>void listDrafts());
-        historyQuery.addEventListener('change',()=>void listDrafts());
+        // An explicit search avoids replacing a clicked history row during input blur.
+        const historySearch=element('button','Rechercher une séance');historySearch.type='button';historySearch.addEventListener('click',()=>void listDrafts());historyFilters.append(historySearch);
         historyQuery.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();void listDrafts();}});
         newDraft.addEventListener('click',()=>{if(!live())return;requestId++;libraryRun++;savedDraft=null;editing.textContent='Nouvelle séance';result.replaceChildren();libraryStatus.replaceChildren();check.disabled=generate.disabled=showSaved.disabled=false;});
 
