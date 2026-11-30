@@ -108,6 +108,16 @@ test('Runtime PostgreSQL : parcours HTTP publics et MFA administrateur',async()=
   assert.equal((await adm('/api/admin/diagnostics',{path:'/tmp'},signed.cookie)).status,400);
   const diag=await adm('/api/admin/diagnostics',{},signed.cookie);
   assert.equal(diag.status,200);assert.equal(diag.body.diagnostics.database,'available');
+  const cat=diag.body.diagnostics.catalogue;
+  const active=await pool.query("SELECT version,generation::text AS generation FROM jsb_catalogue.current_release WHERE discipline='taiso'");
+  if(!active.rowCount)assert.deepEqual(cat,{state:'unpublished'});
+  else{
+   assert.equal(cat.state,'published');assert.equal(cat.version,active.rows[0].version);assert.equal(cat.generation,active.rows[0].generation);
+   const count=await pool.query("SELECT count(*)::integer AS n FROM jsb_catalogue.exercises WHERE discipline='taiso' AND version=$1",[cat.version]);
+   assert.equal(cat.count,count.rows[0].n);
+   for(const k of ['duplicateReferences','missingBasics','missingDetails'])assert.ok(Number.isSafeInteger(cat[k])&&cat[k]>=0&&cat[k]<=cat.count);
+   assert.deepEqual(Object.keys(cat).sort(),['state','version','generation','count','duplicateReferences','missingBasics','missingDetails'].sort());
+  }
   assert.equal(diag.body.diagnostics.audit,'available');assert.equal(diag.body.diagnostics.excel,'not-configured');
   assert.equal(diag.body.diagnostics.accountActionsEnabled,false);assert.equal(diag.body.diagnostics.publicationConfigured,false);assert.equal(diag.body.diagnostics.restorationConfigured,false);
   const smoke=await adm('/api/admin/tests/generator',{discipline:'taiso'},signed.cookie);
