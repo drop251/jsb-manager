@@ -277,6 +277,36 @@ function renderWorkspace(){
   accountTools.hidden=section!=='account';paint(status.textContent);
   window.scrollTo(0,0);heading.focus({preventScroll:true});
  }
+ function testCenterPanel(detail){
+  const panel=element('section');panel.className='admin-accounts';panel.id='admin-test-center';
+  const grid=element('div');grid.className='admin-overview-grid';
+  const taiso=element('section');taiso.className='admin-overview-card';taiso.append(element('h3','Taïso — recette synthétique'),element('p','Contrôles du moteur avec fiches fictives fixes. Aucun catalogue réel, aucune sauvegarde, aucune publication.'));
+  const runButton=element('button','Lancer la recette Taïso');runButton.type='button';runButton.id='admin-test-run';
+  const status=element('p','Recette non exécutée pour cette ouverture.');status.id='admin-test-status';status.setAttribute('role','status');
+  const results=element('div');results.id='admin-test-results';taiso.append(runButton,status,results);
+  const judo=element('section');judo.className='admin-overview-card';judo.append(element('h3','Judo'),element('p','Recette différée : référentiel pédagogique non validé.'));
+  const external=element('section');external.className='admin-overview-card';external.append(element('h3','Recettes externes'),element('p','GitHub Actions et Render : supervision non raccordée. Aucun résultat de CI estimé.'));
+  const physical=element('section');physical.className='admin-overview-card';physical.append(element('h3','Validation manuelle'),element('p','Recette physique iPhone et validation pédagogique du classeur réel : à réaliser séparément.'));
+  grid.append(taiso,judo,external,physical);panel.append(grid);
+  const labels={'phase-budgets':'Budgets des cinq phases','unique-exercises':'Absence de doublons','source-repetitions':'Répétitions sources','source-duration':'Durées sources','restricted-exclusion':'Exclusion des fiches restreintes','determinism':'Résultat reproductible','empty-catalogue':'Catalogue vide sans invention','invalid-parameters':'Paramètres invalides refusés','coach-review':'Validation du coach requise','role-isolation':'Cloisonnement des rôles'};
+  const live=()=>!busy&&workspaceIdentity===identity&&detail.isConnected&&session?.account?.id===account.id;
+  runButton.addEventListener('click',async()=>{
+   if(!live()||runButton.disabled)return;
+   runButton.disabled=true;results.replaceChildren();status.textContent='Recette en cours…';
+   try{
+    const response=await fetch(location.origin+'/api/admin/tests/generator',{method:'POST',credentials:'same-origin',mode:'same-origin',referrer:location.origin+'/',referrerPolicy:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify({discipline:'taiso'})});
+    if(!live())return;if(response.status===401){void refresh();return;}if(!response.ok)throw Error('indisponible');
+    const data=await response.json(),r=data.report;
+    if(!live())return;
+    if(data.ok!==true||r?.scope!=='synthetic-taiso-v1'||!Number.isSafeInteger(r.at)||r.at<0||typeof r.passed!=='boolean'||!Array.isArray(r.checks)||r.checks.length!==Object.keys(labels).length||new Set(r.checks.map(c=>c?.id)).size!==r.checks.length||r.checks.some(c=>!Object.hasOwn(labels,c.id)||typeof c.passed!=='boolean')||r.passed!==r.checks.every(c=>c.passed))throw Error('invalide');
+    const list=element('div');list.className='admin-test-list';
+    for(const c of r.checks){const row=element('div');row.className='admin-overview-row';row.append(element('strong',labels[c.id]),element('span',c.passed?'Réussi':'Échec'));list.append(row);}results.append(list);
+    status.textContent=(r.passed?'Recette synthétique réussie':'Anomalie détectée')+' · '+r.checks.filter(c=>c.passed).length+'/'+r.checks.length+' · '+new Date(r.at).toLocaleString('fr-FR')+'.';
+   }catch{if(live())status.textContent='Recette indisponible. Aucun résultat confirmé.';}
+   finally{if(live())runButton.disabled=false;}
+  });
+  return panel;
+ }
  function statisticsPanel(detail){
   const panel=element('section');panel.className='admin-accounts';panel.id='admin-statistics';
   const form=element('form');form.className='admin-accounts-filters';
@@ -324,6 +354,38 @@ function renderWorkspace(){
   form.addEventListener('submit',e=>{e.preventDefault();void load();});
   period.addEventListener('change',()=>void load());
   queueMicrotask(()=>void load());return panel;
+ }
+ function diagnosticsPanel(detail){
+  const panel=element('section');panel.className='admin-overview-card';panel.id='admin-diagnostics';
+  const button=element('button','Vérifier les services');button.type='button';button.id='admin-diagnostics-run';
+  const status=element('p','Diagnostic non exécuté.');status.id='admin-diagnostics-status';status.setAttribute('role','status');
+  const rows=element('div');rows.id='admin-diagnostics-results';
+  panel.append(element('h3','Diagnostic technique'),element('p','Vérifications locales en lecture seule. Aucun secret ni journal brut transmis.'),button,status,rows);
+  const links=element('div');links.className='admin-overview-row';
+  links.append(element('strong','Accès aux consoles techniques'),element('p','Ouvrez les consoles avec votre propre compte autorisé. Les résultats externes ne sont pas importés automatiquement.'));
+  for(const [name,url] of [['GitHub — recettes Actions','https://github.com/drop251/jsb-manager/actions'],['Render — service Admin','https://dashboard.render.com/web/srv-dc49j2ijnfac73bv5ck0'],['Render — service Manager','https://dashboard.render.com/web/srv-dc49j22jnfac73bv5ar0']]){
+   const link=element('a',name);link.href=url;link.target='_blank';link.rel='noopener noreferrer';links.append(link);
+  }
+  panel.append(links);
+  const live=()=>!busy&&workspaceIdentity===identity&&detail.isConnected&&session?.account?.id===account.id;
+  button.addEventListener('click',async()=>{
+   if(!live()||button.disabled)return;
+   button.disabled=true;rows.replaceChildren();status.textContent='Vérification en cours…';
+   try{
+    const response=await fetch(location.origin+'/api/admin/diagnostics',{method:'POST',credentials:'same-origin',mode:'same-origin',referrer:location.origin+'/',referrerPolicy:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/json'},body:'{}'});
+    if(!live())return;if(response.status===401){void refresh();return;}if(!response.ok)throw Error('indisponible');
+    const data=await response.json(),d=data.diagnostics;
+    if(!live())return;
+    if(data.ok!==true||d?.api!=='available'||!Number.isSafeInteger(d.at)||d.at<0||!['available','unavailable'].includes(d.database)||!['available','unavailable'].includes(d.audit)||!['available','unavailable','not-configured'].includes(d.excel)||!['accountActionsEnabled','publicationConfigured','restorationConfigured'].every(k=>typeof d[k]==='boolean'))throw Error('invalide');
+    const labels={available:'Disponible',unavailable:'Indisponible','not-configured':'Non configuré'};
+    for(const [name,value] of [['API Admin',labels[d.api]],['PostgreSQL — lecture',labels[d.database]],['Journal administratif — schéma',labels[d.audit]],['Lecteur Excel — dépendances',labels[d.excel]],['Actions sur les comptes',d.accountActionsEnabled?'Configurées':'Verrouillées'],['Publication catalogue',d.publicationConfigured?'Autorisation configurée':'Verrouillée'],['Restauration catalogue',d.restorationConfigured?'Autorisation configurée':'Verrouillée'],['Render / GitHub','Supervision externe non raccordée'],['Messagerie','Diagnostic non raccordé'],['Sauvegarde / restauration DB','Recette distincte requise']]){
+     const row=element('div');row.className='admin-overview-row';row.append(element('strong',name),element('span',value));rows.append(row);
+    }
+    status.textContent='Diagnostic exécuté le '+new Date(d.at).toLocaleString('fr-FR')+'.';
+   }catch{if(live())status.textContent='Diagnostic indisponible. Aucun état de santé confirmé.';}
+   finally{if(live())button.disabled=false;}
+  });
+  return panel;
  }
  function journalPanel(detail){
   const panel=element('section');panel.className='admin-accounts';panel.id='admin-account-journal';
@@ -508,11 +570,14 @@ function renderWorkspace(){
     const back=element('button','Retour à l’accueil');back.type='button';back.id='workspace-back';back.className='workspace-return';back.prepend(navIcon('retour'));back.addEventListener('click',()=>home(true));detail.append(back);
     setWorkspaceView(...navigation(key),detail);window.scrollTo(0,0);h.focus({preventScroll:true});
     if(key==='legal'){const panel=legalView({client,account,admin:true,live:()=>!busy&&workspaceIdentity===identity&&detail.isConnected});protectSwipeEditor(panel);list.replaceWith(panel);detail.querySelector('p')?.replaceWith(element('p','Consultation et préparation des documents juridiques. Publication verrouillée.'));}
+    if(key==='tests'){
+     list.replaceWith(testCenterPanel(detail));detail.querySelector('p')?.replaceWith(element('p','Centre de recette isolée. Les tests techniques ne constituent pas une validation pédagogique.'));
+    }
     if(key==='stats'){
      list.replaceWith(statisticsPanel(detail));detail.querySelector('p')?.replaceWith(element('p','Indicateurs agrégés de la plateforme, sans suivi individuel.'));
     }
     if(key==='maintenance'){
-     detail.insertBefore(journalPanel(detail),list);
+     detail.insertBefore(diagnosticsPanel(detail),list);detail.insertBefore(journalPanel(detail),list);
      detail.querySelector('p')?.replaceWith(element('p','Journal des comptes disponible en lecture seule. Les autres diagnostics restent à raccorder.'));
     }
     if(key==='accounts'){
