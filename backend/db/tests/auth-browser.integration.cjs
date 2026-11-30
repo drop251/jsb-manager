@@ -834,6 +834,8 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
     await admin.locator('#admin-diagnostics-run').click();
     await admin.locator('#admin-diagnostics-status').filter({hasText:'Diagnostic exécuté'}).waitFor({state:'visible',timeout:15000});
     assert.match(await admin.locator('#admin-diagnostics-results').textContent(),/Lecteur Excel — dépendancesDisponible/);
+    assert.match(await admin.locator('#admin-diagnostics-results').textContent(),/Contrôle structurel de la version active uniquement/);
+    assert.match(await admin.locator('#admin-diagnostics-results').textContent(),/Taïso — fiches enregistrées|Aucune version active/);
     await admin.locator('#journal-action').selectOption('suspend');
     await admin.locator('#admin-account-journal button[type=submit]').click();
     await admin.locator('#admin-journal-status').filter({hasText:'opération(s) journalisée(s)'}).waitFor({state:'visible',timeout:15000});

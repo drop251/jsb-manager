@@ -381,6 +381,13 @@ function renderWorkspace(){
     for(const [name,value] of [['API Admin',labels[d.api]],['PostgreSQL — lecture',labels[d.database]],['Journal administratif — schéma',labels[d.audit]],['Lecteur Excel — dépendances',labels[d.excel]],['Actions sur les comptes',d.accountActionsEnabled?'Configurées':'Verrouillées'],['Publication catalogue',d.publicationConfigured?'Autorisation configurée':'Verrouillée'],['Restauration catalogue',d.restorationConfigured?'Autorisation configurée':'Verrouillée'],['Render / GitHub','Supervision externe non raccordée'],['Messagerie','Diagnostic non raccordé'],['Sauvegarde / restauration DB','Recette distincte requise']]){
      const row=element('div');row.className='admin-overview-row';row.append(element('strong',name),element('span',value));rows.append(row);
     }
+    const c=d.catalogue;
+    if(!c||!['published','unpublished','unavailable'].includes(c.state))throw Error('Catalogue invalide');
+    const count=v=>Number.isSafeInteger(v)&&v>=0;
+    if(c.state==='published'&&(typeof c.version!=='string'||!/^[A-Za-z0-9_.-]{1,80}$/.test(c.version)||typeof c.generation!=='string'||!/^[0-9]+$/.test(c.generation)||!['count','duplicateReferences','missingBasics','missingDetails'].every(k=>count(c[k])&&c[k]<=c.count)))throw Error('Catalogue invalide');
+    const checks=c.state==='published'?[['Version Taïso active',c.version+' · génération '+c.generation],['Taïso — fiches enregistrées',String(c.count)],['Références en doublon (normalisées)',String(c.duplicateReferences)],['Fiches — champs de base manquants',String(c.missingBasics)],['Fiches — détails absents',String(c.missingDetails)]]:[['Catalogue Taïso',c.state==='unpublished'?'Aucune version active':'Lecture indisponible']];
+    for(const [name,value] of checks){const row=element('div');row.className='admin-overview-row';row.append(element('strong',name),element('span',value));rows.append(row);}
+    rows.append(element('p','Contrôle structurel de la version active uniquement : ni recette d’import Excel ni validation pédagogique.'));
     status.textContent='Diagnostic exécuté le '+new Date(d.at).toLocaleString('fr-FR')+'.';
    }catch{if(live())status.textContent='Diagnostic indisponible. Aucun état de santé confirmé.';}
    finally{if(live())button.disabled=false;}
