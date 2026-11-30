@@ -66,6 +66,18 @@ test('Catalogues : séparation des disciplines, publication explicite et permiss
   assert.equal((await service.search(actor('coach'),'judo',{...base,category:'Poussins'})).results.total,0);
   assert.equal((await service.search(actor('coach'),'judo',{...base,category:'Training'})).status,400);
   for(let i=0;i<32;i++)await pool.query("INSERT INTO jsb_catalogue.exercises(discipline,version,reference,name,family) VALUES ('taiso','ci-fixture',$1,$2,'Fixture T')",['ci-page-'+i,'Page '+String(i).padStart(2,'0')]);
+  const {createAdminDiagnostics,auditStoredTaiso}=require('../../admin-diagnostics.cjs');
+  const {CONTRACTS}=require('../../../core/catalogue-workbook-contract.cjs');
+  const full=Object.fromEntries(CONTRACTS.taiso.map(([,key])=>[key,'Fixture']));
+  Object.assign(full,{reference:'JSB-TAISO-FIXTURE',name:'Fixture',family:'Fixture T',discipline:'Taïso',sheetType:'Exercice',level:'Débutant',subgroup:'Training',dosageMode:'Répétitions',repetitions:'8',effortSeconds:null,tagsText:null,restrictions:null});
+  const {reference,name,family,discipline,...stored}=full;
+  const row={reference,name,family,pedagogical_details:{...Object.fromEntries(Object.entries(stored).filter(([,v])=>v!==null)),contractVersion:'JSB-EXCEL-1'}};
+  assert.deepEqual(auditStoredTaiso([row]),{state:'checked',checked:1,conforming:1,nonconforming:0,invalidReference:0,invalidDosage:0,missingSafety:0,missingContractMarker:0});
+  const bad={...row,reference:'ci-bad',pedagogical_details:{...row.pedagogical_details,safety:'',repetitions:'0',contractVersion:'old'}};
+  assert.deepEqual(auditStoredTaiso([row,bad]),{state:'checked',checked:2,conforming:1,nonconforming:1,invalidReference:1,invalidDosage:1,missingSafety:1,missingContractMarker:1});
+  const diagnostic=await createAdminDiagnostics({pool})();
+  assert.equal(diagnostic.catalogue.count,33);
+  assert.deepEqual(diagnostic.catalogue.contract,{state:'checked',checked:33,conforming:0,nonconforming:33,invalidReference:33,invalidDosage:33,missingSafety:32,missingContractMarker:33});
   const page1=(await service.search(actor('coach'),'taiso',base)).results;
   const page2=(await service.search(actor('coach'),'taiso',{...base,offset:30})).results;
   assert.equal(page1.total,33);assert.equal(page1.items.length,30);assert.equal(page2.items.length,3);
