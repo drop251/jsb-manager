@@ -387,6 +387,19 @@ function renderWorkspace(){
     if(c.state==='published'&&(typeof c.version!=='string'||!/^[A-Za-z0-9_.-]{1,80}$/.test(c.version)||typeof c.generation!=='string'||!/^[0-9]+$/.test(c.generation)||!['count','duplicateReferences','missingBasics','missingDetails'].every(k=>count(c[k])&&c[k]<=c.count)))throw Error('Catalogue invalide');
     const checks=c.state==='published'?[['Version Taïso active',c.version+' · génération '+c.generation],['Taïso — fiches enregistrées',String(c.count)],['Références en doublon (normalisées)',String(c.duplicateReferences)],['Fiches — champs de base manquants',String(c.missingBasics)],['Fiches — détails absents',String(c.missingDetails)]]:[['Catalogue Taïso',c.state==='unpublished'?'Aucune version active':'Lecture indisponible']];
     for(const [name,value] of checks){const row=element('div');row.className='admin-overview-row';row.append(element('strong',name),element('span',value));rows.append(row);}
+    if(c.state==='published'){
+     const a=c.contract;
+     if(!a||!['checked','changed','limit','unavailable'].includes(a.state))throw Error('Audit invalide');
+     if(a.state==='checked'){
+      const keys=['checked','conforming','nonconforming','invalidReference','invalidDosage','missingSafety','missingContractMarker'];
+      if(!keys.every(k=>count(a[k])&&a[k]<=c.count)||a.checked!==c.count||a.conforming+a.nonconforming!==a.checked)throw Error('Audit invalide');
+      for(const [name,value] of [['Fiches contrôlées — contrat V1',a.checked],['Fiches conformes — données enregistrées',a.conforming],['Fiches non conformes',a.nonconforming],['Références invalides',a.invalidReference],['Dosages invalides ou absents',a.invalidDosage],['Champs de sécurité invalides ou absents',a.missingSafety],['Marqueur de contrat absent ou différent',a.missingContractMarker]]){
+       const row=element('div');row.className='admin-overview-row';row.append(element('strong',name),element('span',String(value)));rows.append(row);
+      }
+     }else{
+      const row=element('div');row.className='admin-overview-row';row.append(element('strong','Contrat V1 — données enregistrées'),element('span',a.state==='changed'?'Version modifiée : relancez le diagnostic':a.state==='limit'?'Limite de 2 000 fiches dépassée':'Audit indisponible'));rows.append(row);
+     }
+    }
     rows.append(element('p','Contrôle structurel de la version active uniquement : ni recette d’import Excel ni validation pédagogique.'));
     status.textContent='Diagnostic exécuté le '+new Date(d.at).toLocaleString('fr-FR')+'.';
    }catch{if(live())status.textContent='Diagnostic indisponible. Aucun état de santé confirmé.';}

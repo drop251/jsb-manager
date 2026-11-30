@@ -116,7 +116,11 @@ test('Runtime PostgreSQL : parcours HTTP publics et MFA administrateur',async()=
    const count=await pool.query("SELECT count(*)::integer AS n FROM jsb_catalogue.exercises WHERE discipline='taiso' AND version=$1",[cat.version]);
    assert.equal(cat.count,count.rows[0].n);
    for(const k of ['duplicateReferences','missingBasics','missingDetails'])assert.ok(Number.isSafeInteger(cat[k])&&cat[k]>=0&&cat[k]<=cat.count);
-   assert.deepEqual(Object.keys(cat).sort(),['state','version','generation','count','duplicateReferences','missingBasics','missingDetails'].sort());
+   assert.deepEqual(Object.keys(cat).sort(),['state','version','generation','count','duplicateReferences','missingBasics','missingDetails','contract'].sort());
+   if(cat.count<=2000){
+    assert.equal(cat.contract.state,'checked');assert.equal(cat.contract.checked,cat.count);
+    assert.equal(cat.contract.conforming+cat.contract.nonconforming,cat.count);
+   }else assert.equal(cat.contract.state,'limit');
   }
   assert.equal(diag.body.diagnostics.audit,'available');assert.equal(diag.body.diagnostics.excel,'not-configured');
   assert.equal(diag.body.diagnostics.accountActionsEnabled,false);assert.equal(diag.body.diagnostics.publicationConfigured,false);assert.equal(diag.body.diagnostics.restorationConfigured,false);
