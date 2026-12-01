@@ -4,6 +4,7 @@ const {createHash}=require('node:crypto');
 const {authorize}=require('./platform-permissions.cjs');
 const {analyzeCatalogueImport}=require('./catalogue-import.cjs');
 const {CONTRACT_VERSION}=require('./catalogue-workbook-contract.cjs');
+const {validateDosageBundle,dosageFromDetails,applyDosageBundle}=require('./correction-dosage.cjs');
 const fields=new Set(['executionDescription','safety','dosage','successCriteria','easier','harder','accessibility','restrictions','objective']);
 const versionPattern=/^[A-Za-z0-9_.-]{1,80}$/;
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
@@ -20,13 +21,21 @@ function prepareCorrectionCandidate(actor,{baseVersion,targetVersion,baseCount,e
  for(const p of proposals){
   if(!p||typeof p.id!=='string'||!uuid.test(p.id)||seenIds.has(p.id)||p.discipline!=='taiso'||p.version!==baseVersion||p.decision!=='approve-for-review'||!fields.has(p.field)||typeof p.afterValue!=='string'||!p.afterValue.trim()||p.afterValue===p.beforeValue)return fail(409,'invalid-proposal');
   seenIds.add(p.id);
-  if(p.field==='dosage')return fail(409,'structured-dosage-reconciliation-required');
+  if(p.field==='dosage'&&(!validateDosageBundle(p.beforeDosage)||!validateDosageBundle(p.afterDosage)))return fail(409,'structured-dosage-reconciliation-required');
+  if(p.field!=='dosage'&&(p.beforeDosage!=null||p.afterDosage!=null))return fail(409,'invalid-proposal');
   const original=originals.get(p.reference),next=candidate.get(p.reference),key=JSON.stringify([p.reference,p.field]);
   if(!original||!next||digestExercise(original)!==p.baseHash||(original.details[p.field]??null)!==p.beforeValue)return fail(409,'stale-proposal');
   if(seenFields.has(key))return fail(409,'conflicting-proposals');
   seenFields.add(key);
   next.details[p.field]=p.afterValue;
-  changes.push({id:p.id,reference:p.reference,field:p.field,beforeValue:p.beforeValue,afterValue:p.afterValue});
+  const change={id:p.id,reference:p.reference,field:p.field,beforeValue:p.beforeValue,afterValue:p.afterValue};
+  if(p.field==='dosage'){
+   const before=dosageFromDetails(original.details),expected=validateDosageBundle(p.beforeDosage),after=validateDosageBundle(p.afterDosage);
+   if(!before||JSON.stringify(before)!==JSON.stringify(expected))return fail(409,'stale-proposal');
+   applyDosageBundle(next.details,after);
+   change.beforeDosage=before;change.afterDosage=after;
+  }
+  changes.push(change);
  }
  const checked=analyzeCatalogueImport(JSON.stringify({discipline:'taiso',version:targetVersion,exercises:[...candidate.values()]}),'taiso');
  if(!checked.ok)return {...fail(409,'invalid-candidate'),errorCount:checked.errorCount,errors:checked.errors};
