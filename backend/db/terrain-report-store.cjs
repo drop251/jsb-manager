@@ -91,7 +91,8 @@ function createTerrainReportStore(pool){
    if(!evaluated.ok)return evaluated;
    const sources=evaluated.assessment.evidence.sourceIds.map(id=>describeEvidence(actor,id).source);
    const {name,family}=exercise.rows[0];
-   return {ok:true,status:200,dossier:{name,family,baseHash:digest(exercise.rows[0]),assessment:evaluated.assessment,sources}};
+   const fields=Object.fromEntries([...correctionFields].map(key=>[key,typeof exercise.rows[0].details?.[key]==='string'?exercise.rows[0].details[key]:null]));
+   return {ok:true,status:200,dossier:{name,family,baseHash:digest(exercise.rows[0]),fields,assessment:evaluated.assessment,sources}};
   });
  }
  // These operations write only the independent correction journal.
