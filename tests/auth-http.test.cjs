@@ -162,3 +162,32 @@ test('HTTP corrections : activation indépendante, routes Admin, compte et origi
   return {ok:true,status:200,[action==='propose'?'proposal':'decision']:{id:'fixture',publishable:false},internal:'not-exposed'};
  }});
 });
+
+test('HTTP publication corrigée : autorisation distincte des corrections, Admin uniquement',async()=>{
+ const path='/api/admin/terrain/corrections/publish',headers={Cookie:'__Host-jsb-admin='+adminToken};
+ const input={baseVersion:'v1',expectedGeneration:'1',targetVersion:'v2',proposalIds:['fixture'],expectedHash:'f'.repeat(64),confirmed:true,confirmationVersion:'v2',reviewConfirmed:true};
+ const body={expectedAccount:'admin-a',input},publication={discipline:'taiso',version:'v2',previousVersion:'v1',hash:input.expectedHash,count:2,generation:'2',correctionCount:1};
+ let calls=0;
+ const terrainCorrection=async()=>{throw Error('wrong handler');};
+ await fixture('admin',async({request})=>{
+  assert.equal((await request(path,{method:'POST',headers,body})).status,404);
+  assert.equal((await request('/api/session',{headers})).body.terrainPublication,undefined);
+ },{terrainCorrection});
+ await fixture('public',async({request})=>{
+  assert.equal((await request(path,{method:'POST',headers:{Cookie:'__Host-jsb-public='+tokenA},body})).status,404);
+  assert.equal((await request('/api/session',{headers:{Cookie:'__Host-jsb-public='+tokenA}})).body.terrainPublication,undefined);
+ });
+ await fixture('admin',async({request})=>{
+  assert.equal((await request('/api/session',{headers})).body.terrainPublication,true);
+  assert.equal((await request(path,{method:'POST',body})).status,401);
+  assert.equal((await request(path,{method:'POST',headers:{...headers,Origin:'https://other.example'},body})).status,403);
+  assert.equal((await request(path,{method:'POST',headers,body:{...body,expectedAccount:'another'}})).status,409);
+  assert.equal((await request(path,{method:'POST',headers,body:{...body,extra:'private'}})).status,400);
+  assert.equal(calls,0);
+  const result=await request(path,{method:'POST',headers,body});
+  assert.equal(result.status,200);assert.deepEqual(result.body,{ok:true,publication});assert.equal(calls,1);
+ },{terrainCorrection,terrainPublication:async(actor,received)=>{
+  calls++;assert.equal(actor.role,'admin');assert.deepEqual(received,input);
+  return {ok:true,status:200,publication,canonical:'not exposed'};
+ }});
+});
