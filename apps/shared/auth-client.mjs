@@ -144,7 +144,7 @@ export function createAuthClient({origin,fetchImpl,locks,allowedRoles}={}){
   });
  }
  async function terrainCorrection(expectedAccount,action,input){
-  if(roles.size!==1||!roles.has('admin')||!['propose','decide','history'].includes(action)||typeof expectedAccount!=='string'||!expectedAccount)throw TypeError('Correction administrative invalide');
+  if(roles.size!==1||!roles.has('admin')||!['propose','decide','history','approved','preview'].includes(action)||typeof expectedAccount!=='string'||!expectedAccount)throw TypeError('Correction administrative invalide');
   return exclusive(async()=>{
    const before=await session();
    if(before.state!=='signed-in'||before.account.id!==expectedAccount||before.account.role!=='admin')return {state:'account-changed'};
@@ -157,10 +157,15 @@ export function createAuthClient({origin,fetchImpl,locks,allowedRoles}={}){
    if(r.status===400)return {state:'invalid'};
    if([403,404].includes(r.status))return {state:'unavailable'};
    if(r.status!==200)throw Error('Correction non confirmée');
-   const key=action==='history'?'history':action==='propose'?'proposal':'decision',value=r.data[key];
+   const key={history:'history',propose:'proposal',decide:'decision',approved:'approved',preview:'preview'}[action],value=r.data[key];
    if(!value||value.publishable!==false)throw Error('Réponse de correction invalide');
    if(action==='history'){
     if(value.version!==input.version||value.reference!==input.reference||value.offset!==input.offset||!Array.isArray(value.items)||value.items.length>30)throw Error('Historique invalide');
+   }else if(action==='approved'){
+    if(value.offset!==input.offset||!Array.isArray(value.items)||value.items.length>30||typeof value.hasMore!=='boolean'||!Number.isSafeInteger(value.count)||value.count<0||
+       !(value.baseVersion===null&&value.generation===null&&value.count===0&&value.items.length===0||typeof value.baseVersion==='string'&&typeof value.generation==='string'&&/^[1-9][0-9]{0,18}$/.test(value.generation)))throw Error('Liste approuvée invalide');
+   }else if(action==='preview'){
+    if(value.schema!=='JSB-CORRECTION-PREVIEW-1'||value.baseVersion!==input.baseVersion||value.targetVersion!==input.targetVersion||value.generation!==input.expectedGeneration||!Number.isSafeInteger(value.count)||value.count<1||!/^[a-f0-9]{64}$/.test(value.hash)||value.structuralValidation!==true||value.scientificValidation!==false||!Array.isArray(value.changes)||value.changes.length!==input.proposalIds.length||new Set(value.changes.map(c=>c.id)).size!==input.proposalIds.length||value.changes.some(c=>!input.proposalIds.includes(c.id)))throw Error('Simulation incohérente');
    }else if(value.id!==input.id||value.state!==(action==='propose'?'pending-review':input.decision))throw Error('Décision incohérente');
    return {state:'ready',[key]:value};
   });
