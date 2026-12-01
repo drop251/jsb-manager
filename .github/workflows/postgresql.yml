@@ -161,6 +161,7 @@ jobs:
           test "$(psql -X -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM jsb_terrain.reports')" = 0
           test "$(psql -X -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM jsb_terrain.correction_proposals')" = 0
           test "$(psql -X -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM jsb_terrain.correction_decisions')" = 0
+          test "$(psql -X -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM jsb_terrain.correction_release_items')" = 0
 
       - name: Tester le runtime HTTP et MFA avec PostgreSQL réel
         env:
