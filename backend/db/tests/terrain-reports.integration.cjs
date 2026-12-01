@@ -172,6 +172,9 @@ test('Simulation PostgreSQL compl√®te : catalogue conforme, corrections approuv√
   const scope={...input,hash:result.preview.hash};
   const publishInput={...input,expectedHash:scope.hash,confirmed:true,confirmationVersion:targetVersion,reviewConfirmed:true};
   const publisher=createTerrainReportStore(pool,{publicationScope:scope});
+  assert.equal(result.preview.publicationAuthorized,false);
+  assert.equal((await publisher.previewCorrections(admin,session,input)).preview.publicationAuthorized,true);
+  assert.equal((await publisher.previewCorrections(admin,session,{...input,targetVersion:'terrain-ci-other-target'})).preview.publicationAuthorized,false);
   assert.equal((await store.publishCorrections(admin,session,publishInput)).status,403);
   assert.equal((await publisher.publishCorrections({...admin,role:'coach'},session,publishInput)).status,403);
   assert.equal((await publisher.publishCorrections(admin,randomBytes(32).toString('hex'),publishInput)).status,401);
