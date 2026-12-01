@@ -22,7 +22,7 @@ export function createAuthClient({origin,fetchImpl,locks,allowedRoles}={}){
   const r=await request('/api/session');
   if(r.status===401)return Object.freeze({state:'signed-out'});
   if(r.status!==200)throw Error('Session indisponible');
-  return Object.freeze({state:'signed-in',account:account(r.data.account),...(r.data.terrainReports===true?{terrainReports:true}:{}),...(r.data.terrainCorrections===true?{terrainCorrections:true}:{}),...(r.data.terrainPublication===true?{terrainPublication:true}:{})});
+  return Object.freeze({state:'signed-in',account:account(r.data.account),...(r.data.terrainReports===true?{terrainReports:true}:{}),...(r.data.terrainCorrections===true?{terrainCorrections:true}:{}),...(r.data.terrainPublication===true?{terrainPublication:true}:{}),...(r.data.terrainSafety===true?{terrainSafety:true}:{})});
  }
  // Web Locks serialize cooperating tabs on this origin. Unsupported browsers
  // must not silently bypass the lock. Server-side race protection is still required.
@@ -143,6 +143,28 @@ export function createAuthClient({origin,fetchImpl,locks,allowedRoles}={}){
    return {state:'ready',receipt:r.data.receipt};
   });
  }
+ async function terrainSafety(expectedAccount,action,input){
+  if(roles.size!==1||!roles.has('admin')||!['list','maintain'].includes(action)||typeof expectedAccount!=='string'||!expectedAccount)throw TypeError('Revue sécurité administrative invalide');
+  return exclusive(async()=>{
+   const before=await session();
+   if(before.state!=='signed-in'||before.account.id!==expectedAccount||before.account.role!=='admin')return {state:'account-changed'};
+   if(before.terrainSafety!==true)return {state:'unavailable'};
+   const r=await request('/api/admin/terrain/safety/'+action,{expectedAccount,input});
+   const after=await session();
+   if(after.state!=='signed-in'||after.account.id!==expectedAccount||after.account.role!=='admin')return {state:'account-changed'};
+   if(r.status===429)return {state:'rate-limited'};
+   if(r.status===409)return {state:'conflict'};
+   if(r.status===400)return {state:'invalid'};
+   if([403,404].includes(r.status))return {state:'unavailable'};
+   if(r.status!==200)throw Error('Revue de sécurité non confirmée');
+   const key=action==='list'?'safety':'review',v=r.data[key];
+   if(!v||v.publishable!==false)throw Error('Réponse sécurité invalide');
+   if(action==='list'){
+    if(v.offset!==input.offset||typeof v.hasMore!=='boolean'||!Array.isArray(v.items)||v.items.length>30||v.items.some(i=>typeof i.name!=='string'||typeof i.version!=='string'||typeof i.reference!=='string'||!Number.isSafeInteger(i.revision)||i.revision<1||!['review-required','hold-maintained'].includes(i.state)||!(i.reason===null||typeof i.reason==='string')))throw Error('Registre sécurité invalide');
+   }else if(v.version!==input.version||v.reference!==input.reference||v.revision!==input.revision||v.state!=='hold-maintained')throw Error('Décision sécurité incohérente');
+   return {state:'ready',[key]:v};
+  });
+ }
  async function terrainCorrection(expectedAccount,action,input){
   if(roles.size!==1||!roles.has('admin')||!['propose','decide','history','approved','preview','publish'].includes(action)||typeof expectedAccount!=='string'||!expectedAccount)throw TypeError('Correction administrative invalide');
   return exclusive(async()=>{
@@ -172,7 +194,7 @@ export function createAuthClient({origin,fetchImpl,locks,allowedRoles}={}){
    return {state:'ready',[key]:value};
   });
  }
- const api={session,login,logout,catalogue,searchCatalogue,exerciseDetail,legalDocuments,legalAction,terrainAction,...(roles.size===1&&roles.has('admin')?{terrainCorrection}:{})};
+ const api={session,login,logout,catalogue,searchCatalogue,exerciseDetail,legalDocuments,legalAction,terrainAction,...(roles.size===1&&roles.has('admin')?{terrainCorrection,terrainSafety}:{})};
  if(roles.size===2&&roles.has('coach')&&roles.has('individual')){
   async function taisoCandidates({version,generation,criteria}={}){
    const r=await request('/api/generator/taiso/candidates',{version,generation,criteria});
