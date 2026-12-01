@@ -831,7 +831,9 @@ function renderWorkspace(){
         previewResult.append(element('h5','Version candidate : '+p.targetVersion),element('p','Catalogue complet : '+p.count+' exercices · '+modified+' concernés par les corrections · '+(p.count-modified)+' inchangés.'),element('p','Empreinte SHA-256 : '+p.hash));
         for(const c of p.changes){const card=element('article');card.className='workspace-detail';card.append(element('strong',c.reference+' · '+(fieldLabels[c.field]||c.field)),element('p','Avant : '+(c.beforeValue??'Champ absent')),element('p','Après : '+c.afterValue));if(c.field==='dosage')card.append(element('p','Paramètres avant : '+formatDosage(c.beforeDosage)),element('p','Paramètres après : '+formatDosage(c.afterDosage)));previewResult.append(card);}
         previewResult.append(element('p','Simulation en lecture seule. La conformité structurelle ne constitue pas une validation scientifique.'));
-        if(session?.terrainPublication!==true||p.publicationAuthorized!==true){
+        if(p.safetyHold){
+         previewResult.append(element('p','Publication bloquée : un signalement d’interruption concerne un exercice conservé dans le catalogue. Une revue de sécurité distincte est nécessaire.'));
+        }else if(session?.terrainPublication!==true||p.publicationAuthorized!==true){
          previewResult.append(element('p','Publication verrouillée : aucune autorisation serveur correspondant à cette simulation.'));
         }else{
          const final=element('section');final.className='workspace-detail';
