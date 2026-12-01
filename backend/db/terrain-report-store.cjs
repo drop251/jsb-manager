@@ -1,4 +1,5 @@
 'use strict';
+const {createHash}=require('node:crypto');
 const {validateTerrainReport}=require('../../core/terrain-report-contract.cjs');
 const {evaluateExercise}=require('../../core/pedagogical-review.cjs');
 const {describeEvidence}=require('../../core/science-source-registry.cjs');
@@ -6,6 +7,17 @@ const fail=status=>({ok:false,status});
 const idPattern=/^[a-f0-9]{32}$/;
 const hashPattern=/^[a-f0-9]{64}$/;
 const clock="floor(extract(epoch FROM clock_timestamp())*1000)::bigint";
+const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
+const versionPattern=/^[A-Za-z0-9_.-]{1,80}$/;
+const referencePattern=/^JSB-TAISO-[A-Z0-9][A-Z0-9_-]{0,59}$/;
+const correctionFields=new Set(['executionDescription','safety','dosage','successCriteria','easier','harder','accessibility','restrictions','objective']);
+const validText=(v,max)=>typeof v==='string'&&v.trim().length>0&&v===v.trim()&&v.length<=max&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(v);
+const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
+const validKey=(v,re)=>typeof v==='string'&&re.test(v);
+const digest=e=>createHash('sha256').update(JSON.stringify([e.discipline,e.version,e.reference,e.name,e.family,e.details])).digest('hex');
+const exerciseSql=`SELECT e.discipline,e.version,e.reference,e.name,e.family,e.pedagogical_details AS details
+ FROM jsb_catalogue.exercises e JOIN jsb_catalogue.publications p USING(discipline,version)`;
+
 const columns=['discipline','catalogue_version','reference','subgroup','level','participants','successful','sets','effort_seconds','repetitions','quality','difficulty','safety','suggestion'];
 const values=r=>[r.discipline,r.version,r.reference,r.group,r.level,r.participants,r.successful,r.sets,r.effortSeconds,r.repetitions,r.quality,r.difficulty,r.safety,r.suggestion];
 // Caller must authenticate the session and enforce origin/CSRF, rate limits and
@@ -79,9 +91,73 @@ function createTerrainReportStore(pool){
    if(!evaluated.ok)return evaluated;
    const sources=evaluated.assessment.evidence.sourceIds.map(id=>describeEvidence(actor,id).source);
    const {name,family}=exercise.rows[0];
-   return {ok:true,status:200,dossier:{name,family,assessment:evaluated.assessment,sources}};
+   return {ok:true,status:200,dossier:{name,family,baseHash:digest(exercise.rows[0]),assessment:evaluated.assessment,sources}};
   });
  }
- return Object.freeze({submit,review,dossier});
+ // These operations write only the independent correction journal.
+ // They deliberately cannot approve a catalogue release or certify evidence.
+ async function proposeCorrection(actor,sessionHash,input){
+  if(!actor||actor.role!=='admin')return fail(403);
+  if(!exact(input,['id','version','reference','baseHash','field','afterValue','reason','evidence','confirmed'])||
+    input.confirmed!==true||!validKey(input.id,uuid)||!validKey(input.version,versionPattern)||!validKey(input.reference,referencePattern)||
+    !validKey(input.baseHash,hashPattern)||!correctionFields.has(input.field)||!validText(input.afterValue,1800)||!validText(input.reason,1000)||
+    !Array.isArray(input.evidence)||input.evidence.length>9)return fail(400);
+  const seen=new Set(),evidence=[];
+  for(const entry of input.evidence){
+   if(!exact(entry,['sourceId','locator','rationale','relation'])||typeof entry.sourceId!=='string'||seen.has(entry.sourceId)||
+      !validText(entry.locator,300)||!validText(entry.rationale,700)||!['direct','indirect','contradictory','context'].includes(entry.relation))return fail(400);
+   const found=describeEvidence(actor,entry.sourceId);if(!found.ok)return fail(400);
+   seen.add(entry.sourceId);evidence.push({sourceId:entry.sourceId,url:found.source.url,locator:entry.locator,rationale:entry.rationale,relation:entry.relation,assessment:'admin-assertion-not-independently-verified'});
+  }
+  return execute(actor,sessionHash,'admin',async client=>{
+   const base=await client.query(exerciseSql+` JOIN jsb_catalogue.current_release c ON c.discipline=e.discipline AND c.version=e.version
+    WHERE e.discipline='taiso' AND e.version=$1 AND e.reference=$2 FOR SHARE OF c`,[input.version,input.reference]);
+   if(base.rowCount!==1||digest(base.rows[0])!==input.baseHash)return fail(409);
+   const details=base.rows[0].details;
+   if(!details||typeof details!=='object'||Array.isArray(details))return fail(409);
+   const before=details[input.field]??null;
+   if((before!==null&&typeof before!=='string')||before===input.afterValue)return fail(400);
+   const row=await client.query(`INSERT INTO jsb_terrain.correction_proposals
+    (id,discipline,catalogue_version,reference,base_hash,field,before_value,after_value,reason,evidence,actor_id,created_at)
+    VALUES ($1,'taiso',$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,${clock})
+    ON CONFLICT(id) DO NOTHING RETURNING id::text AS id`,
+    [input.id,input.version,input.reference,input.baseHash,input.field,before,input.afterValue,input.reason,JSON.stringify(evidence),actor.id]);
+   if(row.rowCount!==1)return fail(409);
+   return {ok:true,status:200,proposal:{id:row.rows[0].id,state:'pending-review',publishable:false}};
+  });
+ }
+ async function decideCorrection(actor,sessionHash,input){
+  if(!actor||actor.role!=='admin')return fail(403);
+  if(!exact(input,['id','decision','reason','confirmed'])||!validKey(input.id,uuid)||input.confirmed!==true||
+    !['approve-for-review','reject'].includes(input.decision)||!validText(input.reason,1000))return fail(400);
+  return execute(actor,sessionHash,'admin',async client=>{
+   const proposal=await client.query('SELECT catalogue_version AS version,reference,base_hash FROM jsb_terrain.correction_proposals WHERE id=$1 FOR UPDATE',[input.id]);
+   if(proposal.rowCount!==1)return fail(409);
+   const p=proposal.rows[0];
+   if(input.decision==='approve-for-review'){
+    const base=await client.query(exerciseSql+` JOIN jsb_catalogue.current_release c ON c.discipline=e.discipline AND c.version=e.version
+     WHERE e.discipline='taiso' AND e.version=$1 AND e.reference=$2 FOR SHARE OF c`,[p.version,p.reference]);
+    if(base.rowCount!==1||digest(base.rows[0])!==p.base_hash)return fail(409);
+   }
+   const row=await client.query(`INSERT INTO jsb_terrain.correction_decisions(proposal_id,decision,reason,actor_id,decided_at)
+    VALUES ($1,$2,$3,$4,${clock}) ON CONFLICT(proposal_id) DO NOTHING RETURNING proposal_id::text AS id`,[input.id,input.decision,input.reason,actor.id]);
+   if(row.rowCount!==1)return fail(409);
+   return {ok:true,status:200,decision:{id:row.rows[0].id,state:input.decision,publishable:false}};
+  });
+ }
+ async function correctionHistory(actor,sessionHash,{version,reference,offset=0}={}){
+  if(!actor||actor.role!=='admin')return fail(403);
+  if(!validKey(version,versionPattern)||!validKey(reference,referencePattern)||!Number.isSafeInteger(offset)||offset<0||offset>100000)return fail(400);
+  return execute(actor,sessionHash,'admin',async client=>{
+   const rows=await client.query(`SELECT p.id::text AS id,p.field,p.before_value AS "beforeValue",p.after_value AS "afterValue",
+    p.reason,p.evidence,p.actor_id AS "proposedBy",p.created_at AS "createdAt",
+    d.decision,d.reason AS "decisionReason",d.actor_id AS "decidedBy",d.decided_at AS "decidedAt"
+    FROM jsb_terrain.correction_proposals p LEFT JOIN jsb_terrain.correction_decisions d ON d.proposal_id=p.id
+    WHERE p.discipline='taiso' AND p.catalogue_version=$1 AND p.reference=$2
+    ORDER BY p.created_at DESC,p.id LIMIT 30 OFFSET $3`,[version,reference,offset]);
+   return {ok:true,status:200,history:{version,reference,offset,items:rows.rows,publishable:false}};
+  });
+ }
+ return Object.freeze({submit,review,dossier,proposeCorrection,decideCorrection,correctionHistory});
 }
 module.exports=Object.freeze({createTerrainReportStore});
