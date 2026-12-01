@@ -5,6 +5,7 @@ const {analyzeCatalogueImport}=require('../../core/catalogue-import.cjs');
 const {validateTerrainReport}=require('../../core/terrain-report-contract.cjs');
 const {validateDosageBundle,dosageFromDetails}=require('../../core/correction-dosage.cjs');
 const {evaluateExercise}=require('../../core/pedagogical-review.cjs');
+const {prepareSafetyReassessment}=require('../../core/safety-reassessment.cjs');
 const {describeEvidence}=require('../../core/science-source-registry.cjs');
 const fail=status=>({ok:false,status});
 const idPattern=/^[a-f0-9]{32}$/;
@@ -224,7 +225,7 @@ function createTerrainReportStore(pool,{publicationScope}={}){
   return result.rows[0].held;
  }
  // The same server-side reconstruction is used for preview and publication.
- async function loadCandidate(actor,client,input){
+ async function loadCandidateInput(client,input){
    const base=await client.query(`SELECT c.version,c.generation::text AS generation,p.exercise_count
     FROM jsb_catalogue.current_release c JOIN jsb_catalogue.publications p USING(discipline,version)
     WHERE c.discipline='taiso' FOR SHARE OF c`);
@@ -237,8 +238,48 @@ function createTerrainReportStore(pool,{publicationScope}={}){
     FROM jsb_terrain.correction_proposals p JOIN jsb_terrain.correction_decisions d ON d.proposal_id=p.id
     WHERE p.id=ANY($1::uuid[]) ORDER BY p.id`,[input.proposalIds]);
    if(proposals.rowCount!==input.proposalIds.length)return fail(409);
-   const checked=prepareCorrectionCandidate(actor,{baseVersion:input.baseVersion,targetVersion:input.targetVersion,baseCount:base.rows[0].exercise_count,exercises:exercises.rows,proposals:proposals.rows});
-   return checked;
+   return {ok:true,selection:{baseVersion:input.baseVersion,targetVersion:input.targetVersion,baseCount:base.rows[0].exercise_count,exercises:exercises.rows,proposals:proposals.rows}};
+ }
+ async function loadCandidate(actor,client,input){
+  const loaded=await loadCandidateInput(client,input);
+  return loaded.ok?prepareCorrectionCandidate(actor,loaded.selection):loaded;
+ }
+ async function saveSafetyReassessment(actor,sessionHash,input){
+  if(!actor||actor.role!=='admin')return fail(403);
+  if(!exact(input,['id','version','reference','selection','review'])||!validKey(input.id,uuid)||!validKey(input.version,versionPattern)||!validKey(input.reference,referencePattern)||!validSelection(input.selection)||!input.review||typeof input.review!=='object'||Array.isArray(input.review)||Buffer.byteLength(JSON.stringify(input.review),'utf8')>48000)return fail(400);
+  return execute(actor,sessionHash,'admin',async client=>{
+   const held=await client.query("SELECT revision FROM jsb_terrain.safety_holds WHERE discipline='taiso' AND catalogue_version=$1 AND reference=$2 FOR UPDATE",[input.version,input.reference]);
+   if(held.rowCount!==1)return fail(409);
+   const loaded=await loadCandidateInput(client,input.selection);
+   if(!loaded.ok)return loaded;
+   const result=prepareSafetyReassessment(actor,{hold:{version:input.version,reference:input.reference,revision:held.rows[0].revision},selection:loaded.selection,review:input.review});
+   if(!result.ok)return result;
+   const dossier=result.reassessment;
+   // Only server-derived candidate fields and reviewed, bounded assertions are stored.
+   const serialized=JSON.stringify(dossier);
+   if(Buffer.byteLength(serialized,'utf8')>60000)return fail(400);
+   const inserted=await client.query(`INSERT INTO jsb_terrain.safety_reassessments
+    (id,discipline,catalogue_version,reference,hold_revision,base_version,generation,target_version,candidate_hash,proposal_ids,dossier,actor_id,created_at)
+    VALUES($1,'taiso',$2,$3,$4,$5,$6,$7,$8,$9::uuid[],$10::jsonb,$11,${clock}) ON CONFLICT(id) DO NOTHING`,
+    [input.id,input.version,input.reference,held.rows[0].revision,input.selection.baseVersion,input.selection.expectedGeneration,input.selection.targetVersion,dossier.candidateHash,[...input.selection.proposalIds].sort(),serialized,actor.id]);
+   if(inserted.rowCount!==1)return fail(409);
+   return {ok:true,status:200,reassessment:{id:input.id,...dossier,generation:input.selection.expectedGeneration}};
+  },{publicationLock:true});
+ }
+ async function safetyReassessmentHistory(actor,sessionHash,input){
+  if(!actor||actor.role!=='admin')return fail(403);
+  if(!exact(input,['version','reference','offset'])||!validKey(input.version,versionPattern)||!validKey(input.reference,referencePattern)||!Number.isSafeInteger(input.offset)||input.offset<0||input.offset>100000)return fail(400);
+  return execute(actor,sessionHash,'admin',async client=>{
+   const held=await client.query("SELECT revision FROM jsb_terrain.safety_holds WHERE discipline='taiso' AND catalogue_version=$1 AND reference=$2",[input.version,input.reference]);
+   if(held.rowCount!==1)return fail(409);
+   const result=await client.query(`SELECT a.id::text AS id,a.hold_revision AS revision,a.base_version AS "baseVersion",a.generation::text AS generation,a.target_version AS "targetVersion",a.candidate_hash AS "candidateHash",a.dossier,a.actor_id AS "reviewedBy",a.created_at::text AS "createdAt",
+    (a.hold_revision=h.revision AND c.version=a.base_version AND c.generation=a.generation AND NOT EXISTS(SELECT 1 FROM jsb_catalogue.releases r WHERE r.discipline=a.discipline AND r.version=a.target_version)) IS TRUE AS current
+    FROM jsb_terrain.safety_reassessments a JOIN jsb_terrain.safety_holds h ON h.discipline=a.discipline AND h.catalogue_version=a.catalogue_version AND h.reference=a.reference
+    LEFT JOIN jsb_catalogue.current_release c ON c.discipline=a.discipline
+    WHERE a.discipline='taiso' AND a.catalogue_version=$1 AND a.reference=$2
+    ORDER BY a.created_at DESC,a.id LIMIT 11 OFFSET $3`,[input.version,input.reference,input.offset]);
+   return {ok:true,status:200,history:{version:input.version,reference:input.reference,offset:input.offset,items:result.rows.slice(0,10),hasMore:result.rowCount>10,holdRevision:held.rows[0].revision,publishable:false}};
+  });
  }
  async function previewCorrections(actor,sessionHash,input){
   if(!actor||actor.role!=='admin')return fail(403);
@@ -305,6 +346,6 @@ function createTerrainReportStore(pool,{publicationScope}={}){
     items:rows.rows.slice(0,30),hasMore:rows.rowCount>30,publishable:false}};
   });
  }
- return Object.freeze({submit,review,dossier,proposeCorrection,decideCorrection,correctionHistory,previewCorrections,approvedCorrections,publishCorrections,reviewSafety,listSafety});
+ return Object.freeze({submit,review,dossier,proposeCorrection,decideCorrection,correctionHistory,previewCorrections,approvedCorrections,publishCorrections,reviewSafety,listSafety,saveSafetyReassessment,safetyReassessmentHistory});
 }
 module.exports=Object.freeze({createTerrainReportStore});
