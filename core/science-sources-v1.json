@@ -1,0 +1,173 @@
+{
+  "schema": "JSB-SCIENCE-SOURCES-1",
+  "verifiedOn": "2026-12-01",
+  "status": "initial-screening",
+  "scope": "taiso-adult-first",
+  "sources": [
+    {
+      "id": "ACSM-RT-2026",
+      "year": 2026,
+      "author": "ACSM / Currier et al.",
+      "type": "overview-of-reviews",
+      "url": "https://doi.org/10.1249/MSS.0000000000003897",
+      "pmid": "41843416",
+      "topics": [
+        "strength",
+        "power",
+        "hypertrophy",
+        "dosage"
+      ],
+      "population": "Adultes sains de 18 ans et plus",
+      "finding": "Le renforcement progressif améliore plusieurs qualités musculaires et fonctionnelles.",
+      "limitation": "Interventions d'au moins six semaines ; ne valide ni une fiche isolée, ni une prescription pédiatrique, ni la prise en charge d'une pathologie.",
+      "assessment": "pending-critical-appraisal",
+      "verification": "bibliographic-and-summary",
+      "exerciseValidation": false
+    },
+    {
+      "id": "WHO-PA-2020",
+      "year": 2020,
+      "author": "Organisation mondiale de la santé",
+      "type": "guideline",
+      "url": "https://www.who.int/publications-detail-redirect/9789240015128",
+      "topics": [
+        "activity",
+        "strength",
+        "balance",
+        "dosage"
+      ],
+      "population": "Enfants, adolescents, adultes et personnes âgées ; recommandations distinctes selon les publics",
+      "finding": "Les recommandations définissent les volumes d'activité à l'échelle de la population.",
+      "limitation": "Ne prescrit pas les séries et répétitions d'un exercice individuel.",
+      "assessment": "pending-critical-appraisal",
+      "verification": "bibliographic-and-summary",
+      "exerciseValidation": false
+    },
+    {
+      "id": "CERT-2016",
+      "year": 2016,
+      "author": "Slade et al.",
+      "type": "reporting-guideline",
+      "url": "https://doi.org/10.1136/bjsports-2016-096651",
+      "pmid": "27707738",
+      "topics": [
+        "reporting",
+        "execution",
+        "dosage",
+        "progression"
+      ],
+      "population": "Description des interventions d'exercice dans la recherche",
+      "finding": "Le CERT fournit seize éléments minimaux pour rendre les programmes d'exercice reproductibles.",
+      "limitation": "La complétude documentaire ne prouve ni l'efficacité ni la sécurité.",
+      "assessment": "pending-critical-appraisal",
+      "verification": "bibliographic-and-summary",
+      "exerciseValidation": false
+    },
+    {
+      "id": "STRETCH-2025",
+      "year": 2025,
+      "author": "Konrad et al.",
+      "type": "expert-consensus",
+      "url": "https://doi.org/10.1016/j.jshs.2025.101067",
+      "pmid": "40513717",
+      "topics": [
+        "mobility",
+        "stretching"
+      ],
+      "population": "Recommandations d'experts en contextes sportifs et cliniques",
+      "finding": "Les étirements peuvent améliorer l'amplitude articulaire à court et long terme ; d'autres méthodes existent.",
+      "limitation": "Le consensus ne permet pas de déduire une prévention universelle des blessures ou un dosage unique.",
+      "assessment": "pending-critical-appraisal",
+      "verification": "bibliographic-and-summary",
+      "exerciseValidation": false
+    },
+    {
+      "id": "FALLS-2020",
+      "year": 2020,
+      "author": "Sherrington et al.",
+      "type": "systematic-review",
+      "url": "https://doi.org/10.1186/s12966-020-01041-3",
+      "pmid": "33239019",
+      "topics": [
+        "balance",
+        "functional",
+        "strength"
+      ],
+      "population": "Personnes vivant à domicile âgées de 60 ans et plus dans les essais",
+      "finding": "Les programmes d'équilibre et fonctionnels réduisent le taux de chutes dans la population étudiée.",
+      "limitation": "L'effet des programmes principalement constitués de renforcement reste incertain pour cet objectif ; ne valide aucun exercice isolé.",
+      "assessment": "pending-critical-appraisal",
+      "verification": "bibliographic-and-summary",
+      "exerciseValidation": false
+    },
+    {
+      "id": "INJURY-2018",
+      "year": 2018,
+      "author": "Lauersen et al.",
+      "type": "systematic-review",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/30131332/",
+      "pmid": "30131332",
+      "topics": [
+        "strength",
+        "injury-prevention"
+      ],
+      "population": "Sportifs inclus dans les essais de prévention",
+      "finding": "Des programmes de renforcement peuvent contribuer à la prévention des blessures sportives.",
+      "limitation": "Ne démontre pas l'absence de risque de toute variante ou l'efficacité dans tous les publics.",
+      "assessment": "pending-critical-appraisal",
+      "verification": "bibliographic-and-summary",
+      "exerciseValidation": false
+    },
+    {
+      "id": "SRPE-2017",
+      "year": 2017,
+      "author": "Haddad et al.",
+      "type": "literature-review",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/29163016/",
+      "pmid": "29163016",
+      "topics": [
+        "monitoring"
+      ],
+      "population": "Contextes d'entraînement étudiés dans la littérature sportive",
+      "finding": "Le session-RPE est un outil de suivi de charge interne associant durée et effort perçu.",
+      "limitation": "Ne remplace ni une mesure de qualité technique ni une évaluation de sécurité ; distinguer ressenti du pratiquant et estimation du coach.",
+      "assessment": "pending-critical-appraisal",
+      "verification": "bibliographic-and-summary",
+      "exerciseValidation": false
+    },
+    {
+      "id": "YOUTH-RT-2014",
+      "year": 2014,
+      "author": "Lloyd et al.",
+      "type": "expert-consensus",
+      "url": "https://doi.org/10.1136/bjsports-2013-092952",
+      "pmid": "24055781",
+      "topics": [
+        "youth",
+        "strength"
+      ],
+      "population": "Enfants et adolescents",
+      "finding": "Le consensus traite du renforcement adapté aux jeunes.",
+      "limitation": "Source de contexte à réexaminer avant extension pédiatrique ; hors périmètre de validation Taïso adulte initial.",
+      "assessment": "pending-critical-appraisal",
+      "verification": "bibliographic-and-summary",
+      "exerciseValidation": false
+    },
+    {
+      "id": "GRADE-2025",
+      "year": 2025,
+      "author": "Core GRADE",
+      "type": "methodology",
+      "url": "https://www.bmj.com/content/389/bmj-2024-081903",
+      "topics": [
+        "evidence-method"
+      ],
+      "population": "Évaluation des preuves relatives aux effets d'une intervention",
+      "finding": "La certitude dépend notamment des biais, de l'incohérence, de l'indirectness, de l'imprécision et du biais de publication.",
+      "limitation": "La certitude s'évalue pour un résultat et un ensemble de preuves ; pas de note automatique attribuée à chaque article.",
+      "assessment": "pending-critical-appraisal",
+      "verification": "bibliographic-and-summary",
+      "exerciseValidation": false
+    }
+  ]
+}
