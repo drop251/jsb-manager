@@ -164,6 +164,7 @@ jobs:
           test "$(psql -X -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM jsb_terrain.correction_release_items')" = 0
           test "$(psql -X -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM jsb_terrain.safety_holds')" = 0
           test "$(psql -X -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM jsb_terrain.safety_reviews')" = 0
+          test "$(psql -X -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM jsb_terrain.safety_reassessments')" = 0
           test "$(psql -X -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM jsb_terrain.erased_submissions')" = 0
 
       - name: Tester le runtime HTTP et MFA avec PostgreSQL réel
@@ -225,7 +226,7 @@ jobs:
           JSB_VISUAL_ARTIFACTS="$RUNNER_TEMP/jsb-manager-visual" JSB_XLSX_PYTHON="$(command -v python)" node --test backend/db/tests/auth-browser.integration.cjs
           node --test backend/db/tests/taiso-offline-browser.integration.cjs
           node --test backend/db/tests/terrain-browser.integration.cjs
-          for table in reports erased_submissions correction_proposals correction_decisions correction_release_items safety_holds safety_reviews; do
+          for table in reports erased_submissions correction_proposals correction_decisions correction_release_items safety_holds safety_reviews safety_reassessments; do
             test "$(psql -X -At -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM jsb_terrain.$table")" = 0
           done
           test "$(psql -X -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM jsb_private.taiso_drafts')" = 0
@@ -267,7 +268,7 @@ jobs:
             psql -X -v ON_ERROR_STOP=1 -c "INSERT INTO jsb_deploy.migrations(name,sha256) VALUES ('$name','$sha')"
           done
           test "$(psql -X -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM jsb_deploy.migrations')" = 11
-          node -e 'const {Pool}=require("pg");const {migrate}=require("./scripts/render-preprod-migrate.cjs");const p=new Pool();(async()=>{try{await Promise.all([migrate(p),migrate(p)]);await migrate(p);const r=await p.query("SELECT count(*)::int AS n FROM jsb_deploy.migrations");if(r.rows[0].n!==17)throw Error("Registre partagé invalide");await p.query("SELECT id FROM jsb_terrain.reports WHERE false");await p.query("SELECT proposal_id FROM jsb_terrain.correction_release_items WHERE false");await p.query("SELECT submission_id FROM jsb_terrain.erased_submissions WHERE false");await p.query("SELECT before_dosage,after_dosage FROM jsb_terrain.correction_proposals WHERE false");await p.query("SELECT revision FROM jsb_terrain.safety_holds WHERE false");await p.query("SELECT hold_revision FROM jsb_terrain.safety_reviews WHERE false");}finally{await p.end();}})().catch(e=>{console.error(e);process.exitCode=1;})'
+          node -e 'const {Pool}=require("pg");const {migrate}=require("./scripts/render-preprod-migrate.cjs");const p=new Pool();(async()=>{try{await Promise.all([migrate(p),migrate(p)]);await migrate(p);const r=await p.query("SELECT count(*)::int AS n FROM jsb_deploy.migrations");if(r.rows[0].n!==18)throw Error("Registre partagé invalide");await p.query("SELECT id FROM jsb_terrain.reports WHERE false");await p.query("SELECT proposal_id FROM jsb_terrain.correction_release_items WHERE false");await p.query("SELECT submission_id FROM jsb_terrain.erased_submissions WHERE false");await p.query("SELECT before_dosage,after_dosage FROM jsb_terrain.correction_proposals WHERE false");await p.query("SELECT revision FROM jsb_terrain.safety_holds WHERE false");await p.query("SELECT hold_revision FROM jsb_terrain.safety_reviews WHERE false");await p.query("SELECT dossier FROM jsb_terrain.safety_reassessments WHERE false");}finally{await p.end();}})().catch(e=>{console.error(e);process.exitCode=1;})'
           node -e 'const {Pool}=require("pg");const {migrateAdmin}=require("./scripts/render-preprod-admin-migrate.cjs");const p=new Pool();(async()=>{try{await migrateAdmin(p,{database:"jsb_preprod"});await migrateAdmin(p,{database:"jsb_preprod"});const r=await p.query("SELECT count(*)::int AS n FROM jsb_deploy.admin_migrations");if(r.rows[0].n!==1)throw Error("Registre Admin invalide");}finally{await p.end();}})().catch(e=>{console.error(e);process.exitCode=1;})'
           node --test backend/db/tests/bootstrap-admin.integration.cjs
           node --test backend/db/tests/render-test-pair.integration.cjs
