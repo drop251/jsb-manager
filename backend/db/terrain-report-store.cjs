@@ -36,6 +36,8 @@ function createTerrainReportStore(pool,{publicationScope}={}){
   if(!validSelection(selection)||!validKey(hash,hashPattern))throw TypeError('Autorisation de publication invalide');
   scope=Object.freeze({...selection,proposalIds:Object.freeze([...selection.proposalIds].sort()),hash});
  }
+ const matchesScope=(selection,hash)=>!!scope&&scope.baseVersion===selection.baseVersion&&scope.expectedGeneration===selection.expectedGeneration&&scope.targetVersion===selection.targetVersion&&scope.hash===hash&&
+  JSON.stringify([...selection.proposalIds].sort())===JSON.stringify(scope.proposalIds);
  async function execute(actor,sessionHash,role,operation,{publicationLock=false}={}){
 
   if(!actor||actor.authenticated!==true||actor.status!=='active'||actor.role!==role||typeof actor.id!=='string'||!idPattern.test(actor.id))return fail(403);
@@ -199,18 +201,18 @@ function createTerrainReportStore(pool,{publicationScope}={}){
   return execute(actor,sessionHash,'admin',async client=>{
    const checked=await loadCandidate(actor,client,input);
    if(!checked.ok)return checked;
-   return {ok:true,status:200,preview:{...checked.preview,generation:input.expectedGeneration}};
+   return {ok:true,status:200,preview:{...checked.preview,generation:input.expectedGeneration,publicationAuthorized:matchesScope(input,checked.preview.hash)}};
   });
  }
- // Internal only: no HTTP route or deployment configuration enables this.
+ // Optional internal service: runtime route requires an exact operator scope;
+ // no deployment configuration enables this.
  // An operator-supplied scope must pin the precise candidate and proposal set.
  async function publishCorrections(actor,sessionHash,input){
   if(!actor||actor.role!=='admin'||!scope)return fail(403);
   if(!exact(input,['baseVersion','expectedGeneration','targetVersion','proposalIds','expectedHash','confirmed','confirmationVersion','reviewConfirmed']))return fail(400);
   const {expectedHash,confirmed,confirmationVersion,reviewConfirmed,...selection}=input;
   if(!validSelection(selection)||!validKey(expectedHash,hashPattern)||confirmed!==true||reviewConfirmed!==true||confirmationVersion!==selection.targetVersion)return fail(400);
-  if(scope.baseVersion!==selection.baseVersion||scope.expectedGeneration!==selection.expectedGeneration||scope.targetVersion!==selection.targetVersion||scope.hash!==expectedHash||
-    JSON.stringify([...selection.proposalIds].sort())!==JSON.stringify(scope.proposalIds))return fail(409);
+  if(!matchesScope(selection,expectedHash))return fail(409);
   return execute(actor,sessionHash,'admin',async client=>{
    const checked=await loadCandidate(actor,client,selection);
    if(!checked.ok)return checked;
