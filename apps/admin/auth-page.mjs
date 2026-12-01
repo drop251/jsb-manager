@@ -758,6 +758,61 @@ function renderWorkspace(){
      reload.addEventListener('click',()=>void load(0));previous.addEventListener('click',()=>void load(Math.max(0,offset-30)));next.addEventListener('click',()=>void load(offset+30));
      panel.append(element('h4','Observations terrain'),element('p','Les données détaillées des groupes de moins de cinq pratiquants sont masquées. Les signalements restent visibles. Aucune modification du catalogue depuis cette liste.'),reload,notice,results,previous,next,dossierPanel);
      void load(0);
+     if(session?.terrainSafety===true){
+      const safetyPanel=element('section');safetyPanel.className='workspace-detail';protectSwipeEditor(safetyPanel);
+      const active=()=>live()&&safetyPanel.isConnected&&session?.terrainSafety===true;
+      const safetyStatus=element('p');safetyStatus.setAttribute('role','status');
+      const items=element('div');
+      const refresh=element('button','Actualiser les alertes'),prev=element('button','Alertes précédentes'),next=element('button','Alertes suivantes');
+      for(const b of [refresh,prev,next])b.type='button';
+      let page=0,more=false,loading=false;
+      const lock=()=>{refresh.disabled=loading;prev.disabled=loading||page===0;next.disabled=loading||!more;};
+      async function loadSafety(offset){
+       if(!active()||loading)return;
+       loading=true;lock();items.replaceChildren();safetyStatus.textContent='Chargement des alertes…';
+       try{
+        const r=await client.terrainSafety(account.id,'list',{offset});
+        if(!active())return;
+        if(r.state!=='ready'){more=false;safetyStatus.textContent='Registre de sécurité indisponible.';return;}
+        page=offset;more=r.safety.hasMore;
+        safetyStatus.textContent=r.safety.items.length?r.safety.items.length+' blocage(s) sur cette page.':'Aucun blocage sur cette page.';
+        for(const alert of r.safety.items){
+         const card=element('article');card.className='workspace-detail';
+         card.append(element('h5',alert.name),element('p',alert.reference+' · '+alert.version+' · Révision '+alert.revision),
+          element('strong',alert.state==='review-required'?'Revue de sécurité requise — publication bloquée':'Blocage maintenu après revue'));
+         const open=element('button','Consulter la fiche signalée');open.type='button';open.addEventListener('click',()=>{void inspect(alert.version,alert.reference);dossierPanel.scrollIntoView({block:'start'});});card.append(open);
+         if(alert.state==='hold-maintained')card.append(element('p','Justification : '+alert.reason));
+         else{
+          const reason=element('textarea');reason.maxLength=1000;reason.setAttribute('aria-label','Justification du maintien');reason.placeholder='Motif technique ou pédagogique, sans données personnelles';
+          const confirmed=element('input');confirmed.type='checkbox';
+          const label=element('label','Je confirme le maintien du blocage.');label.prepend(confirmed);
+          const maintain=element('button','Enregistrer le maintien');maintain.type='button';
+          const result=element('p');result.setAttribute('role','status');
+          let attempted=false;
+          function sync(){maintain.disabled=loading||attempted||!confirmed.checked||!reason.value.trim()||reason.value.trim().length>1000;}
+          reason.addEventListener('input',sync);confirmed.addEventListener('change',sync);sync();
+          maintain.addEventListener('click',async()=>{
+           if(!active()||loading||maintain.disabled)return;
+           if(!window.confirm('Confirmer le maintien de cette alerte ?'))return;
+           attempted=true;loading=true;lock();sync();reason.disabled=confirmed.disabled=true;
+           try{
+            const r=await client.terrainSafety(account.id,'maintain',{version:alert.version,reference:alert.reference,revision:alert.revision,reason:reason.value.trim(),confirmed:true});
+            if(!active())return;
+            result.textContent=r.state==='ready'?'Maintien enregistré. Le blocage reste actif.':'Décision non confirmée. Actualisez le registre avant toute nouvelle tentative.';
+           }catch{if(active())result.textContent='Décision non confirmée. Actualisez le registre.';}
+           finally{loading=false;if(active())lock();}
+          });
+          card.append(reason,label,maintain,result);
+         }
+         items.append(card);
+        }
+       }catch{if(active()){more=false;safetyStatus.textContent='Lecture des alertes non confirmée.';}}
+       finally{loading=false;if(active()){lock();for(const e of items.querySelectorAll('textarea'))e.dispatchEvent(new Event('input'));}}
+      }
+      refresh.addEventListener('click',()=>void loadSafety(0));prev.addEventListener('click',()=>void loadSafety(Math.max(0,page-30)));next.addEventListener('click',()=>void loadSafety(page+30));
+      safetyPanel.append(element('h4','Alertes de sécurité'),element('p','Le registre conserve les blocages indépendamment des retours personnels. La levée reste verrouillée.'),refresh,safetyStatus,items,prev,next);
+      panel.append(safetyPanel);lock();
+     }
      if(session?.terrainCorrections===true){
       const simulation=element('section');simulation.className='workspace-detail';protectSwipeEditor(simulation);
       const active=()=>live()&&simulation.isConnected&&session?.terrainCorrections===true;
