@@ -816,7 +816,43 @@ function renderWorkspace(){
         status.textContent='Contrôle structurel réussi. Aucune publication.';
         previewResult.append(element('h5','Version candidate : '+p.targetVersion),element('p','Catalogue complet : '+p.count+' exercices · '+modified+' concernés par les corrections · '+(p.count-modified)+' inchangés.'),element('p','Empreinte SHA-256 : '+p.hash));
         for(const c of p.changes){const card=element('article');card.className='workspace-detail';card.append(element('strong',c.reference+' · '+(fieldLabels[c.field]||c.field)),element('p','Avant : '+(c.beforeValue??'Champ absent')),element('p','Après : '+c.afterValue));previewResult.append(card);}
-        previewResult.append(element('p','Simulation en lecture seule. La validation scientifique et la publication restent distinctes et verrouillées.'));
+        previewResult.append(element('p','Simulation en lecture seule. La conformité structurelle ne constitue pas une validation scientifique.'));
+        if(session?.terrainPublication!==true){
+         previewResult.append(element('p','Publication verrouillée : aucune autorisation serveur active.'));
+        }else{
+         const final=element('section');final.className='workspace-detail';
+         const versionConfirm=element('input');versionConfirm.maxLength=80;versionConfirm.autocomplete='off';
+         const typedLabel=element('label','Saisir exactement la version candidate pour confirmer');typedLabel.append(versionConfirm);
+         const reviewed=element('input');reviewed.type='checkbox';
+         const reviewedLabel=element('label','Je confirme avoir examiné les corrections, leurs limites et leurs implications de sécurité.');reviewedLabel.prepend(reviewed);
+         const consent=element('input');consent.type='checkbox';
+         const consentLabel=element('label','Je confirme l’activation de cette version officielle pour les utilisateurs.');consentLabel.prepend(consent);
+         const publish=element('button','Publier la version corrigée');publish.type='button';publish.disabled=true;
+         const message=element('p');message.setAttribute('role','status');
+         let attempted=false;
+         const authorized=()=>active()&&final.isConnected&&session?.terrainPublication===true;
+         function checkPublication(){publish.disabled=!authorized()||loading||attempted||versionConfirm.value!==p.targetVersion||!reviewed.checked||!consent.checked;}
+         for(const control of [versionConfirm,reviewed,consent])control.addEventListener('input',checkPublication);
+         publish.addEventListener('click',async()=>{
+          if(publish.disabled||!authorized()||loading||attempted)return;
+          if(!window.confirm('Confirmer la publication de '+p.targetVersion+' ('+p.count+' exercices) ?'))return;
+          attempted=true;loading=true;sync();checkPublication();
+          for(const control of [versionConfirm,reviewed,consent])control.disabled=true;
+          message.textContent='Contrôle et transaction de publication…';
+          try{
+           const result=await client.terrainCorrection(account.id,'publish',{...input,expectedHash:p.hash,confirmed:true,confirmationVersion:versionConfirm.value,reviewConfirmed:true});
+           if(!authorized())return;
+           if(result.state!=='ready'){message.textContent='Publication non confirmée. Vérifiez le catalogue actif et le journal avant toute nouvelle tentative.';return;}
+           const receipt=result.publication;
+           message.textContent='Publication confirmée : '+receipt.version+' · '+receipt.count+' exercices · génération '+receipt.generation+'.';
+           final.append(element('p','Ancienne version conservée : '+receipt.previousVersion),element('p','Empreinte : '+receipt.hash));
+           base=null;selection.clear();state.textContent='Catalogue publié. Actualisez la liste des corrections.';
+          }catch{if(authorized())message.textContent='Résultat non confirmé. Consultez le catalogue actif et le journal avant de recommencer.';}
+          finally{loading=false;if(active()){sync();checkPublication();}}
+         });
+         final.append(element('h5','Confirmation finale de publication'),element('p','Le serveur vérifiera à nouveau la version active, la génération, les corrections approuvées et l’empreinte. Une autorisation exacte indépendante est nécessaire.'),typedLabel,reviewedLabel,consentLabel,publish,message);
+         previewResult.append(final);
+        }
        }catch{if(active())status.textContent='Simulation non confirmée.';}
        finally{loading=false;if(active())sync();}
       });
