@@ -33,7 +33,7 @@ export function mountTerrainFeedback(root,{client,account,version,exercises,live
  for(const e of available){const option=node('option',e.name);option.value=e.reference;picker.append(option);}
  const form=node('fieldset');form.disabled=true;form.append(node('legend','Observation réelle'));
  const controls={};
- const add=(key,label,input)=>{const l=node('label',label);l.append(input);form.append(l);controls[key]=input;};
+ const add=(key,label,input)=>{const l=node('label',label);input.setAttribute('aria-label',label);l.append(input);form.append(l);controls[key]=input;};
  for(const [key,label] of [['group','Public Taïso'],['level','Niveau du groupe']]){
   const select=node('select');const p=node('option','Choisir');p.value='';select.append(p);for(const [v,t] of choices[key]){const o=node('option',t);o.value=v;select.append(o);}add(key,label,select);
  }
