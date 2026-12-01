@@ -168,6 +168,60 @@
       "assessment": "pending-critical-appraisal",
       "verification": "bibliographic-and-summary",
       "exerciseValidation": false
+    },
+    {
+      "id": "CORE-2023",
+      "year": 2023,
+      "author": "Rodríguez-Perea et al.",
+      "type": "systematic-review",
+      "url": "https://doi.org/10.5114/biolsport.2023.123319",
+      "pmid": "37867742",
+      "topics": [
+        "core",
+        "balance"
+      ],
+      "population": "Participants sains de plus de 12 ans ; programmes de gainage isolés ou combinés d'au moins quatre semaines.",
+      "finding": "La synthèse rapporte des améliorations de l'équilibre et des sauts ; l'amélioration de la vitesse de lancer/frappe n'est pas statistiquement confirmée.",
+      "limitation": "Population mêlant adolescents et adultes, critères de performance et interventions variés ; ne démontre ni la prévention des lombalgies ni la pertinence d'une durée de planche particulière.",
+      "assessment": "pending-critical-appraisal",
+      "verification": "bibliographic-and-summary",
+      "exerciseValidation": false
+    },
+    {
+      "id": "HIIT-2024",
+      "year": 2024,
+      "author": "Poon et al.",
+      "type": "overview-of-reviews",
+      "url": "https://doi.org/10.1111/sms.14652",
+      "pmid": "38760916",
+      "topics": [
+        "cardio",
+        "interval-training"
+      ],
+      "population": "Adultes de profils variés ; 24 revues systématiques avec méta-analyses, 12 967 participants uniques rapportés.",
+      "finding": "Les entraînements intermittents intenses améliorent la capacité cardiorespiratoire par rapport à l'inactivité et aux entraînements continus modérés dans les synthèses incluses.",
+      "limitation": "La qualité AMSTAR-2 de la plupart des revues est modérée à très faible ; résultats de programmes, pas autorisation d'imposer une intensité maximale en Gym douce ni prescription universelle.",
+      "assessment": "pending-critical-appraisal",
+      "verification": "bibliographic-and-summary",
+      "exerciseValidation": false
+    },
+    {
+      "id": "PLYO-2019",
+      "year": 2019,
+      "author": "Oxfeldt et al.",
+      "type": "systematic-review",
+      "url": "https://doi.org/10.1111/sms.13487",
+      "pmid": "31136014",
+      "topics": [
+        "plyometrics",
+        "power"
+      ],
+      "population": "Adultes sains, sportifs ou actifs en loisir ; entraînements pliométriques des membres inférieurs de quatre à douze semaines.",
+      "finding": "Les 25 études retenues indiquent des effets positifs modestes à modérés sur le saut, le sprint et la force des membres inférieurs.",
+      "limitation": "Hétérogénéité des résultats de sprint et de force ; absence de démonstration de sécurité pour chaque exercice, chaque niveau ou chaque public. Ne lève aucune restriction liée aux impacts.",
+      "assessment": "pending-critical-appraisal",
+      "verification": "bibliographic-and-summary",
+      "exerciseValidation": false
     }
   ]
 }
