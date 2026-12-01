@@ -6,7 +6,7 @@ const {createHash}=require('node:crypto');
 const TOKEN=/^[A-Za-z0-9_-]{43}$/;
 const MAX_BODY=8192;
 class HttpError extends Error{constructor(status){super('Requête refusée');this.status=status;}}
-function createAuthHttpHandler({app,origin,loginService,sessions,sourceId,registration,verification,resend,passwordReset,catalogue,catalogueImport,cataloguePublish,catalogueHistory,catalogueRestore,taisoCandidates,taisoDraft,privateTaisoDrafts,privateAttendance,terrainSubmit,terrainReview,legal,adminOverview,adminAccounts,adminAccountAction,adminJournal,adminStatistics,adminGeneratorTest,adminDiagnostics,now=Date.now}={}){
+function createAuthHttpHandler({app,origin,loginService,sessions,sourceId,registration,verification,resend,passwordReset,catalogue,catalogueImport,cataloguePublish,catalogueHistory,catalogueRestore,taisoCandidates,taisoDraft,privateTaisoDrafts,privateAttendance,terrainSubmit,terrainReview,terrainDossier,legal,adminOverview,adminAccounts,adminAccountAction,adminJournal,adminStatistics,adminGeneratorTest,adminDiagnostics,now=Date.now}={}){
  if(!['public','admin'].includes(app)||typeof origin!=='string'||typeof sourceId!=='function'||typeof now!=='function'||typeof loginService?.login!=='function'||!['resolveSession','revoke'].every(k=>typeof sessions?.[k]==='function'))throw TypeError('Configuration HTTP requise');
  const u=new URL(origin);
  if(u.protocol!=='https:'||u.origin!==origin||u.username||u.password)throw TypeError('Origine HTTPS exacte requise');
@@ -60,7 +60,7 @@ function createAuthHttpHandler({app,origin,loginService,sessions,sourceId,regist
   if(app!=='public'||typeof privateAttendance!=='function')throw TypeError('Service Présences privé invalide');
   for(const action of ['read','save']){const path='/api/private/attendance/'+action;attendancePaths.set(path,action);paths.set(path,'POST');}
  }
- const terrainSubmitPath='/api/terrain/submit',terrainReviewPath='/api/admin/terrain/review';
+ const terrainSubmitPath='/api/terrain/submit',terrainReviewPath='/api/admin/terrain/review',terrainDossierPath='/api/admin/terrain/dossier';
  if(terrainSubmit!==undefined){
   if(app!=='public'||typeof terrainSubmit!=='function')throw TypeError('Transmission terrain publique invalide');
   paths.set(terrainSubmitPath,'POST');
@@ -68,6 +68,10 @@ function createAuthHttpHandler({app,origin,loginService,sessions,sourceId,regist
  if(terrainReview!==undefined){
   if(app!=='admin'||typeof terrainReview!=='function')throw TypeError('Revue terrain administrative uniquement');
   paths.set(terrainReviewPath,'POST');
+ }
+ if(terrainDossier!==undefined){
+  if(app!=='admin'||typeof terrainDossier!=='function')throw TypeError('Dossier pédagogique administratif uniquement');
+  paths.set(terrainDossierPath,'POST');
  }
  const legalPaths=new Map();
  if(legal!==undefined){
@@ -137,23 +141,23 @@ function createAuthHttpHandler({app,origin,loginService,sessions,sourceId,regist
    if((site&&site!=='same-origin')||(req.headers.origin&&req.headers.origin!==origin))return send(res,403,{ok:false});
    if(method==='POST'&&req.headers.origin!==origin)return send(res,403,{ok:false});
    const oldToken=readToken(req);
-   if(req.url===terrainSubmitPath||req.url===terrainReviewPath){
-    const submit=req.url===terrainSubmitPath;
+   if(req.url===terrainSubmitPath||req.url===terrainReviewPath||req.url===terrainDossierPath){
+    const submit=req.url===terrainSubmitPath,dossier=req.url===terrainDossierPath;
     const actor=await actorFor(oldToken);
     if(!actor)return send(res,401,{ok:false});
     if(actor.role!==(submit?'coach':'admin'))return send(res,403,{ok:false});
     const body=await json(req);
-    const expected=submit?['expectedAccount','report']:['expectedAccount','offset'];
+    const expected=submit?['expectedAccount','report']:dossier?['expectedAccount','version','reference']:['expectedAccount','offset'];
     if(Object.keys(body).length!==expected.length||expected.some(k=>!Object.hasOwn(body,k)))return send(res,400,{ok:false});
     if(body.expectedAccount!==actor.id)return send(res,409,{ok:false});
     const source=await sourceId(req);
     if(typeof source!=='string'||!source.trim()||source.length>256)throw Error('Source indisponible');
     const hash=createHash('sha256').update(oldToken,'utf8').digest('hex');
-    const result=await (submit?terrainSubmit:terrainReview)(actor,submit?body.report:{offset:body.offset},source,hash);
+    const result=await (submit?terrainSubmit:dossier?terrainDossier:terrainReview)(actor,submit?body.report:dossier?{version:body.version,reference:body.reference}:{offset:body.offset},source,hash);
     if(result?.status!==200||result.ok!==true)return serviceResult(res,result);
     const confirmed=await actorFor(oldToken);
     if(!confirmed||confirmed.id!==actor.id||confirmed.role!==actor.role)return send(res,401,{ok:false});
-    return send(res,200,submit?{ok:true,receipt:result.receipt}:{ok:true,review:result.review});
+    return send(res,200,submit?{ok:true,receipt:result.receipt}:dossier?{ok:true,dossier:result.dossier}:{ok:true,review:result.review});
    }
    if(req.url===diagnosticsPath){
     const actor=await actorFor(oldToken);
