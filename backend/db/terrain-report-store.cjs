@@ -21,7 +21,7 @@ const exerciseSql=`SELECT e.discipline,e.version,e.reference,e.name,e.family,e.p
 const columns=['discipline','catalogue_version','reference','subgroup','level','participants','successful','sets','effort_seconds','repetitions','quality','difficulty','safety','suggestion'];
 const values=r=>[r.discipline,r.version,r.reference,r.group,r.level,r.participants,r.successful,r.sets,r.effortSeconds,r.repetitions,r.quality,r.difficulty,r.safety,r.suggestion];
 // Caller must authenticate the session and enforce origin/CSRF, rate limits and
-// the Admin MFA policy. This service is not connected to any HTTP route yet.
+// the Admin MFA policy. Correction writes are internal only; HTTP routes absent.
 function createTerrainReportStore(pool){
  if(typeof pool?.connect!=='function')throw TypeError('Pool requis');
  async function execute(actor,sessionHash,role,operation){
@@ -109,6 +109,7 @@ function createTerrainReportStore(pool){
    const found=describeEvidence(actor,entry.sourceId);if(!found.ok)return fail(400);
    seen.add(entry.sourceId);evidence.push({sourceId:entry.sourceId,url:found.source.url,locator:entry.locator,rationale:entry.rationale,relation:entry.relation,assessment:'admin-assertion-not-independently-verified'});
   }
+  if(Buffer.byteLength(JSON.stringify(evidence),'utf8')>18000)return fail(400);
   return execute(actor,sessionHash,'admin',async client=>{
    const base=await client.query(exerciseSql+` JOIN jsb_catalogue.current_release c ON c.discipline=e.discipline AND c.version=e.version
     WHERE e.discipline='taiso' AND e.version=$1 AND e.reference=$2 FOR SHARE OF c`,[input.version,input.reference]);
