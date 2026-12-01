@@ -169,8 +169,47 @@ test('Simulation PostgreSQL complÃ¨te : catalogue conforme, corrections approuvÃ
   assert.equal((await store.previewCorrections(admin,session,input)).preview.hash,result.preview.hash);
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM jsb_catalogue.releases WHERE discipline='taiso' AND version=$1",[targetVersion])).rows[0].n,0);
   assert.equal((await store.dossier(admin,session,{version,reference})).dossier.baseHash,d.dossier.baseHash);
+  const scope={...input,hash:result.preview.hash};
+  const publishInput={...input,expectedHash:scope.hash,confirmed:true,confirmationVersion:targetVersion,reviewConfirmed:true};
+  const publisher=createTerrainReportStore(pool,{publicationScope:scope});
+  assert.equal((await store.publishCorrections(admin,session,publishInput)).status,403);
+  assert.equal((await publisher.publishCorrections({...admin,role:'coach'},session,publishInput)).status,403);
+  assert.equal((await publisher.publishCorrections(admin,randomBytes(32).toString('hex'),publishInput)).status,401);
+  assert.equal((await publisher.publishCorrections(admin,session,{...publishInput,reviewConfirmed:false})).status,400);
+  assert.equal((await publisher.publishCorrections(admin,session,{...publishInput,confirmationVersion:version})).status,400);
+  assert.equal((await publisher.publishCorrections(admin,session,{...publishInput,expectedHash:'0'.repeat(64)})).status,409);
+  assert.equal((await publisher.publishCorrections(admin,session,{...publishInput,proposalIds:[randomUUID()]})).status,409);
+  const incorrect=createTerrainReportStore(pool,{publicationScope:{...scope,hash:'0'.repeat(64)}});
+  assert.equal((await incorrect.publishCorrections(admin,session,{...publishInput,expectedHash:'0'.repeat(64)})).status,409);
+  // Fault after the shared release writer, before the correction links: real
+  // PostgreSQL transaction must roll back both the new release and activation.
+  const faultPool={async connect(){
+   const client=await pool.connect();
+   return {query(sql,args){
+    if(typeof sql==='string'&&sql.includes('INSERT INTO jsb_terrain.correction_release_items'))throw Error('fixture injected journal failure');
+    return client.query(sql,args);
+   },release(){client.release();}};
+  }};
+  await assert.rejects(createTerrainReportStore(faultPool,{publicationScope:scope}).publishCorrections(admin,session,publishInput),/fixture injected journal failure/);
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM jsb_catalogue.releases WHERE discipline='taiso' AND version=$1",[targetVersion])).rows[0].n,0);
+  assert.equal((await pool.query("SELECT version FROM jsb_catalogue.current_release WHERE discipline='taiso'")).rows[0].version,version);
+  const outcomes=await Promise.all([publisher.publishCorrections(admin,session,publishInput),publisher.publishCorrections(admin,session,publishInput)]);
+  assert.deepEqual(outcomes.map(x=>x.status).sort(),[200,409]);
+  const published=outcomes.find(x=>x.ok).publication;
+  assert.equal(published.version,targetVersion);assert.equal(published.previousVersion,version);assert.equal(published.hash,scope.hash);
+  assert.equal(published.generation,'2');assert.equal(published.count,2);assert.equal(published.correctionCount,1);
+  assert.equal((await pool.query("SELECT proposal_id::text AS id FROM jsb_terrain.correction_release_items WHERE discipline='taiso' AND version=$1",[targetVersion])).rows[0].id,proposal.id);
+  const old=await store.dossier(admin,session,{version,reference}),corrected=await store.dossier(admin,session,{version:targetVersion,reference});
+  assert.equal(old.dossier.baseHash,d.dossier.baseHash);assert.equal(old.dossier.fields.safety,details.safety);assert.equal(corrected.dossier.fields.safety,proposal.afterValue);
+  const rows=await pool.query("SELECT reference,pedagogical_details AS details FROM jsb_catalogue.exercises WHERE discipline='taiso' AND version=$1 ORDER BY reference",[targetVersion]);
+  assert.equal(rows.rowCount,2);assert.deepEqual(rows.rows[1].details,details);
  }finally{
   try{if(safe){
+   await pool.query("DELETE FROM jsb_terrain.correction_release_items WHERE discipline='taiso' AND version=$1",[targetVersion]);
+   await pool.query("DELETE FROM jsb_catalogue.current_release WHERE discipline='taiso' AND version=$1",[targetVersion]);
+   await pool.query("DELETE FROM jsb_catalogue.publications WHERE discipline='taiso' AND version=$1",[targetVersion]);
+   await pool.query("DELETE FROM jsb_catalogue.exercises WHERE discipline='taiso' AND version=$1",[targetVersion]);
+   await pool.query("DELETE FROM jsb_catalogue.releases WHERE discipline='taiso' AND version=$1",[targetVersion]);
    await pool.query("DELETE FROM jsb_terrain.correction_decisions WHERE proposal_id IN (SELECT id FROM jsb_terrain.correction_proposals WHERE discipline='taiso' AND catalogue_version=$1)",[version]);
    await pool.query("DELETE FROM jsb_terrain.correction_proposals WHERE discipline='taiso' AND catalogue_version=$1",[version]);
    await pool.query("DELETE FROM jsb_catalogue.current_release WHERE discipline='taiso' AND version=$1",[version]);
