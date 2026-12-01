@@ -76,7 +76,7 @@ function createAuthHttpHandler({app,origin,loginService,sessions,sourceId,regist
  const correctionPaths=new Map();
  if(terrainCorrection!==undefined){
   if(app!=='admin'||typeof terrainCorrection!=='function')throw TypeError('Corrections pédagogiques administratives uniquement');
-  for(const action of ['propose','decide','history']){
+  for(const action of ['propose','decide','history','approved','preview']){
    const path='/api/admin/terrain/corrections/'+action;correctionPaths.set(path,action);paths.set(path,'POST');
   }
  }
@@ -154,7 +154,7 @@ function createAuthHttpHandler({app,origin,loginService,sessions,sourceId,regist
     if(actor.role!=='admin')return send(res,403,{ok:false});
     const action=correctionPaths.get(req.url);
     const body=await json(req,action==='propose'?32000:MAX_BODY);
-    const expected=action==='propose'||action==='decide'?['expectedAccount','input']:['expectedAccount','version','reference','offset'];
+    const expected=action==='history'?['expectedAccount','version','reference','offset']:['expectedAccount','input'];
     if(Object.keys(body).length!==expected.length||expected.some(k=>!Object.hasOwn(body,k)))return send(res,400,{ok:false});
     if(body.expectedAccount!==actor.id)return send(res,409,{ok:false});
     const source=await sourceId(req);
@@ -163,7 +163,7 @@ function createAuthHttpHandler({app,origin,loginService,sessions,sourceId,regist
     if(result?.status!==200||result.ok!==true)return serviceResult(res,result);
     const confirmed=await actorFor(oldToken);
     if(!confirmed||confirmed.id!==actor.id||confirmed.role!==actor.role)return send(res,401,{ok:false});
-    const key=action==='history'?'history':action==='propose'?'proposal':'decision';
+    const key={history:'history',propose:'proposal',decide:'decision',approved:'approved',preview:'preview'}[action];
     return send(res,200,{ok:true,[key]:result[key]});
    }
    if(req.url===terrainSubmitPath||req.url===terrainReviewPath||req.url===terrainDossierPath){
