@@ -239,9 +239,17 @@ jobs:
           createdb jsb_preprod
           trap 'dropdb --if-exists jsb_preprod' EXIT
           export PGDATABASE=jsb_preprod
-          for migration in backend/db/migrations/*.sql; do
+          # Reproduce the already deployed shared migration ledger, then run
+          # the real migrator twice. Do not merely test a fresh schema.
+          psql -X -v ON_ERROR_STOP=1 -c 'CREATE SCHEMA jsb_deploy; REVOKE ALL ON SCHEMA jsb_deploy FROM PUBLIC; CREATE TABLE jsb_deploy.migrations(name text PRIMARY KEY, sha256 text NOT NULL)'
+          for migration in backend/db/migrations/00[1-9]_*.sql backend/db/migrations/090_*.sql backend/db/migrations/091_*.sql; do
             psql -X -v ON_ERROR_STOP=1 -f "$migration"
+            name="$(basename "$migration")"
+            sha="$(sha256sum "$migration" | cut -d' ' -f1)"
+            psql -X -v ON_ERROR_STOP=1 -c "INSERT INTO jsb_deploy.migrations(name,sha256) VALUES ('$name','$sha')"
           done
+          test "$(psql -X -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM jsb_deploy.migrations')" = 11
+          node -e 'const {Pool}=require("pg");const {migrate}=require("./scripts/render-preprod-migrate.cjs");const p=new Pool();(async()=>{try{await Promise.all([migrate(p),migrate(p)]);await migrate(p);const r=await p.query("SELECT count(*)::int AS n FROM jsb_deploy.migrations");if(r.rows[0].n!==14)throw Error("Registre partagé invalide");await p.query("SELECT id FROM jsb_terrain.reports WHERE false");await p.query("SELECT proposal_id FROM jsb_terrain.correction_release_items WHERE false");}finally{await p.end();}})().catch(e=>{console.error(e);process.exitCode=1;})'
           node -e 'const {Pool}=require("pg");const {migrateAdmin}=require("./scripts/render-preprod-admin-migrate.cjs");const p=new Pool();(async()=>{try{await migrateAdmin(p,{database:"jsb_preprod"});await migrateAdmin(p,{database:"jsb_preprod"});const r=await p.query("SELECT count(*)::int AS n FROM jsb_deploy.admin_migrations");if(r.rows[0].n!==1)throw Error("Registre Admin invalide");}finally{await p.end();}})().catch(e=>{console.error(e);process.exitCode=1;})'
           node --test backend/db/tests/bootstrap-admin.integration.cjs
           node --test backend/db/tests/render-test-pair.integration.cjs
