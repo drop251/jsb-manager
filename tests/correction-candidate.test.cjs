@@ -27,3 +27,24 @@ test('candidate : refus des conflits, dossiers anciens et corrections non approu
  assert.equal(prepareCorrectionCandidate(admin,{...input,exercises:[exercises[0],{...exercises[1],details:{...details,safety:''}}]}).code,'invalid-base');
  for(const role of ['coach','individual'])assert.equal(prepareCorrectionCandidate({...admin,role},input).status,403);
 });
+
+test('candidate : dosage complet atomique, modes et suppression des valeurs obsolètes',()=>{
+ const beforeDosage={dosageMode:'Répétitions',effortSeconds:null,repetitions:'8'};
+ const p={...proposal,field:'dosage',beforeValue:details.dosage,afterValue:'Synthetic duration',beforeDosage,afterDosage:{dosageMode:'Durée',effortSeconds:'20',repetitions:null}};
+ const result=prepareCorrectionCandidate(admin,{...input,proposals:[p]});
+ assert.equal(result.status,200);const changed=result.canonical.exercises[0].details;
+ assert.equal(changed.dosage,p.afterValue);assert.equal(changed.dosageMode,'Durée');assert.equal(changed.effortSeconds,'20');assert.equal(Object.hasOwn(changed,'repetitions'),false);
+ assert.deepEqual(result.preview.changes[0].beforeDosage,beforeDosage);assert.deepEqual(result.preview.changes[0].afterDosage,p.afterDosage);
+ assert.deepEqual(result.canonical.exercises[1].details,details);
+ assert.equal(exercises[0].details.repetitions,'8');
+ const both=prepareCorrectionCandidate(admin,{...input,proposals:[{...p,afterDosage:{dosageMode:'Durée et répétitions',effortSeconds:'30',repetitions:'10'}}]});
+ assert.equal(both.status,200);assert.equal(both.canonical.exercises[0].details.repetitions,'10');
+ const reps=prepareCorrectionCandidate(admin,{...input,proposals:[{...p,afterDosage:{dosageMode:'Répétitions',effortSeconds:null,repetitions:'12'}}]});
+ assert.equal(reps.status,200);assert.equal(reps.canonical.exercises[0].details.repetitions,'12');
+ for(const afterDosage of [{...p.afterDosage,repetitions:'8'},{...p.afterDosage,effortSeconds:'0'},{...p.afterDosage,effortSeconds:'7201'},{...p.afterDosage,effortSeconds:20},{...p.afterDosage,unknown:'private'},{dosageMode:'Durée et répétitions',effortSeconds:'20',repetitions:null},{dosageMode:'Répétitions',effortSeconds:null,repetitions:'10001'}]){
+  assert.equal(prepareCorrectionCandidate(admin,{...input,proposals:[{...p,afterDosage}]}).code,'structured-dosage-reconciliation-required');
+ }
+ assert.equal(prepareCorrectionCandidate(admin,{...input,proposals:[{...p,beforeDosage:{...beforeDosage,repetitions:'9'}}]}).code,'stale-proposal');
+ assert.equal(prepareCorrectionCandidate(admin,{...input,proposals:[p,{...p,id:randomUUID()}]}).code,'conflicting-proposals');
+ assert.equal(prepareCorrectionCandidate(admin,{...input,proposals:[{...proposal,afterDosage:p.afterDosage}]}).code,'invalid-proposal');
+});
