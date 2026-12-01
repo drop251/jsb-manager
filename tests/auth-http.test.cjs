@@ -225,3 +225,32 @@ test('HTTP sécurité Terrain : consultation et maintien réservés à Admin, au
   assert.equal(action,'maintain');assert.deepEqual(received,input);return {ok:true,status:200,review,internal:'not exposed'};
  }});
 });
+
+test('HTTP réévaluations : activation distincte des corrections, Admin et aucune levée',async()=>{
+ const base='/api/admin/terrain/safety/',headers={Cookie:'__Host-jsb-admin='+adminToken};
+ const input={id:'fixture',version:'v1',reference:'JSB-TAISO-FICTIF-01'},body={expectedAccount:'admin-a',input};
+ const terrainReview=async()=>({ok:true,status:200,review:{items:[],offset:0}});
+ const terrainCorrection=async()=>{throw Error('wrong service');};
+ let calls=0;
+ const terrainSafety=async(actor,action,received)=>{
+  calls++;assert.equal(actor.role,'admin');assert.deepEqual(received,input);
+  assert.ok(['reassess','history'].includes(action));
+  return {ok:true,status:200,[action==='reassess'?'reassessment':'history']:{publishable:false,clearanceAuthorized:false},internal:'not exposed'};
+ };
+ await fixture('admin',async({request})=>{
+  for(const action of ['reassess','history','clear'])assert.equal((await request(base+action,{method:'POST',headers,body})).status,404);
+ },{terrainReview,terrainSafety});
+ await fixture('public',async({request})=>{
+  for(const action of ['reassess','history','clear'])assert.equal((await request(base+action,{method:'POST',headers:{Cookie:'__Host-jsb-public='+tokenA},body})).status,404);
+ });
+ await fixture('admin',async({request})=>{
+  assert.equal((await request(base+'reassess',{method:'POST',body})).status,401);
+  assert.equal((await request(base+'reassess',{method:'POST',headers:{...headers,Origin:'https://other.example'},body})).status,403);
+  assert.equal((await request(base+'reassess',{method:'POST',headers,body:{...body,expectedAccount:'other'}})).status,409);
+  assert.equal((await request(base+'clear',{method:'POST',headers,body})).status,404);
+  assert.equal(calls,0);
+  assert.deepEqual((await request(base+'reassess',{method:'POST',headers,body})).body,{ok:true,reassessment:{publishable:false,clearanceAuthorized:false}});
+  assert.deepEqual((await request(base+'history',{method:'POST',headers,body})).body,{ok:true,history:{publishable:false,clearanceAuthorized:false}});
+  assert.equal(calls,2);
+ },{terrainReview,terrainSafety,terrainCorrection});
+});
