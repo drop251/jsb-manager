@@ -1,5 +1,7 @@
 'use strict';
 const {validateTerrainReport}=require('../../core/terrain-report-contract.cjs');
+const {evaluateExercise}=require('../../core/pedagogical-review.cjs');
+const {describeEvidence}=require('../../core/science-source-registry.cjs');
 const fail=status=>({ok:false,status});
 const idPattern=/^[a-f0-9]{32}$/;
 const hashPattern=/^[a-f0-9]{64}$/;
@@ -60,6 +62,26 @@ function createTerrainReportStore(pool){
    return {ok:true,status:200,review:{items:rows.rows,offset}};
   });
  }
- return Object.freeze({submit,review});
+ async function dossier(actor,sessionHash,{version,reference}={}){
+  if(!actor||actor.role!=='admin')return fail(403);
+  if(typeof version!=='string'||!/^[A-Za-z0-9_.-]{1,80}$/.test(version)||typeof reference!=='string'||!/^JSB-TAISO-[A-Z0-9][A-Z0-9_-]{0,59}$/.test(reference))return fail(400);
+  return execute(actor,sessionHash,'admin',async client=>{
+   const exercise=await client.query(`SELECT e.discipline,e.version,e.reference,e.name,e.family,e.pedagogical_details AS details
+    FROM jsb_catalogue.exercises e JOIN jsb_catalogue.publications p USING(discipline,version)
+    WHERE e.discipline='taiso' AND e.version=$1 AND e.reference=$2`,[version,reference]);
+   if(exercise.rowCount!==1)return fail(409);
+   const rows=await client.query(`SELECT discipline,version,reference,subgroup,level,participants,successful,sets,
+     effort_seconds AS "effortSeconds",repetitions,quality,difficulty,safety,suggestion
+     FROM jsb_terrain.admin_review WHERE discipline='taiso' AND version=$1 AND reference=$2
+     ORDER BY id LIMIT 2001`,[version,reference]);
+   if(rows.rowCount>2000)return fail(409); // no silent truncation
+   const evaluated=evaluateExercise(actor,exercise.rows[0],rows.rows);
+   if(!evaluated.ok)return evaluated;
+   const sources=evaluated.assessment.evidence.sourceIds.map(id=>describeEvidence(actor,id).source);
+   const {name,family}=exercise.rows[0];
+   return {ok:true,status:200,dossier:{name,family,assessment:evaluated.assessment,sources}};
+  });
+ }
+ return Object.freeze({submit,review,dossier});
 }
 module.exports=Object.freeze({createTerrainReportStore});
