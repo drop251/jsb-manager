@@ -1,6 +1,7 @@
 'use strict';
 const {digestExercise:digest,prepareCorrectionCandidate}=require('../../core/correction-candidate.cjs');
 const {insertCatalogueRelease}=require('./catalogue-publisher.cjs');
+const {analyzeCatalogueImport}=require('../../core/catalogue-import.cjs');
 const {validateTerrainReport}=require('../../core/terrain-report-contract.cjs');
 const {validateDosageBundle,dosageFromDetails}=require('../../core/correction-dosage.cjs');
 const {evaluateExercise}=require('../../core/pedagogical-review.cjs');
@@ -236,6 +237,12 @@ function createTerrainReportStore(pool,{publicationScope}={}){
    const v=verify.rows[0];
    if(verify.rowCount!==1||v.version!==selection.targetVersion||v.generation!==(BigInt(selection.expectedGeneration)+1n).toString()||
      v.source_hash!==expectedHash||v.exercise_count!==checked.preview.count||v.stored_count!==checked.preview.count)return fail(409);
+   // Metadata and row count alone cannot detect an incorrect stored field.
+   // Read the actual persisted candidate, in the same reference order, and
+   // canonicalize JSONB before recalculating the complete release fingerprint.
+   const persisted=await client.query("SELECT reference,name,family,pedagogical_details AS details FROM jsb_catalogue.exercises WHERE discipline='taiso' AND version=$1 ORDER BY reference LIMIT 2001",[selection.targetVersion]);
+   const actual=analyzeCatalogueImport(JSON.stringify({discipline:'taiso',version:selection.targetVersion,exercises:persisted.rows}),'taiso');
+   if(!actual.ok||actual.report.count!==checked.preview.count||actual.report.hash!==expectedHash)return fail(409);
    return {ok:true,status:200,publication:{...publication,generation:v.generation,correctionCount:links.rowCount}};
   },{publicationLock:true});
  }
