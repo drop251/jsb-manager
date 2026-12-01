@@ -120,7 +120,8 @@ export function createAuthClient({origin,fetchImpl,locks,allowedRoles}={}){
    const before=await session();
    if(before.state!=='signed-in'||before.account.id!==expectedAccount||before.account.role!==role)return {state:'account-changed'};
    if(before.terrainReports!==true)return {state:'unavailable'};
-   const r=await request(admin?'/api/admin/terrain/review':'/api/terrain/submit',{expectedAccount,...(admin?{offset:body.offset}:{report:body.report})});
+   const dossier=admin&&body.action==='dossier';
+   const r=await request(admin?(dossier?'/api/admin/terrain/dossier':'/api/admin/terrain/review'):'/api/terrain/submit',{expectedAccount,...(admin?(dossier?{version:body.version,reference:body.reference}:{offset:body.offset}):{report:body.report})});
    const after=await session();
    if(after.state!=='signed-in'||after.account.id!==expectedAccount||after.account.role!==role)return {state:'account-changed'};
    if(r.status===429)return {state:'rate-limited'};
@@ -128,6 +129,11 @@ export function createAuthClient({origin,fetchImpl,locks,allowedRoles}={}){
    if(r.status===400)return {state:'invalid'};
    if([403,404].includes(r.status))return {state:'unavailable'};
    if(r.status!==200)throw Error('Retour non confirmé');
+   if(dossier){
+    const d=r.data.dossier,a=d?.assessment;
+    if(!a||a.schema!=='JSB-PEDAGOGY-1'||a.discipline!=='taiso'||a.version!==body.version||a.reference!==body.reference||a.publishable!==false||a.requiresAdminDecision!==true||typeof d.name!=='string'||typeof d.family!=='string'||!Array.isArray(d.sources)||!Array.isArray(a.technical?.errors)||!Array.isArray(a.terrain?.groups)||!Array.isArray(a.terrain?.suggestions))throw Error('Dossier pédagogique invalide');
+    return {state:'ready',dossier:d};
+   }
    if(admin){
     const q=r.data.review;
     if(!q||q.offset!==body.offset||!Array.isArray(q.items)||q.items.length>30)throw Error('Revue invalide');
