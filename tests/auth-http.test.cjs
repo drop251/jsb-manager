@@ -148,10 +148,16 @@ test('HTTP corrections : activation indépendante, routes Admin, compte et origi
   assert.deepEqual(decided.body,{ok:true,decision:{id:'fixture',publishable:false}});
   const history=await request(base+'history',{method:'POST',headers,body:{expectedAccount:'admin-a',version:'v1',reference:'JSB-TAISO-FICTIF-01',offset:0}});
   assert.deepEqual(history.body,{ok:true,history:{items:[],publishable:false}});
-  assert.equal(calls,3);
+  const approved=await request(base+'approved',{method:'POST',headers,body:{expectedAccount:'admin-a',input:{offset:0}}});
+  assert.deepEqual(approved.body,{ok:true,approved:{items:[],publishable:false}});
+  const preview=await request(base+'preview',{method:'POST',headers,body});
+  assert.deepEqual(preview.body,{ok:true,preview:{publishable:false}});
+  assert.equal(calls,5);
  },{terrainCorrection:async(actor,action,payload)=>{
   calls++;assert.equal(actor.role,'admin');
   if(action==='history'){assert.deepEqual(payload,{version:'v1',reference:'JSB-TAISO-FICTIF-01',offset:0});return {ok:true,status:200,history:{items:[],publishable:false},internal:'not-exposed'};}
+  if(action==='approved'){assert.deepEqual(payload,{offset:0});return {ok:true,status:200,approved:{items:[],publishable:false}};}
+  if(action==='preview'){assert.deepEqual(payload,input);return {ok:true,status:200,preview:{publishable:false},canonical:'never exposed'};}
   assert.deepEqual(payload,input);
   return {ok:true,status:200,[action==='propose'?'proposal':'decision']:{id:'fixture',publishable:false},internal:'not-exposed'};
  }});
