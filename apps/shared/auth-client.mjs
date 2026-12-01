@@ -22,7 +22,7 @@ export function createAuthClient({origin,fetchImpl,locks,allowedRoles}={}){
   const r=await request('/api/session');
   if(r.status===401)return Object.freeze({state:'signed-out'});
   if(r.status!==200)throw Error('Session indisponible');
-  return Object.freeze({state:'signed-in',account:account(r.data.account),...(r.data.terrainReports===true?{terrainReports:true}:{}),...(r.data.terrainCorrections===true?{terrainCorrections:true}:{})});
+  return Object.freeze({state:'signed-in',account:account(r.data.account),...(r.data.terrainReports===true?{terrainReports:true}:{}),...(r.data.terrainCorrections===true?{terrainCorrections:true}:{}),...(r.data.terrainPublication===true?{terrainPublication:true}:{})});
  }
  // Web Locks serialize cooperating tabs on this origin. Unsupported browsers
  // must not silently bypass the lock. Server-side race protection is still required.
@@ -144,11 +144,11 @@ export function createAuthClient({origin,fetchImpl,locks,allowedRoles}={}){
   });
  }
  async function terrainCorrection(expectedAccount,action,input){
-  if(roles.size!==1||!roles.has('admin')||!['propose','decide','history','approved','preview'].includes(action)||typeof expectedAccount!=='string'||!expectedAccount)throw TypeError('Correction administrative invalide');
+  if(roles.size!==1||!roles.has('admin')||!['propose','decide','history','approved','preview','publish'].includes(action)||typeof expectedAccount!=='string'||!expectedAccount)throw TypeError('Correction administrative invalide');
   return exclusive(async()=>{
    const before=await session();
    if(before.state!=='signed-in'||before.account.id!==expectedAccount||before.account.role!=='admin')return {state:'account-changed'};
-   if(before.terrainCorrections!==true)return {state:'unavailable'};
+   if(before.terrainCorrections!==true||(action==='publish'&&before.terrainPublication!==true))return {state:'unavailable'};
    const r=await request('/api/admin/terrain/corrections/'+action,action==='history'?{expectedAccount,version:input.version,reference:input.reference,offset:input.offset}:{expectedAccount,input});
    const after=await session();
    if(after.state!=='signed-in'||after.account.id!==expectedAccount||after.account.role!=='admin')return {state:'account-changed'};
@@ -157,8 +157,8 @@ export function createAuthClient({origin,fetchImpl,locks,allowedRoles}={}){
    if(r.status===400)return {state:'invalid'};
    if([403,404].includes(r.status))return {state:'unavailable'};
    if(r.status!==200)throw Error('Correction non confirmée');
-   const key={history:'history',propose:'proposal',decide:'decision',approved:'approved',preview:'preview'}[action],value=r.data[key];
-   if(!value||value.publishable!==false)throw Error('Réponse de correction invalide');
+   const key={history:'history',propose:'proposal',decide:'decision',approved:'approved',preview:'preview',publish:'publication'}[action],value=r.data[key];
+   if(!value||(action!=='publish'&&value.publishable!==false))throw Error('Réponse de correction invalide');
    if(action==='history'){
     if(value.version!==input.version||value.reference!==input.reference||value.offset!==input.offset||!Array.isArray(value.items)||value.items.length>30)throw Error('Historique invalide');
    }else if(action==='approved'){
@@ -166,6 +166,8 @@ export function createAuthClient({origin,fetchImpl,locks,allowedRoles}={}){
        !(value.baseVersion===null&&value.generation===null&&value.count===0&&value.items.length===0||typeof value.baseVersion==='string'&&typeof value.generation==='string'&&/^[1-9][0-9]{0,18}$/.test(value.generation)))throw Error('Liste approuvée invalide');
    }else if(action==='preview'){
     if(value.schema!=='JSB-CORRECTION-PREVIEW-1'||value.baseVersion!==input.baseVersion||value.targetVersion!==input.targetVersion||value.generation!==input.expectedGeneration||!Number.isSafeInteger(value.count)||value.count<1||!/^[a-f0-9]{64}$/.test(value.hash)||value.structuralValidation!==true||value.scientificValidation!==false||!Array.isArray(value.changes)||value.changes.length!==input.proposalIds.length||new Set(value.changes.map(c=>c.id)).size!==input.proposalIds.length||value.changes.some(c=>!input.proposalIds.includes(c.id)))throw Error('Simulation incohérente');
+   }else if(action==='publish'){
+    if(value.discipline!=='taiso'||value.version!==input.targetVersion||value.previousVersion!==input.baseVersion||value.hash!==input.expectedHash||value.generation!==(BigInt(input.expectedGeneration)+1n).toString()||value.correctionCount!==input.proposalIds.length||!Number.isSafeInteger(value.count)||value.count<1)throw Error('Publication non confirmée');
    }else if(value.id!==input.id||value.state!==(action==='propose'?'pending-review':input.decision))throw Error('Décision incohérente');
    return {state:'ready',[key]:value};
   });
