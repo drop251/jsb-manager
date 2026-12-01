@@ -746,6 +746,83 @@ function renderWorkspace(){
      reload.addEventListener('click',()=>void load(0));previous.addEventListener('click',()=>void load(Math.max(0,offset-30)));next.addEventListener('click',()=>void load(offset+30));
      panel.append(element('h4','Observations terrain'),element('p','Les données détaillées des groupes de moins de cinq pratiquants sont masquées. Les signalements restent visibles. Aucune modification du catalogue depuis cette liste.'),reload,notice,results,previous,next,dossierPanel);
      void load(0);
+     if(session?.terrainCorrections===true){
+      const simulation=element('section');simulation.className='workspace-detail';protectSwipeEditor(simulation);
+      const active=()=>live()&&simulation.isConnected&&session?.terrainCorrections===true;
+      const selection=new Map();
+      const state=element('p'),selectionStatus=element('p'),status=element('p');status.setAttribute('role','status');
+      const listApproved=element('div'),previewResult=element('div');
+      const refresh=element('button','Actualiser les corrections approuvées'),prev=element('button','Page précédente'),next=element('button','Page suivante'),clear=element('button','Vider la sélection');
+      const target=element('input');target.maxLength=80;target.autocomplete='off';
+      const targetLabel=element('label','Nom de la version candidate');targetLabel.append(target);
+      const run=element('button','Simuler sans publier');
+      for(const b of [refresh,prev,next,clear,run])b.type='button';
+      let base=null,offset=0,hasMore=false,loading=false;
+      const controls=new Map();
+      const fieldLabels={executionDescription:'Exécution',safety:'Point de sécurité',dosage:'Dosage',successCriteria:'Critère de réussite',easier:'Variante plus facile',harder:'Variante plus difficile',accessibility:'Accessibilité',restrictions:'Restrictions',objective:'Objectif'};
+      function invalidate(){previewResult.replaceChildren();status.textContent='';}
+      function sync(){
+       selectionStatus.textContent=selection.size+' correction(s) sélectionnée(s) — maximum 100.';
+       refresh.disabled=loading;prev.disabled=loading||!base||offset===0;next.disabled=loading||!base||!hasMore;clear.disabled=loading||selection.size===0;
+       target.disabled=loading;
+       run.disabled=loading||!base||!selection.size||!/^[A-Za-z0-9_.-]{1,80}$/.test(target.value.trim())||target.value.trim()===base?.baseVersion||/^recette[-_]/i.test(target.value.trim());
+       for(const [id,check] of controls){check.checked=selection.has(id);check.disabled=loading||(!check.checked&&selection.size>=100);}
+      }
+      async function loadApproved(page,reset=false){
+       if(!active()||loading)return;
+       loading=true;invalidate();sync();listApproved.replaceChildren();controls.clear();
+       if(reset){base=null;selection.clear();}
+       state.textContent='Chargement des propositions approuvées…';
+       try{
+        const r=await client.terrainCorrection(account.id,'approved',{offset:page});
+        if(!active())return;
+        if(r.state!=='ready'){base=null;selection.clear();state.textContent='Liste indisponible.';return;}
+        const a=r.approved;
+        if(base&&(a.baseVersion!==base.baseVersion||a.generation!==base.generation)){
+         base=null;selection.clear();state.textContent='Le catalogue actif a changé. Actualisez la liste.';return;
+        }
+        offset=page;hasMore=a.hasMore;
+        if(a.baseVersion===null){base=null;selection.clear();state.textContent='Aucun catalogue Taïso publié et journalisé.';return;}
+        base={baseVersion:a.baseVersion,generation:a.generation,count:a.count};
+        state.textContent='Version active : '+base.baseVersion+' · '+base.count+' exercices';
+        if(!a.items.length)listApproved.append(element('p','Aucune correction approuvée sur cette page.'));
+        for(const item of a.items){
+         const card=element('article');card.className='workspace-detail';
+         card.append(element('h5',item.name+' · '+(fieldLabels[item.field]||item.field)),element('p',item.reference),element('p','Avant : '+(item.beforeValue??'Champ absent')),element('p','Après : '+item.afterValue),element('p','Justification : '+item.reason),element('p','Décision : '+item.decisionReason));
+         if(item.field==='dosage'){
+          card.append(element('p','Dosage : réconciliation des paramètres structurés nécessaire avant intégration.'));
+         }else{
+          const check=element('input');check.type='checkbox';const label=element('label','Inclure cette correction dans la simulation');label.prepend(check);controls.set(item.id,check);
+          check.addEventListener('change',()=>{if(!active()||loading)return;if(check.checked&&selection.size<100)selection.set(item.id,item);else selection.delete(item.id);invalidate();sync();});
+          card.append(label);
+         }
+         listApproved.append(card);
+        }
+       }catch{if(active()){base=null;selection.clear();state.textContent='Lecture des propositions non confirmée.';}}
+       finally{loading=false;if(active())sync();}
+      }
+      refresh.addEventListener('click',()=>void loadApproved(0,true));prev.addEventListener('click',()=>void loadApproved(Math.max(0,offset-30)));next.addEventListener('click',()=>void loadApproved(offset+30));
+      clear.addEventListener('click',()=>{if(!active()||loading)return;selection.clear();invalidate();sync();});
+      target.addEventListener('input',()=>{invalidate();sync();});
+      run.addEventListener('click',async()=>{
+       if(!active()||run.disabled||loading||!base)return;
+       const input={baseVersion:base.baseVersion,expectedGeneration:base.generation,targetVersion:target.value.trim(),proposalIds:[...selection.keys()].sort()};
+       loading=true;invalidate();sync();status.textContent='Contrôle du catalogue complet…';
+       try{
+        const r=await client.terrainCorrection(account.id,'preview',input);
+        if(!active())return;
+        if(r.state!=='ready'){status.textContent='Simulation refusée ou indisponible. Vérifiez la version active, les conflits et la conformité de toutes les fiches.';return;}
+        const p=r.preview,modified=new Set(p.changes.map(c=>c.reference)).size;
+        status.textContent='Contrôle structurel réussi. Aucune publication.';
+        previewResult.append(element('h5','Version candidate : '+p.targetVersion),element('p','Catalogue complet : '+p.count+' exercices · '+modified+' concernés par les corrections · '+(p.count-modified)+' inchangés.'),element('p','Empreinte SHA-256 : '+p.hash));
+        for(const c of p.changes){const card=element('article');card.className='workspace-detail';card.append(element('strong',c.reference+' · '+(fieldLabels[c.field]||c.field)),element('p','Avant : '+(c.beforeValue??'Champ absent')),element('p','Après : '+c.afterValue));previewResult.append(card);}
+        previewResult.append(element('p','Simulation en lecture seule. La validation scientifique et la publication restent distinctes et verrouillées.'));
+       }catch{if(active())status.textContent='Simulation non confirmée.';}
+       finally{loading=false;if(active())sync();}
+      });
+      simulation.append(element('h4','Préparer une version corrigée'),element('p','Sélectionnez les propositions approuvées sur la version active. Cette opération ne crée aucune version.'),refresh,state,listApproved,prev,next,selectionStatus,clear,targetLabel,run,status,previewResult);
+      panel.append(simulation);sync();
+     }
     }
     if(key==='tests'){
      list.replaceWith(testCenterPanel(detail));detail.querySelector('p')?.replaceWith(element('p','Centre de recette isolée. Les tests techniques ne constituent pas une validation pédagogique.'));
