@@ -28,6 +28,7 @@ function createPersonalExport(pool){
     rightsRequests:await own('SELECT id,kind,status,created_at AS "createdAt",updated_at AS "updatedAt" FROM jsb_legal.rights_requests WHERE account_id=$1 ORDER BY created_at,id'),
     sessionDrafts:await own('SELECT id,title,revision,catalogue_version AS version,catalogue_generation::text AS generation,settings,snapshot,created_at AS "createdAt",updated_at AS "updatedAt",validated_at AS "validatedAt" FROM jsb_private.taiso_drafts WHERE owner_id=$1 ORDER BY created_at,id'),
     terrainReports:await own('SELECT submission_id::text AS "submissionId",discipline,catalogue_version AS version,reference,subgroup,level,participants,successful,sets,effort_seconds AS "effortSeconds",repetitions,quality,difficulty,safety,suggestion,created_at AS "createdAt" FROM jsb_terrain.reports WHERE owner_id=$1 ORDER BY created_at,id'),
+    terrainErasureMarkers:await own('SELECT submission_id::text AS "submissionId",erased_at AS "erasedAt" FROM jsb_terrain.erased_submissions WHERE owner_id=$1 ORDER BY erased_at,submission_id'),
     scope:'Données du compte, brouillons serveur et retours terrain transmis par le titulaire. Ne comprend pas les registres de licenciés (données de tiers), les coffres locaux, les journaux d’hébergement ou les données conservées par les prestataires. Pour un accès complémentaire, déposer une demande RGPD.'
    };
    // Explicitly refuse an oversized export rather than silently truncating it.
