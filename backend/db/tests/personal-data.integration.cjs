@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {randomBytes}=require('node:crypto');
+const {randomBytes,randomUUID}=require('node:crypto');
 const {Pool}=require('pg');
 const {createRightsStore}=require('../rights-store.cjs');
 const {createPersonalExport}=require('../personal-export.cjs');
@@ -40,10 +40,25 @@ test('RGPD : export personnel réauthentifié et clôture de compte fictif contr
   assert.equal((await exporter.execute(coach,sessions[1],body)).status,401);
   const rights=(await store.execute(coach,sessions[0],'rights-submit',{expectedAccount:coach.id,kind:'erasure'})).request;
   await conn.query('INSERT INTO jsb_private.attendance_registers(owner_id,revision,snapshot,updated_at) VALUES($1,1,$2,$3)',[coach.id,JSON.stringify({groups:[],members:[],slots:[],calls:[]}),now]);
+  // Two separate coach owners: one export / closure must never reach the other.
+  const other=id(),version='privacy-fixture-terrain',reference='JSB-TAISO-FICTIF-PRIVACY';
+  await conn.query("INSERT INTO jsb_auth.accounts(id,email,password_hash,role,status,email_verified,created_at) VALUES($1,$2,'fixture-only','coach','active',true,$3)",[other,other+'@example.test',now]);
+  await conn.query("INSERT INTO jsb_catalogue.releases(discipline,version,source_hash,published_at) VALUES('taiso',$1,$2,$3)",[version,hash(),now]);
+  await conn.query("INSERT INTO jsb_catalogue.exercises(discipline,version,reference,name,family) VALUES('taiso',$1,$2,'Synthetic fixture','Renforcement')",[version,reference]);
+  const ownReport=randomUUID(),otherReport=randomUUID();
+  for(const [owner,submission,participants] of [[coach.id,ownReport,3],[other,otherReport,22]])await conn.query(
+   "INSERT INTO jsb_terrain.reports(owner_id,submission_id,discipline,catalogue_version,reference,subgroup,level,participants,successful,sets,repetitions,quality,difficulty,safety,suggestion,created_at) VALUES($1,$2,'taiso',$3,$4,'training','intermediate',$5,2,3,8,'acceptable','adapted','no-signal','none',$6)",
+   [owner,submission,version,reference,participants,now]);
   const result=await exporter.execute(coach,sessions[0],body);assert.equal(result.status,200);
   assert.equal(result.export.account.id,coach.id);assert.equal(result.export.sessions.length,1);assert.equal(result.export.rightsRequests[0].id,rights.id);
   const json=JSON.stringify(result.export);for(const secret of [stored,password,sessions[0],individual.id,admin.id])assert.equal(json.includes(secret),false);
   assert.equal(Object.hasOwn(result.export,'attendance'),false);
+  assert.equal(result.export.terrainReports.length,1);
+  assert.equal(result.export.terrainReports[0].submissionId,ownReport);
+  assert.equal(result.export.terrainReports[0].participants,3); // owner may recover own details
+  assert.equal(result.export.terrainReports[0].reference,reference);
+  assert.equal(json.includes(otherReport),false);assert.equal(json.includes(other),false);
+  assert.equal(Object.hasOwn(result.export.terrainReports[0],'owner_id'),false);
   const opts={accountId:coach.id,requestId:rights.id,revision:1,expectedDatabase:'jsb_ci'};
   await assert.rejects(closeTestAccount(adapter,opts),/non confirmée/);
   const progress=(await store.execute(admin,sessions[2],'rights-update',{expectedAccount:admin.id,id:rights.id,revision:1,status:'in_progress',confirmed:true})).request;
@@ -51,7 +66,7 @@ test('RGPD : export personnel réauthentifié et clôture de compte fictif contr
   opts.revision=responded.revision;
   await assert.rejects(closeTestAccount(adapter,{...opts,apply:true}),/invalides/);
   await assert.rejects(closeTestAccount(adapter,{...opts,expectedDatabase:'jsb_preprod'}),/Base dédiée/);
-  const preview=await closeTestAccount(adapter,opts);assert.equal(preview.mode,'preview');assert.equal(preview.counts['jsb_auth.sessions'],1);assert.equal(preview.counts['jsb_private.attendance_registers'],1);
+  const preview=await closeTestAccount(adapter,opts);assert.equal(preview.mode,'preview');assert.equal(preview.counts['jsb_auth.sessions'],1);assert.equal(preview.counts['jsb_private.attendance_registers'],1);assert.equal(preview.counts['jsb_terrain.reports'],1);
   assert.equal((await conn.query('SELECT status FROM jsb_auth.accounts WHERE id=$1',[coach.id])).rows[0].status,'active');
   const closed=await closeTestAccount(adapter,{...opts,apply:true,approved:true});assert.equal(closed.mode,'applied');assert.equal(closed.retained.rights_requests,1);
   const account=(await conn.query('SELECT status,email,password_hash,email_verified FROM jsb_auth.accounts WHERE id=$1',[coach.id])).rows[0];
@@ -59,6 +74,9 @@ test('RGPD : export personnel réauthentifié et clôture de compte fictif contr
   assert.equal((await conn.query('SELECT count(*)::int AS n FROM jsb_auth.sessions WHERE account_id=$1',[coach.id])).rows[0].n,0);
   assert.equal((await conn.query('SELECT count(*)::int AS n FROM jsb_private.attendance_registers WHERE owner_id=$1',[coach.id])).rows[0].n,0);
   assert.equal((await conn.query('SELECT status FROM jsb_auth.accounts WHERE id=$1',[individual.id])).rows[0].status,'active');
+  assert.equal((await conn.query('SELECT count(*)::int AS n FROM jsb_terrain.reports WHERE owner_id=$1',[coach.id])).rows[0].n,0);
+  assert.equal((await conn.query('SELECT submission_id::text AS id FROM jsb_terrain.reports WHERE owner_id=$1',[other])).rows[0].id,otherReport);
+  assert.equal(closed.counts['jsb_terrain.reports'],1);
   assert.equal((await exporter.execute(coach,sessions[0],body)).status,401);
  }finally{if(started)await conn.query('ROLLBACK');conn.release();await pool.end();}
 });
