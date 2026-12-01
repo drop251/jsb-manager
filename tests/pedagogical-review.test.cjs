@@ -1,0 +1,38 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {evaluateExercise}=require('../core/pedagogical-review.cjs');
+const {CONTRACTS,OPTIONAL}=require('../core/catalogue-workbook-contract.cjs');
+const admin={id:'fixture',role:'admin',authenticated:true,status:'active'};
+const details={...Object.fromEntries(CONTRACTS.taiso.filter(([,k])=>!OPTIONAL.has(k)).map(([,k])=>[k,'Fixture'])),contractVersion:'JSB-EXCEL-1',level:'Intermédiaire',subgroup:'Training',sheetType:'Exercice',dosageMode:'Répétitions',repetitions:'8'};
+const exercise={discipline:'taiso',version:'fixture-v1',reference:'JSB-TAISO-FICTIF-01',name:'Synthetic fixture',family:'Renforcement',details};
+const observation={discipline:'taiso',version:exercise.version,reference:exercise.reference,subgroup:'training',level:'intermediate',participants:20,successful:16,sets:3,effortSeconds:null,repetitions:8,quality:'acceptable',difficulty:'adapted',safety:'no-signal',suggestion:'none'};
+test('structure conformante ne signifie pas validation pédagogique',()=>{
+ const r=evaluateExercise(admin,exercise,[]);
+ assert.equal(r.status,200);const a=r.assessment;
+ assert.equal(a.technical.state,'structure-conformant');
+ assert.equal(a.technical.technicalValidation,false);assert.equal(a.evidence.exerciseValidation,false);
+ assert.equal(a.terrain.state,'no-observations');assert.equal(a.priority,'scientific-review-pending');
+ assert.equal(a.publishable,false);assert.equal(a.requiresAdminDecision,true);
+ assert.ok(a.evidence.sourceIds.includes('ACSM-RT-2026'));
+});
+test('les anomalies critiques et interruptions ne sont jamais compensées',()=>{
+ const missing=evaluateExercise(admin,{...exercise,details:{...details,safety:''}},[]).assessment;
+ assert.equal(missing.priority,'urgent-review');assert.equal(missing.technical.criticalFieldsMissing,true);
+ const small={...observation,subgroup:null,level:null,participants:null,successful:null,sets:null,effortSeconds:null,repetitions:null,quality:null,difficulty:null,safety:'interrupted'};
+ const a=evaluateExercise(admin,exercise,[observation,small]).assessment;
+ assert.equal(a.priority,'urgent-review');assert.equal(a.terrain.safety.interrupted,1);
+ assert.equal(a.terrain.groups.length,1);assert.equal(a.terrain.groups[0].observedAttempts,20);assert.equal(a.publishable,false);
+});
+test('séparer les dosages et niveaux ; inconnus distincts des échecs',()=>{
+ const a=evaluateExercise(admin,exercise,[observation,{...observation,successful:null},{...observation,level:'beginner',successful:0},{...observation,repetitions:12,difficulty:'hard'}]).assessment;
+ assert.equal(a.terrain.groups.length,3);assert.equal(a.terrain.groups[0].reports,2);
+ assert.equal(a.terrain.groups[0].assessedReports,1);assert.equal(a.terrain.groups[0].observedAttempts,20);
+ assert.equal(a.terrain.groups[1].observedSuccesses,0);assert.equal(a.priority,'review-needed');
+ assert.equal(a.terrain.causalEvidence,false);
+});
+test('refuser les références et versions mélangées, données invalides et rôles non admin',()=>{
+ for(const patch of [{version:'other'},{reference:'JSB-TAISO-AUTRE'},{successful:21},{participants:2},{safety:'unknown'}])assert.equal(evaluateExercise(admin,exercise,[{...observation,...patch}]).status,400);
+ for(const actor of [null,{...admin,role:'coach'},{...admin,role:'individual'},{...admin,status:'suspended'}])assert.equal(evaluateExercise(actor,exercise,[]).status,403);
+ assert.equal(evaluateExercise(admin,{...exercise,family:'Autre'},[]).assessment.evidence.unmappedFamily,true);
+});
