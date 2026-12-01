@@ -130,6 +130,7 @@ test('Terrain : stockage indépendant, idempotence, rôles, révocation et proje
    await pool.query("DELETE FROM jsb_catalogue.current_release WHERE discipline='taiso' AND version=$1",[version]);
    await pool.query('DELETE FROM jsb_auth.accounts WHERE id=ANY($1::text[])',[actors.map(a=>a.id)]);
    await pool.query("DELETE FROM jsb_catalogue.publications WHERE discipline='taiso' AND version=$1",[version]);
+   await pool.query("DELETE FROM jsb_terrain.safety_reassessments WHERE discipline='taiso' AND catalogue_version=$1",[version]);
    await pool.query("DELETE FROM jsb_terrain.safety_reviews WHERE discipline='taiso' AND catalogue_version=$1",[version]);
    await pool.query("DELETE FROM jsb_terrain.safety_holds WHERE discipline='taiso' AND catalogue_version=$1",[version]);
    await pool.query("DELETE FROM jsb_catalogue.exercises WHERE discipline='taiso' AND version=$1",[version]);
@@ -250,7 +251,37 @@ test('Simulation PostgreSQL complète : catalogue conforme, corrections approuv�
   assert.equal((await store.reviewSafety(admin,session,review)).status,409);
   assert.equal((await store.submit(coach,coachSession,interruption)).status,200);
   assert.equal((await store.listSafety(admin,session,{offset:0})).safety.items[0].revision,1);
-  assert.equal((await store.submit(coach,coachSession,{...interruption,submissionId:randomUUID()})).status,200);
+  // A reassessment must be linked to the actual held exercise, not another correction.
+  const heldDossier=await store.dossier(admin,session,{version,reference:interruption.reference});
+  const heldProposal={...proposal,id:randomUUID(),reference:interruption.reference,baseHash:heldDossier.dossier.baseHash,afterValue:'Synthetic held exercise correction'};
+  assert.equal((await store.proposeCorrection(admin,session,heldProposal)).status,200);
+  assert.equal((await store.decideCorrection(admin,session,{id:heldProposal.id,decision:'approve-for-review',reason:'Fixture review',confirmed:true})).status,200);
+  const reassessmentSelection={...input,targetVersion:'terrain-ci-reassessed',proposalIds:[heldProposal.id]};
+  const reassessmentPreview=await store.previewCorrections(admin,session,reassessmentSelection);
+  assert.equal(reassessmentPreview.status,200);
+  const reassessment={id:randomUUID(),version,reference:interruption.reference,selection:reassessmentSelection,review:{
+   holdRevision:1,candidateHash:reassessmentPreview.preview.hash,audiences:['Training'],risk:'Synthetic risk',mitigation:'Synthetic adaptation',
+   technical:Object.fromEntries(['execution','dosage','progression','accessibility','stopCriteria'].map(k=>[k,{state:'reviewed',rationale:'Fixture review'}])),
+   evidence:[{sourceId:'ACSM-RT-2026',audience:'Training',locator:'Fixture',finding:'Fixture finding',limitations:'Fixture limitations',relation:'direct',reading:'full-text'}],
+   uncertainty:'Fixture uncertainty',confirmed:true
+  }};
+  assert.equal((await store.saveSafetyReassessment(coach,coachSession,reassessment)).status,403);
+  assert.equal((await store.saveSafetyReassessment(admin,coachSession,reassessment)).status,401);
+  assert.equal((await store.saveSafetyReassessment(admin,session,{...reassessment,selection:{...reassessmentSelection,expectedGeneration:'2'}})).status,409);
+  assert.equal((await store.saveSafetyReassessment(admin,session,{...reassessment,review:{...reassessment.review,candidateHash:'0'.repeat(64)}})).status,409);
+  const saved=await store.saveSafetyReassessment(admin,session,reassessment);
+  assert.equal(saved.status,200);assert.equal(saved.reassessment.state,'ready-for-independent-review');
+  assert.equal(saved.reassessment.clearanceAuthorized,false);
+  assert.equal((await store.saveSafetyReassessment(admin,session,reassessment)).status,409);
+  const query={version,reference:interruption.reference,offset:0};
+  assert.equal((await store.safetyReassessmentHistory(coach,coachSession,query)).status,403);
+  const reassessmentHistory=await store.safetyReassessmentHistory(admin,session,query);
+  assert.equal(reassessmentHistory.history.items.length,1);assert.equal(reassessmentHistory.history.items[0].current,true);
+  assert.equal(reassessmentHistory.history.items[0].dossier.publishable,false);
+  assert.equal((await publisher.publishCorrections(admin,session,publishInput)).status,409);
+    assert.equal((await store.submit(coach,coachSession,{...interruption,submissionId:randomUUID()})).status,200);
+  assert.equal((await store.safetyReassessmentHistory(admin,session,query)).history.items[0].current,false);
+  assert.equal((await store.saveSafetyReassessment(admin,session,{...reassessment,id:randomUUID()})).status,409);
   const reopened=(await store.listSafety(admin,session,{offset:0})).safety.items[0];
   assert.equal(reopened.revision,2);assert.equal(reopened.state,'review-required');
   assert.equal((await store.reviewSafety(admin,session,review)).status,409);
@@ -262,6 +293,7 @@ test('Simulation PostgreSQL complète : catalogue conforme, corrections approuv�
   assert.equal((await publisher.publishCorrections(admin,session,publishInput)).status,409);
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM jsb_terrain.safety_reviews WHERE discipline='taiso' AND catalogue_version=$1",[version])).rows[0].n,2);
   // Explicit fixture cleanup in jsb_ci only, not a real clearance protocol.
+  await pool.query("DELETE FROM jsb_terrain.safety_reassessments WHERE discipline='taiso' AND catalogue_version=$1",[version]);
   await pool.query("DELETE FROM jsb_terrain.safety_reviews WHERE discipline='taiso' AND catalogue_version=$1",[version]);
   await pool.query("DELETE FROM jsb_terrain.safety_holds WHERE discipline='taiso' AND catalogue_version=$1",[version]);
   const outcomes=await Promise.all([publisher.publishCorrections(admin,session,publishInput),publisher.publishCorrections(admin,session,publishInput)]);
@@ -286,6 +318,7 @@ test('Simulation PostgreSQL complète : catalogue conforme, corrections approuv�
    await pool.query('DELETE FROM jsb_auth.accounts WHERE id=$1',[coach.id]);
    await pool.query("DELETE FROM jsb_catalogue.current_release WHERE discipline='taiso' AND version=$1",[version]);
    await pool.query("DELETE FROM jsb_catalogue.publications WHERE discipline='taiso' AND version=$1",[version]);
+   await pool.query("DELETE FROM jsb_terrain.safety_reassessments WHERE discipline='taiso' AND catalogue_version=$1",[version]);
    await pool.query("DELETE FROM jsb_terrain.safety_reviews WHERE discipline='taiso' AND catalogue_version=$1",[version]);
    await pool.query("DELETE FROM jsb_terrain.safety_holds WHERE discipline='taiso' AND catalogue_version=$1",[version]);
    await pool.query("DELETE FROM jsb_catalogue.exercises WHERE discipline='taiso' AND version=$1",[version]);
