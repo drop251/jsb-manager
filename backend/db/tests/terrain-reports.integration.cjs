@@ -209,6 +209,20 @@ test('Simulation PostgreSQL complÃ¨te : catalogue conforme, corrections approuvÃ
   await assert.rejects(createTerrainReportStore(faultPool,{publicationScope:scope}).publishCorrections(admin,session,publishInput),/fixture injected journal failure/);
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM jsb_catalogue.releases WHERE discipline='taiso' AND version=$1",[targetVersion])).rows[0].n,0);
   assert.equal((await pool.query("SELECT version FROM jsb_catalogue.current_release WHERE discipline='taiso'")).rows[0].version,version);
+  // Inject a change to an actual stored field after the release writer.
+  // Counts and recorded source_hash remain correct; the re-read must reject it.
+  const corruptPool={async connect(){
+   const client=await pool.connect();
+   return {async query(sql,args){
+    if(typeof sql==='string'&&sql.includes('INSERT INTO jsb_terrain.correction_release_items')){
+     await client.query("UPDATE jsb_catalogue.exercises SET pedagogical_details=jsonb_set(pedagogical_details,'{safety}',to_jsonb('Synthetic mismatch'::text)) WHERE discipline='taiso' AND version=$1 AND reference=$2",[targetVersion,reference]);
+    }
+    return client.query(sql,args);
+   },release(){client.release();}};
+  }};
+  assert.equal((await createTerrainReportStore(corruptPool,{publicationScope:scope}).publishCorrections(admin,session,publishInput)).status,409);
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM jsb_catalogue.releases WHERE discipline='taiso' AND version=$1",[targetVersion])).rows[0].n,0);
+  assert.equal((await pool.query("SELECT version FROM jsb_catalogue.current_release WHERE discipline='taiso'")).rows[0].version,version);
   const outcomes=await Promise.all([publisher.publishCorrections(admin,session,publishInput),publisher.publishCorrections(admin,session,publishInput)]);
   assert.deepEqual(outcomes.map(x=>x.status).sort(),[200,409]);
   const published=outcomes.find(x=>x.ok).publication;
