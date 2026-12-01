@@ -87,7 +87,7 @@ function createAuthHttpHandler({app,origin,loginService,sessions,sourceId,regist
  const safetyPaths=new Map();
  if(terrainSafety!==undefined){
   if(app!=='admin'||typeof terrainSafety!=='function'||typeof terrainReview!=='function')throw TypeError('Revue sécurité administrative uniquement');
-  for(const action of ['list','maintain']){const path='/api/admin/terrain/safety/'+action;safetyPaths.set(path,action);paths.set(path,'POST');}
+  for(const action of ['list','maintain',...(terrainCorrection?['reassess','history']:[])]){const path='/api/admin/terrain/safety/'+action;safetyPaths.set(path,action);paths.set(path,'POST');}
  }
  const legalPaths=new Map();
  if(legal!==undefined){
@@ -161,17 +161,17 @@ function createAuthHttpHandler({app,origin,loginService,sessions,sourceId,regist
     const actor=await actorFor(oldToken);
     if(!actor)return send(res,401,{ok:false});
     if(actor.role!=='admin')return send(res,403,{ok:false});
-    const body=await json(req);
+    const action=safetyPaths.get(req.url);
+    const body=await json(req,action==='reassess'?64000:MAX_BODY);
     if(Object.keys(body).length!==2||!Object.hasOwn(body,'expectedAccount')||!Object.hasOwn(body,'input'))return send(res,400,{ok:false});
     if(body.expectedAccount!==actor.id)return send(res,409,{ok:false});
     const source=await sourceId(req);
     if(typeof source!=='string'||!source.trim()||source.length>256)throw Error('Source indisponible');
-    const action=safetyPaths.get(req.url);
     const result=await terrainSafety(actor,action,body.input,source,createHash('sha256').update(oldToken,'utf8').digest('hex'));
     if(result?.status!==200||result.ok!==true)return serviceResult(res,result);
     const confirmed=await actorFor(oldToken);
     if(!confirmed||confirmed.id!==actor.id||confirmed.role!=='admin')return send(res,401,{ok:false});
-    const key=action==='list'?'safety':'review';
+    const key={list:'safety',maintain:'review',reassess:'reassessment',history:'history'}[action];
     return send(res,200,{ok:true,[key]:result[key]});
    }
    if(correctionPaths.has(req.url)){
