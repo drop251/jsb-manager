@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const http=require('node:http');
 const {createAuthHttpHandler}=require('../backend/auth-http.cjs');
 const tokenA='a'.repeat(43),tokenB='b'.repeat(43),adminToken='c'.repeat(43);
-async function fixture(app,run){
+async function fixture(app,run,extras={}){
  const actors=new Map([[tokenA,{id:'coach-a',role:'coach',status:'active',authenticated:true}],[tokenB,{id:'individual-b',role:'individual',status:'active',authenticated:true}],[adminToken,{id:'admin-a',role:'admin',status:'active',authenticated:true}]]);
  const calls=[],revoked=[];let handler;
  const server=http.createServer((req,res)=>handler(req,res));
@@ -15,7 +15,7 @@ async function fixture(app,run){
   loginService:{login:async input=>{calls.push(['login',input]);if(input.password!=='valid')return {ok:false,status:401};return {ok:true,status:200,token:input.email==='admin@example.test'?adminToken:tokenB,expiresAt:60000};}},
   sessions:{resolveSession:async token=>actors.get(token),revoke:async token=>{revoked.push(token);actors.delete(token);}},
   registration:{register:(...args)=>accepted('register',...args)},verification:{verify:(...args)=>accepted('verify',...args)},resend:{resend:(...args)=>accepted('resend',...args)},
-  passwordReset:{request:(...args)=>accepted('resetRequest',...args),confirm:(...args)=>accepted('resetConfirm',...args)},now:()=>1000});
+  passwordReset:{request:(...args)=>accepted('resetRequest',...args),confirm:(...args)=>accepted('resetConfirm',...args)},now:()=>1000,...extras});
  const request=(path,{method='GET',body,headers={}}={})=>new Promise((resolve,reject)=>{
   const data=body===undefined?undefined:typeof body==='string'?body:JSON.stringify(body);
   const req=http.request({host:'127.0.0.1',port:server.address().port,path,method,headers:{Host:host,...(method==='POST'?{Origin:origin,'Content-Type':'application/json'}:{}),...(data!==undefined?{'Content-Length':Buffer.byteLength(data)}:{}),...headers}},res=>{
@@ -72,3 +72,33 @@ test('HTTP public : transmission minimale vers les services de compte',async()=>
  for(const [path,body] of inputs){const r=await request(path,{method:'POST',body});assert.equal(r.status,202);assert.deepEqual(r.body,{ok:true});assert.equal(r.headers['set-cookie'],undefined);}
  assert.deepEqual(calls,[['register',{email:'a@example.test',password:'valid',role:'coach'},'trusted-source'],['verify',tokenA,'trusted-source'],['resend','a@example.test','trusted-source'],['resetRequest','a@example.test','trusted-source'],['resetConfirm',{token:tokenA,password:'valid'},'trusted-source']]);
 }));
+
+test('HTTP Terrain : routes optionnelles, origine, rôle et compte attendu',async()=>{
+ const submit='/api/terrain/submit',review='/api/admin/terrain/review';
+ const coachHeaders={Cookie:'__Host-jsb-public='+tokenA},individualHeaders={Cookie:'__Host-jsb-public='+tokenB},adminHeaders={Cookie:'__Host-jsb-admin='+adminToken};
+ const report={contract:'JSB-TERRAIN-1',confirmed:true},calls=[];
+ const submitBody={expectedAccount:'coach-a',report};
+ await fixture('public',async({request})=>{
+  assert.equal((await request(submit,{method:'POST',headers:coachHeaders,body:submitBody})).status,404);
+ });
+ await fixture('public',async({request})=>{
+  assert.equal((await request(review,{method:'POST',headers:coachHeaders,body:{}})).status,404);
+  assert.equal((await request(submit,{method:'POST',body:submitBody})).status,401);
+  assert.equal((await request(submit,{method:'POST',headers:individualHeaders,body:submitBody})).status,403);
+  assert.equal((await request(submit,{method:'POST',headers:{...coachHeaders,Origin:'https://other.example'},body:submitBody})).status,403);
+  assert.equal((await request(submit,{method:'POST',headers:coachHeaders,body:{...submitBody,expectedAccount:'coach-b'}})).status,409);
+  assert.equal((await request(submit,{method:'POST',headers:coachHeaders,body:{...submitBody,session:{}}})).status,400);
+  assert.equal(calls.length,0);
+  const result=await request(submit,{method:'POST',headers:coachHeaders,body:submitBody});
+  assert.equal(result.status,200);assert.deepEqual(result.body,{ok:true,receipt:{state:'transmitted'}});
+  assert.equal(calls.length,1);assert.equal(calls[0][0].id,'coach-a');assert.deepEqual(calls[0][1],report);
+  assert.equal(calls[0][2],'trusted-source');assert.match(calls[0][3],/^[a-f0-9]{64}$/);
+ },{terrainSubmit:async(...args)=>{calls.push(args);return {ok:true,status:200,receipt:{state:'transmitted'},internal:'not-exposed'};}});
+ await fixture('admin',async({request})=>{
+  assert.equal((await request(submit,{method:'POST',headers:adminHeaders,body:submitBody})).status,404);
+  assert.equal((await request(review,{method:'POST',headers:{Cookie:'__Host-jsb-admin='+tokenA},body:{expectedAccount:'admin-a',offset:0}})).status,401);
+  assert.equal((await request(review,{method:'POST',headers:adminHeaders,body:{expectedAccount:'admin-a',offset:0,ownerId:'coach-a'}})).status,400);
+  const result=await request(review,{method:'POST',headers:adminHeaders,body:{expectedAccount:'admin-a',offset:0}});
+  assert.equal(result.status,200);assert.deepEqual(result.body,{ok:true,review:{items:[],offset:0}});
+ },{terrainReview:async(actor,body)=>{assert.equal(actor.role,'admin');assert.deepEqual(body,{offset:0});return {ok:true,status:200,review:{items:[],offset:0},internal:'not-exposed'};}});
+});
