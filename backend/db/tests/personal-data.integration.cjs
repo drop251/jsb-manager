@@ -108,6 +108,7 @@ test('RGPD : export personnel réauthentifié et clôture de compte fictif contr
   assert.equal((await conn.query('SELECT submission_id::text AS id FROM jsb_terrain.reports WHERE owner_id=$1',[other])).rows[0].id,otherReport);
   assert.equal(closed.counts['jsb_terrain.reports'],1);assert.equal(closed.counts['jsb_terrain.erased_submissions'],1);
   assert.equal((await conn.query('SELECT count(*)::int AS n FROM jsb_terrain.erased_submissions WHERE owner_id=$1',[coach.id])).rows[0].n,0);
+  assert.equal((await conn.query("SELECT revision FROM jsb_terrain.safety_holds WHERE discipline='taiso' AND catalogue_version=$1 AND reference=$2",[version,reference])).rows[0].revision,1);
   assert.equal((await exporter.execute(coach,sessions[0],body)).status,401);
  }finally{if(started)await conn.query('ROLLBACK');conn.release();await pool.end();}
 });
