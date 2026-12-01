@@ -104,7 +104,7 @@ for(const [engine,launcher] of [['Chromium',chromium],['WebKit',webkit]])test('S
   assert.equal(await page.getByRole('heading',{name:'Retour terrain après réalisation'}).count(),0);
   await page.locator('#taiso-review-confirm').check();
   await page.getByRole('button',{name:'Valider la séance',exact:true}).click();
-  const terrain=page.locator('section.exercise-group').filter({has:page.getByRole('heading',{name:'Retour terrain après réalisation',exact:true})});
+  const terrain=page.getByRole('heading',{name:'Retour terrain après réalisation',exact:true}).locator('..');
   await terrain.waitFor({state:'visible',timeout:20000});
   const reference=await terrain.getByLabel('Exercice réellement effectué').locator('option').nth(1).getAttribute('value');
   await terrain.getByLabel('Exercice réellement effectué').selectOption(reference);
