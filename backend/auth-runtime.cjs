@@ -32,6 +32,7 @@ const {createAdminDiagnostics}=require('./admin-diagnostics.cjs');
 const {createGeneratorSource}=require('./catalogue-generator-source.cjs');
 const {planFromCandidates}=require('../core/taiso-versioned-planner.cjs');
 const {createTaisoDraftStore}=require('./db/taiso-draft-store.cjs');
+const {createTerrainReportStore}=require('./db/terrain-report-store.cjs');
 const {createAttendanceStore}=require('./db/attendance-store.cjs');
 const {createLegalStore}=require('./db/legal-store.cjs');
 const {createRightsStore}=require('./db/rights-store.cjs');
@@ -39,7 +40,7 @@ const {createPersonalExport}=require('./db/personal-export.cjs');
 const {renderTaisoSavedPdf}=require('./taiso-saved-pdf.cjs');
 // Composition only, no listener, no environment defaults, no demo keys.
 // Origins and key loaders must come from trusted deployment configuration.
-function createAuthRuntime({pool,publicOrigin,adminOrigin,sourceId,quotaSecret,deliveryKeys,mfaKeys,xlsxPython,enableCataloguePublication=false,taisoPublication,taisoRestoration,enableAdminAccountActions=false,legalApprovedHashes={},now=Date.now}={}){
+function createAuthRuntime({pool,publicOrigin,adminOrigin,sourceId,quotaSecret,deliveryKeys,mfaKeys,xlsxPython,enableCataloguePublication=false,taisoPublication,taisoRestoration,enableAdminAccountActions=false,enableTerrainReports=false,legalApprovedHashes={},now=Date.now}={}){
  function origin(value){
   if(typeof value!=='string')throw TypeError('Origine requise');
   const u=new URL(value);if(u.protocol!=='https:'||u.origin!==value)throw TypeError('Origine HTTPS exacte requise');return u;
@@ -128,7 +129,20 @@ function createAuthRuntime({pool,publicOrigin,adminOrigin,sourceId,quotaSecret,d
   if(!await legalLimiter.reserve({accountKey:actor.id,sourceId:source}))return {ok:false,status:429};
   return legalStore.execute(actor,sessionHash,action,body);
  }};
- const publicHandler=createAuthHttpHandler({app:'public',origin:publicOrigin,sourceId,sessions,loginService:createPublicLoginService({...loginOptions,limiter:limiter('public-login',10,50)}),registration,verification,resend,passwordReset,catalogue,taisoCandidates,taisoDraft,privateTaisoDrafts,privateAttendance,legal,now});
+ if(typeof enableTerrainReports!=='boolean')throw TypeError('Configuration terrain invalide');
+ const terrain=enableTerrainReports?createTerrainReportStore(pool):null;
+ const terrainSubmitLimiter=limiter('terrain-submit',100,180),terrainReviewLimiter=limiter('terrain-review',30,60);
+ async function terrainSubmit(actor,report,source,sessionHash){
+  if(actor.role!=='coach')return {ok:false,status:403};
+  if(!await terrainSubmitLimiter.reserve({accountKey:actor.id,sourceId:source}))return {ok:false,status:429};
+  return terrain.submit(actor,sessionHash,report);
+ }
+ async function terrainReview(actor,body,source,sessionHash){
+  if(actor.role!=='admin')return {ok:false,status:403};
+  if(!await terrainReviewLimiter.reserve({accountKey:actor.id,sourceId:source}))return {ok:false,status:429};
+  return terrain.review(actor,sessionHash,body);
+ }
+ const publicHandler=createAuthHttpHandler({app:'public',origin:publicOrigin,sourceId,sessions,loginService:createPublicLoginService({...loginOptions,limiter:limiter('public-login',10,50)}),registration,verification,resend,passwordReset,catalogue,taisoCandidates,taisoDraft,privateTaisoDrafts,privateAttendance,legal,...(terrain?{terrainSubmit}:{}),now});
  const importLimiter=limiter('catalogue-analysis',20,40);
  const xlsxAnalyzer=xlsxPython===undefined?null:createXlsxRecipeAnalyzer({pythonExecutable:xlsxPython});
  if(typeof enableCataloguePublication!=='boolean')throw TypeError('Configuration publication invalide');
@@ -241,7 +255,7 @@ function createAuthRuntime({pool,publicOrigin,adminOrigin,sourceId,quotaSecret,d
   if(!await diagnosticsLimiter.reserve({accountKey:actor.id,sourceId:source}))return {ok:false,status:429};
   return {ok:true,status:200,diagnostics:await diagnose()};
  }
- const adminHandler=createAuthHttpHandler({app:'admin',origin:adminOrigin,sourceId,sessions,loginService:createAdminLoginService({...loginOptions,limiter:limiter('admin-login',5,20)}),catalogue,catalogueImport,catalogueHistory,legal,adminOverview,adminAccounts,adminJournal,adminStatistics,adminGeneratorTest,adminDiagnostics,...(accountActions?{adminAccountAction}:{}),...(publication?{cataloguePublish}:{}),...((enableCataloguePublication||restoreScope)?{catalogueRestore}:{}),now});
+ const adminHandler=createAuthHttpHandler({app:'admin',origin:adminOrigin,sourceId,sessions,loginService:createAdminLoginService({...loginOptions,limiter:limiter('admin-login',5,20)}),catalogue,catalogueImport,catalogueHistory,legal,adminOverview,adminAccounts,adminJournal,adminStatistics,adminGeneratorTest,adminDiagnostics,...(terrain?{terrainReview}:{}),...(accountActions?{adminAccountAction}:{}),...(publication?{cataloguePublish}:{}),...((enableCataloguePublication||restoreScope)?{catalogueRestore}:{}),now});
  async function checkReady(){
   const [delivery,mfa]=await Promise.all([deliveryKeys.loadKey(deliveryKeys.activeKeyId),mfaKeys.loadKey(mfaKeys.activeKeyId)]);
   if(!Buffer.isBuffer(delivery)||delivery.length!==32||!Buffer.isBuffer(mfa)||mfa.length!==32||timingSafeEqual(delivery,mfa)||[delivery,mfa].some(k=>quotaSecret.length===k.length&&timingSafeEqual(k,quotaSecret)))throw Error('Clés serveur absentes ou non distinctes');
