@@ -1,5 +1,5 @@
 'use strict';
-const {createHash}=require('node:crypto');
+const {digestExercise:digest,prepareCorrectionCandidate}=require('../../core/correction-candidate.cjs');
 const {validateTerrainReport}=require('../../core/terrain-report-contract.cjs');
 const {evaluateExercise}=require('../../core/pedagogical-review.cjs');
 const {describeEvidence}=require('../../core/science-source-registry.cjs');
@@ -14,7 +14,6 @@ const correctionFields=new Set(['executionDescription','safety','dosage','succes
 const validText=(v,max)=>typeof v==='string'&&v.trim().length>0&&v===v.trim()&&v.length<=max&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(v);
 const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 const validKey=(v,re)=>typeof v==='string'&&re.test(v);
-const digest=e=>createHash('sha256').update(JSON.stringify([e.discipline,e.version,e.reference,e.name,e.family,e.details])).digest('hex');
 const exerciseSql=`SELECT e.discipline,e.version,e.reference,e.name,e.family,e.pedagogical_details AS details
  FROM jsb_catalogue.exercises e JOIN jsb_catalogue.publications p USING(discipline,version)`;
 
@@ -160,6 +159,32 @@ function createTerrainReportStore(pool){
    return {ok:true,status:200,history:{version,reference,offset,items:rows.rows,publishable:false}};
   });
  }
- return Object.freeze({submit,review,dossier,proposeCorrection,decideCorrection,correctionHistory});
+ // Read-only preparation; no route to publish, no writes to the catalogue.
+ async function previewCorrections(actor,sessionHash,input){
+  if(!actor||actor.role!=='admin')return fail(403);
+  if(!exact(input,['baseVersion','expectedGeneration','targetVersion','proposalIds'])||!validKey(input.baseVersion,versionPattern)||
+   !validKey(input.targetVersion,versionPattern)||input.baseVersion===input.targetVersion||/^recette[-_]/i.test(input.targetVersion)||
+   typeof input.expectedGeneration!=='string'||!/^[1-9][0-9]{0,18}$/.test(input.expectedGeneration)||
+   !Array.isArray(input.proposalIds)||input.proposalIds.length<1||input.proposalIds.length>100||
+   input.proposalIds.some(id=>!validKey(id,uuid))||new Set(input.proposalIds).size!==input.proposalIds.length)return fail(400);
+  return execute(actor,sessionHash,'admin',async client=>{
+   const base=await client.query(`SELECT c.version,c.generation::text AS generation,p.exercise_count
+    FROM jsb_catalogue.current_release c JOIN jsb_catalogue.publications p USING(discipline,version)
+    WHERE c.discipline='taiso' FOR SHARE OF c`);
+   if(base.rowCount!==1||base.rows[0].version!==input.baseVersion||base.rows[0].generation!==input.expectedGeneration)return fail(409);
+   const target=await client.query("SELECT 1 FROM jsb_catalogue.releases WHERE discipline='taiso' AND version=$1",[input.targetVersion]);
+   if(target.rowCount!==0)return fail(409);
+   const exercises=await client.query(exerciseSql+" WHERE e.discipline='taiso' AND e.version=$1 ORDER BY e.reference LIMIT 2001",[input.baseVersion]);
+   const proposals=await client.query(`SELECT p.id::text AS id,p.discipline,p.catalogue_version AS version,p.reference,p.base_hash AS "baseHash",
+    p.field,p.before_value AS "beforeValue",p.after_value AS "afterValue",d.decision
+    FROM jsb_terrain.correction_proposals p JOIN jsb_terrain.correction_decisions d ON d.proposal_id=p.id
+    WHERE p.id=ANY($1::uuid[]) ORDER BY p.id`,[input.proposalIds]);
+   if(proposals.rowCount!==input.proposalIds.length)return fail(409);
+   const checked=prepareCorrectionCandidate(actor,{baseVersion:input.baseVersion,targetVersion:input.targetVersion,baseCount:base.rows[0].exercise_count,exercises:exercises.rows,proposals:proposals.rows});
+   if(!checked.ok)return checked;
+   return {ok:true,status:200,preview:{...checked.preview,generation:input.expectedGeneration}};
+  });
+ }
+ return Object.freeze({submit,review,dossier,proposeCorrection,decideCorrection,correctionHistory,previewCorrections});
 }
 module.exports=Object.freeze({createTerrainReportStore});
