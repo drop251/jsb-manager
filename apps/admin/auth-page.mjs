@@ -647,11 +647,21 @@ function renderWorkspace(){
      function mountCorrections(d){
       const section=element('section');section.className='workspace-detail';protectSwipeEditor(section);
       const active=()=>live()&&section.isConnected&&session?.terrainCorrections===true;
-      const a=d.assessment,fields={executionDescription:'Exécution',safety:'Point de sécurité',dosage:'Dosage textuel',successCriteria:'Critère de réussite',easier:'Variante plus facile',harder:'Variante plus difficile',accessibility:'Accessibilité',restrictions:'Restrictions',objective:'Objectif'};
+      const a=d.assessment,fields={executionDescription:'Exécution',safety:'Point de sécurité',dosage:'Dosage complet',successCriteria:'Critère de réussite',easier:'Variante plus facile',harder:'Variante plus difficile',accessibility:'Accessibilité',restrictions:'Restrictions',objective:'Objectif'};
       const field=element('select');field.setAttribute('aria-label','Champ à corriger');
       for(const [key,label] of Object.entries(fields)){const o=element('option',label);o.value=key;field.append(o);}
       const before=element('p'),after=element('textarea'),reason=element('textarea');after.maxLength=1800;reason.maxLength=1000;
       after.setAttribute('aria-label','Valeur proposée');reason.setAttribute('aria-label','Justification de la correction');
+      const mode=element('select'),seconds=element('input'),reps=element('input');
+      mode.setAttribute('aria-label','Mode de dosage');seconds.setAttribute('aria-label','Durée en secondes');reps.setAttribute('aria-label','Répétitions');
+      for(const value of ['Répétitions','Durée','Durée et répétitions']){const o=element('option',value);o.value=value;mode.append(o);}
+      for(const e of [seconds,reps]){e.type='number';e.min='1';e.step='1';}seconds.max='7200';reps.max='10000';
+      const dosageText=v=>v?v.dosageMode+' · '+(v.effortSeconds===null?'durée non applicable':v.effortSeconds+' s')+' · '+(v.repetitions===null?'répétitions non applicables':v.repetitions+' répétitions'):'Paramètres structurés absents ou non conformes';
+      const dosageBefore=element('p',dosageText(d.structuredDosage));
+      const dosageFields=element('fieldset');dosageFields.append(element('legend','Paramètres structurés avant/après'),dosageBefore,mode,seconds,reps,element('p','Vérifiez la cohérence du texte, du mode et des valeurs. La conformité numérique ne valide pas le dosage pédagogique.'));
+      const bundle=()=>({dosageMode:mode.value,effortSeconds:mode.value==='Répétitions'?null:seconds.value,repetitions:mode.value==='Durée'?null:reps.value});
+      const validNumber=(v,max)=>/^[1-9][0-9]*$/.test(v)&&Number(v)<=max;
+      const validBundle=()=>{const v=bundle();return !!d.structuredDosage&&(v.effortSeconds===null||validNumber(v.effortSeconds,7200))&&(v.repetitions===null||validNumber(v.repetitions,10000));};
       const source=element('select');source.setAttribute('aria-label','Source à rattacher');
       const none=element('option','Aucune source — expertise à documenter');none.value='';source.append(none);
       for(const item of d.sources){const o=element('option',item.author+' · '+item.year);o.value=item.id;source.append(o);}
@@ -665,11 +675,11 @@ function renderWorkspace(){
       const history=element('div'),refreshHistory=element('button','Actualiser le journal'),prev=element('button','Page précédente'),next=element('button','Page suivante');
       for(const b of [refreshHistory,prev,next])b.type='button';prev.disabled=next.disabled=true;
       let busyCorrection=false,page=0,requestId=null,attempted=false;
-      const ready=()=>!busyCorrection&&!attempted&&confirmed.checked&&after.value.trim()&&reason.value.trim()&&after.value.trim()!==d.fields[field.value]&&(!source.value||(locator.value.trim()&&rationale.value.trim()));
-      function sync(){propose.disabled=!ready();evidenceFields.disabled=!source.value;evidenceFields.hidden=!source.value;}
-      function resetField(){before.textContent=d.fields[field.value]??'Champ absent';after.value=d.fields[field.value]??'';confirmed.checked=false;requestId=null;attempted=false;sync();}
+      const ready=()=>!busyCorrection&&!attempted&&confirmed.checked&&after.value.trim()&&reason.value.trim()&&after.value.trim()!==d.fields[field.value]&&(!source.value||(locator.value.trim()&&rationale.value.trim()))&&(field.value!=='dosage'||validBundle());
+      function sync(){propose.disabled=!ready();evidenceFields.disabled=attempted||!source.value;evidenceFields.hidden=!source.value;dosageFields.hidden=field.value!=='dosage';dosageFields.disabled=attempted||field.value!=='dosage';seconds.disabled=mode.value==='Répétitions';reps.disabled=mode.value==='Durée';}
+      function resetField(){before.textContent=d.fields[field.value]??'Champ absent';after.value=d.fields[field.value]??'';mode.value=d.structuredDosage?.dosageMode??'Répétitions';seconds.value=d.structuredDosage?.effortSeconds??'';reps.value=d.structuredDosage?.repetitions??'';confirmed.checked=false;requestId=null;attempted=false;sync();}
       field.addEventListener('change',resetField);
-      for(const e of [after,reason,source,locator,rationale,relation])e.addEventListener('input',()=>{confirmed.checked=false;sync();});
+      for(const e of [after,reason,source,locator,rationale,relation,mode,seconds,reps])e.addEventListener('input',()=>{confirmed.checked=false;sync();});
       confirmed.addEventListener('change',sync);resetField();
       async function loadHistory(offset=0){
        if(!active()||busyCorrection)return;
@@ -683,6 +693,7 @@ function renderWorkspace(){
         for(const item of items){
          const card=element('article');card.className='workspace-detail';
          card.append(element('h5',fields[item.field]||item.field),element('p','Avant : '+(item.beforeValue??'Champ absent')),element('p','Après : '+item.afterValue),element('p','Justification : '+item.reason),element('p','État : '+({'approve-for-review':'Approuvée pour révision',reject:'Refusée'}[item.decision]||'En attente')));
+         if(item.field==='dosage')card.append(element('p','Paramètres avant : '+dosageText(item.beforeDosage)),element('p','Paramètres après : '+dosageText(item.afterDosage)));
          for(const ev of item.evidence||[])card.append(element('p',ev.sourceId+' · '+ev.locator+' · '+ev.relation+' — '+ev.rationale));
          if(item.decision)card.append(element('p','Motif de décision : '+item.decisionReason));
          else{
@@ -710,7 +721,8 @@ function renderWorkspace(){
        if(!active()||!ready())return;
        requestId=requestId||crypto.randomUUID();attempted=true;busyCorrection=true;sync();
        const input={id:requestId,version:a.version,reference:a.reference,baseHash:d.baseHash,field:field.value,afterValue:after.value.trim(),reason:reason.value.trim(),evidence:source.value?[{sourceId:source.value,locator:locator.value.trim(),rationale:rationale.value.trim(),relation:relation.value}]:[],confirmed:true};
-       for(const e of [field,after,reason,source,locator,rationale,relation,confirmed])e.disabled=true;
+       if(field.value==='dosage')input.afterDosage=bundle();
+       for(const e of [field,after,reason,source,locator,rationale,relation,confirmed,mode,seconds,reps])e.disabled=true;
        try{
         const r=await client.terrainCorrection(account.id,'propose',input);
         if(active())status.textContent=r.state==='ready'?'Proposition enregistrée. Catalogue inchangé.':'Proposition non confirmée. Vérifiez le journal avant toute nouvelle proposition.';
@@ -718,7 +730,7 @@ function renderWorkspace(){
        finally{busyCorrection=false;if(active()){sync();void loadHistory(0);}}
       });
       refreshHistory.addEventListener('click',()=>void loadHistory(0));prev.addEventListener('click',()=>void loadHistory(Math.max(0,page-30)));next.addEventListener('click',()=>void loadHistory(page+30));
-      section.append(element('h4','Corrections pédagogiques'),element('p','Proposition pour une version future. Ne saisissez aucune information personnelle de pratiquant. Le dosage textuel devra être réconcilié avec les paramètres structurés avant publication.'),field,element('h5','Valeur actuelle'),before,element('h5','Valeur proposée'),after,element('h5','Justification'),reason,source,evidenceFields,confirmLabel,propose,status,element('h4','Journal des décisions'),refreshHistory,history,prev,next);
+      section.append(element('h4','Corrections pédagogiques'),element('p','Proposition pour une version future. Ne saisissez aucune information personnelle de pratiquant. Le dosage exige une proposition complète : texte et paramètres structurés.'),field,element('h5','Valeur actuelle'),before,element('h5','Valeur proposée'),after,dosageFields,element('h5','Justification'),reason,source,evidenceFields,confirmLabel,propose,status,element('h4','Journal des décisions'),refreshHistory,history,prev,next);
       dossierResult.append(section);void loadHistory();
      }
      openDossier.addEventListener('click',()=>void inspect(versionInput.value.trim(),referenceInput.value.trim()));
@@ -760,6 +772,7 @@ function renderWorkspace(){
       let base=null,offset=0,hasMore=false,loading=false;
       const controls=new Map();
       const fieldLabels={executionDescription:'Exécution',safety:'Point de sécurité',dosage:'Dosage',successCriteria:'Critère de réussite',easier:'Variante plus facile',harder:'Variante plus difficile',accessibility:'Accessibilité',restrictions:'Restrictions',objective:'Objectif'};
+      const formatDosage=v=>v?v.dosageMode+' · '+(v.effortSeconds===null?'—':v.effortSeconds+' s')+' · '+(v.repetitions===null?'—':v.repetitions+' répétitions'):'Non renseigné';
       function invalidate(){previewResult.replaceChildren();status.textContent='';}
       function sync(){
        selectionStatus.textContent=selection.size+' correction(s) sélectionnée(s) — maximum 100.';
@@ -789,8 +802,9 @@ function renderWorkspace(){
         for(const item of a.items){
          const card=element('article');card.className='workspace-detail';
          card.append(element('h5',item.name+' · '+(fieldLabels[item.field]||item.field)),element('p',item.reference),element('p','Avant : '+(item.beforeValue??'Champ absent')),element('p','Après : '+item.afterValue),element('p','Justification : '+item.reason),element('p','Décision : '+item.decisionReason));
-         if(item.field==='dosage'){
-          card.append(element('p','Dosage : réconciliation des paramètres structurés nécessaire avant intégration.'));
+         if(item.field==='dosage')card.append(element('p','Paramètres avant : '+formatDosage(item.beforeDosage)),element('p','Paramètres après : '+formatDosage(item.afterDosage)));
+         if(item.field==='dosage'&&(!item.beforeDosage||!item.afterDosage)){
+          card.append(element('p','Ancienne proposition textuelle : nouvelle proposition complète nécessaire.'));
          }else{
           const check=element('input');check.type='checkbox';const label=element('label','Inclure cette correction dans la simulation');label.prepend(check);controls.set(item.id,check);
           check.addEventListener('change',()=>{if(!active()||loading)return;if(check.checked&&selection.size<100)selection.set(item.id,item);else selection.delete(item.id);invalidate();sync();});
@@ -815,7 +829,7 @@ function renderWorkspace(){
         const p=r.preview,modified=new Set(p.changes.map(c=>c.reference)).size;
         status.textContent='Contrôle structurel réussi. Aucune publication.';
         previewResult.append(element('h5','Version candidate : '+p.targetVersion),element('p','Catalogue complet : '+p.count+' exercices · '+modified+' concernés par les corrections · '+(p.count-modified)+' inchangés.'),element('p','Empreinte SHA-256 : '+p.hash));
-        for(const c of p.changes){const card=element('article');card.className='workspace-detail';card.append(element('strong',c.reference+' · '+(fieldLabels[c.field]||c.field)),element('p','Avant : '+(c.beforeValue??'Champ absent')),element('p','Après : '+c.afterValue));previewResult.append(card);}
+        for(const c of p.changes){const card=element('article');card.className='workspace-detail';card.append(element('strong',c.reference+' · '+(fieldLabels[c.field]||c.field)),element('p','Avant : '+(c.beforeValue??'Champ absent')),element('p','Après : '+c.afterValue));if(c.field==='dosage')card.append(element('p','Paramètres avant : '+formatDosage(c.beforeDosage)),element('p','Paramètres après : '+formatDosage(c.afterDosage)));previewResult.append(card);}
         previewResult.append(element('p','Simulation en lecture seule. La conformité structurelle ne constitue pas une validation scientifique.'));
         if(session?.terrainPublication!==true||p.publicationAuthorized!==true){
          previewResult.append(element('p','Publication verrouillée : aucune autorisation serveur correspondant à cette simulation.'));
