@@ -130,6 +130,8 @@ test('Terrain : stockage indépendant, idempotence, rôles, révocation et proje
    await pool.query("DELETE FROM jsb_catalogue.current_release WHERE discipline='taiso' AND version=$1",[version]);
    await pool.query('DELETE FROM jsb_auth.accounts WHERE id=ANY($1::text[])',[actors.map(a=>a.id)]);
    await pool.query("DELETE FROM jsb_catalogue.publications WHERE discipline='taiso' AND version=$1",[version]);
+   await pool.query("DELETE FROM jsb_terrain.safety_reviews WHERE discipline='taiso' AND catalogue_version=$1",[version]);
+   await pool.query("DELETE FROM jsb_terrain.safety_holds WHERE discipline='taiso' AND catalogue_version=$1",[version]);
    await pool.query("DELETE FROM jsb_catalogue.exercises WHERE discipline='taiso' AND version=$1",[version]);
    await pool.query("DELETE FROM jsb_catalogue.releases WHERE discipline='taiso' AND version=$1",[version]);
   }}finally{await pool.end();}
@@ -236,9 +238,32 @@ test('Simulation PostgreSQL complète : catalogue conforme, corrections approuv�
   assert.equal((await publisher.publishCorrections(admin,session,publishInput)).status,409);
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM jsb_catalogue.releases WHERE discipline='taiso' AND version=$1",[targetVersion])).rows[0].n,0);
   assert.equal((await pool.query("SELECT version FROM jsb_catalogue.current_release WHERE discipline='taiso'")).rows[0].version,version);
-  // Remove only the synthetic CI account to resume the existing success test.
-  // This is fixture cleanup, NOT a mechanism for resolving real safety reports.
+  const safety=await store.listSafety(admin,session,{offset:0});
+  assert.equal(safety.status,200);assert.equal(safety.safety.items.length,1);
+  assert.equal(safety.safety.items[0].state,'review-required');assert.equal(safety.safety.items[0].revision,1);
+  const review={version,reference:interruption.reference,revision:1,reason:'Maintien fictif en recette',confirmed:true};
+  assert.equal((await store.listSafety(coach,coachSession,{offset:0})).status,403);
+  assert.equal((await store.reviewSafety(coach,coachSession,review)).status,403);
+  assert.equal((await store.reviewSafety(admin,coachSession,review)).status,401);
+  assert.equal((await store.reviewSafety(admin,session,{...review,confirmed:false})).status,400);
+  assert.equal((await store.reviewSafety(admin,session,review)).review.state,'hold-maintained');
+  assert.equal((await store.reviewSafety(admin,session,review)).status,409);
+  assert.equal((await store.submit(coach,coachSession,interruption)).status,200);
+  assert.equal((await store.listSafety(admin,session,{offset:0})).safety.items[0].revision,1);
+  assert.equal((await store.submit(coach,coachSession,{...interruption,submissionId:randomUUID()})).status,200);
+  const reopened=(await store.listSafety(admin,session,{offset:0})).safety.items[0];
+  assert.equal(reopened.revision,2);assert.equal(reopened.state,'review-required');
+  assert.equal((await store.reviewSafety(admin,session,review)).status,409);
+  assert.equal((await store.reviewSafety(admin,session,{...review,revision:2})).status,200);
+  assert.equal((await publisher.publishCorrections(admin,session,publishInput)).status,409);
+  // Erasure of personal reports never resolves the durable safety record.
   await pool.query('DELETE FROM jsb_auth.accounts WHERE id=$1',[coach.id]);
+  assert.equal((await publisher.previewCorrections(admin,session,input)).preview.safetyHold,true);
+  assert.equal((await publisher.publishCorrections(admin,session,publishInput)).status,409);
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM jsb_terrain.safety_reviews WHERE discipline='taiso' AND catalogue_version=$1",[version])).rows[0].n,2);
+  // Explicit fixture cleanup in jsb_ci only, not a real clearance protocol.
+  await pool.query("DELETE FROM jsb_terrain.safety_reviews WHERE discipline='taiso' AND catalogue_version=$1",[version]);
+  await pool.query("DELETE FROM jsb_terrain.safety_holds WHERE discipline='taiso' AND catalogue_version=$1",[version]);
   const outcomes=await Promise.all([publisher.publishCorrections(admin,session,publishInput),publisher.publishCorrections(admin,session,publishInput)]);
   assert.deepEqual(outcomes.map(x=>x.status).sort(),[200,409]);
   const published=outcomes.find(x=>x.ok).publication;
@@ -261,6 +286,8 @@ test('Simulation PostgreSQL complète : catalogue conforme, corrections approuv�
    await pool.query('DELETE FROM jsb_auth.accounts WHERE id=$1',[coach.id]);
    await pool.query("DELETE FROM jsb_catalogue.current_release WHERE discipline='taiso' AND version=$1",[version]);
    await pool.query("DELETE FROM jsb_catalogue.publications WHERE discipline='taiso' AND version=$1",[version]);
+   await pool.query("DELETE FROM jsb_terrain.safety_reviews WHERE discipline='taiso' AND catalogue_version=$1",[version]);
+   await pool.query("DELETE FROM jsb_terrain.safety_holds WHERE discipline='taiso' AND catalogue_version=$1",[version]);
    await pool.query("DELETE FROM jsb_catalogue.exercises WHERE discipline='taiso' AND version=$1",[version]);
    await pool.query("DELETE FROM jsb_catalogue.releases WHERE discipline='taiso' AND version=$1",[version]);
    await pool.query('DELETE FROM jsb_auth.accounts WHERE id=$1',[admin.id]);
