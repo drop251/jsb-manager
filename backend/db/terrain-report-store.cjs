@@ -80,7 +80,7 @@ function createTerrainReportStore(pool,{publicationScope}={}){
    const args=[actor.id,r.submissionId,...data];
    await client.query('INSERT INTO jsb_terrain.reports(owner_id,submission_id,'+columns.join(',')+',created_at) VALUES ('+args.map((_,i)=>'$'+(i+1)).join(',')+','+clock+')',args);
    return {ok:true,status:200,receipt:{submissionId:r.submissionId,state:'transmitted'}};
-  });
+  },{publicationLock:r.safety==='interrupted'});
  }
  async function review(actor,sessionHash,{offset=0}={}){
   if(!actor||actor.role!=='admin')return fail(403);
@@ -185,6 +185,19 @@ function createTerrainReportStore(pool,{publicationScope}={}){
    return {ok:true,status:200,history:{version,reference,offset,items:rows.rows,publishable:false}};
   });
  }
+ // Conservative interim hold: an interruption on any historical version of
+ // a retained reference requires a separate safety review process. This
+ // check is not a permanent disposition journal; never enable production
+ // collection/publication before that process and erasure policy exist.
+ async function hasCriticalSafetySignal(client,baseVersion){
+  const result=await client.query(`SELECT EXISTS(
+    SELECT 1 FROM jsb_terrain.reports r
+    JOIN jsb_catalogue.exercises e ON e.discipline=r.discipline AND e.reference=r.reference
+    WHERE e.discipline='taiso' AND e.version=$1 AND r.safety='interrupted'
+   ) AS held`,[baseVersion]);
+  if(result.rowCount!==1||typeof result.rows[0].held!=='boolean')throw Error('Contrôle sécurité indisponible');
+  return result.rows[0].held;
+ }
  // The same server-side reconstruction is used for preview and publication.
  async function loadCandidate(actor,client,input){
    const base=await client.query(`SELECT c.version,c.generation::text AS generation,p.exercise_count
@@ -208,7 +221,8 @@ function createTerrainReportStore(pool,{publicationScope}={}){
   return execute(actor,sessionHash,'admin',async client=>{
    const checked=await loadCandidate(actor,client,input);
    if(!checked.ok)return checked;
-   return {ok:true,status:200,preview:{...checked.preview,generation:input.expectedGeneration,publicationAuthorized:matchesScope(input,checked.preview.hash)}};
+   const safetyHold=await hasCriticalSafetySignal(client,input.baseVersion);
+   return {ok:true,status:200,preview:{...checked.preview,generation:input.expectedGeneration,safetyHold,publicationAuthorized:!safetyHold&&matchesScope(input,checked.preview.hash)}};
   });
  }
  // Optional internal service: runtime route requires an exact operator scope;
@@ -223,7 +237,7 @@ function createTerrainReportStore(pool,{publicationScope}={}){
   return execute(actor,sessionHash,'admin',async client=>{
    const checked=await loadCandidate(actor,client,selection);
    if(!checked.ok)return checked;
-   if(checked.preview.hash!==expectedHash)return fail(409);
+   if(checked.preview.hash!==expectedHash||await hasCriticalSafetySignal(client,selection.baseVersion))return fail(409);
    const publication=await insertCatalogueRelease(client,{discipline:'taiso',version:selection.targetVersion,exercises:checked.canonical.exercises,expectedHash,previous:selection.baseVersion,actorId:actor.id});
    if(!publication)return fail(409);
    // Journal and activation share one transaction: either both commit or neither.
