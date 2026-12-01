@@ -6,12 +6,12 @@ const {validateWorkbookRow,CONTRACT_VERSION}=require('./catalogue-workbook-contr
 const {findScienceSources}=require('./science-source-registry.cjs');
 const TOPICS=Object.freeze({
  'Renforcement':['strength','dosage','progression'],
- 'Gainage':['strength','execution','dosage'],
+ 'Gainage':['core','strength','execution','dosage'],
  'Mobilité complémentaire':['mobility','stretching'],
  'Mobilité articulaire (routine)':['mobility'],
  'Équilibre et coordination':['balance','functional'],
- 'Cardio':['activity'],
- 'Pliométrie (impact)':['power','injury-prevention']
+ 'Cardio':['cardio','activity'],
+ 'Pliométrie (impact)':['plyometrics','power','injury-prevention']
 });
 const safeCount=n=>Number.isSafeInteger(n)&&n>=0;
 const groupKeys=['gym-douce','training'],levelKeys=['beginner','intermediate','expert','mixed','unknown'];
