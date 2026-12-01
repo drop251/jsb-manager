@@ -194,6 +194,17 @@ jobs:
           test "$(psql -X -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM jsb_auth.sessions')" = 0
           echo "Restauration de la base CI synthétique vérifiée ; aucun dump conservé."
 
+      - name: Tester la restauration après effacement individuel Terrain
+        env:
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+          NODE_PATH: ${{ runner.temp }}/jsb-db-ci/node_modules
+        run: |
+          set -euo pipefail
+          node --test backend/db/tests/terrain-restore.integration.cjs
+          test "$(psql -X -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM jsb_terrain.reports')" = 0
+          test "$(psql -X -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM jsb_terrain.erased_submissions')" = 0
+          test "$(psql -X -At -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM pg_database WHERE datname='jsb_restore_terrain_ci'")" = 0
+
       - name: Installer Chromium et WebKit pour la recette HTTPS
         run: '"$RUNNER_TEMP/jsb-db-ci/node_modules/.bin/playwright" install --with-deps chromium webkit'
 
