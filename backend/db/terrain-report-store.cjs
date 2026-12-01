@@ -185,6 +185,26 @@ function createTerrainReportStore(pool){
    return {ok:true,status:200,preview:{...checked.preview,generation:input.expectedGeneration}};
   });
  }
- return Object.freeze({submit,review,dossier,proposeCorrection,decideCorrection,correctionHistory,previewCorrections});
+ async function approvedCorrections(actor,sessionHash,input){
+  if(!actor||actor.role!=='admin')return fail(403);
+  if(!exact(input,['offset'])||!Number.isSafeInteger(input.offset)||input.offset<0||input.offset>100000)return fail(400);
+  return execute(actor,sessionHash,'admin',async client=>{
+   const base=await client.query(`SELECT c.version,c.generation::text AS generation,p.exercise_count
+    FROM jsb_catalogue.current_release c JOIN jsb_catalogue.publications p USING(discipline,version)
+    WHERE c.discipline='taiso' FOR SHARE OF c`);
+   if(base.rowCount===0)return {ok:true,status:200,approved:{baseVersion:null,generation:null,count:0,offset:input.offset,items:[],hasMore:false,publishable:false}};
+   if(base.rowCount!==1)return fail(409);
+   const b=base.rows[0];
+   const rows=await client.query(`SELECT p.id::text AS id,p.reference,e.name,p.field,p.before_value AS "beforeValue",p.after_value AS "afterValue",
+    p.reason,d.reason AS "decisionReason"
+    FROM jsb_terrain.correction_proposals p JOIN jsb_terrain.correction_decisions d ON d.proposal_id=p.id
+    JOIN jsb_catalogue.exercises e ON e.discipline=p.discipline AND e.version=p.catalogue_version AND e.reference=p.reference
+    WHERE p.discipline='taiso' AND p.catalogue_version=$1 AND d.decision='approve-for-review'
+    ORDER BY p.reference,p.field,p.id LIMIT 31 OFFSET $2`,[b.version,input.offset]);
+   return {ok:true,status:200,approved:{baseVersion:b.version,generation:b.generation,count:b.exercise_count,offset:input.offset,
+    items:rows.rows.slice(0,30),hasMore:rows.rowCount>30,publishable:false}};
+  });
+ }
+ return Object.freeze({submit,review,dossier,proposeCorrection,decideCorrection,correctionHistory,previewCorrections,approvedCorrections});
 }
 module.exports=Object.freeze({createTerrainReportStore});
