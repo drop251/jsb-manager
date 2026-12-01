@@ -36,3 +36,14 @@ test('refuser les références et versions mélangées, données invalides et r�
  for(const actor of [null,{...admin,role:'coach'},{...admin,role:'individual'},{...admin,status:'suspended'}])assert.equal(evaluateExercise(actor,exercise,[]).status,403);
  assert.equal(evaluateExercise(admin,{...exercise,family:'Autre'},[]).assessment.evidence.unmappedFamily,true);
 });
+
+test('Sources ciblées par famille : gainage, cardio et pliométrie',()=>{
+ for(const [family,sourceId] of [['Gainage','CORE-2023'],['Cardio','HIIT-2024'],['Pliométrie (impact)','PLYO-2019']]){
+  const result=evaluateExercise(admin,{...exercise,family},[]);
+  assert.equal(result.status,200);
+  assert.ok(result.assessment.evidence.sourceIds.includes(sourceId));
+  assert.equal(result.assessment.evidence.exerciseValidation,false);
+  assert.equal(result.assessment.publishable,false);
+  assert.equal(result.assessment.requiresAdminDecision,true);
+ }
+});
