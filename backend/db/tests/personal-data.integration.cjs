@@ -7,6 +7,8 @@ const {createRightsStore}=require('../rights-store.cjs');
 const {createPersonalExport}=require('../personal-export.cjs');
 const {closeTestAccount}=require('../account-closure.cjs');
 const {previewTerrainRetention}=require('../terrain-retention.cjs');
+const {eraseTestTerrainReport}=require('../terrain-erasure.cjs');
+const {createTerrainReportStore}=require('../terrain-report-store.cjs');
 const {hashPassword}=require('../../passwords.cjs');
 test('RGPD : export personnel réauthentifié et clôture de compte fictif contrôlée',async()=>{
  assert.equal(process.env.PGDATABASE,'jsb_ci');
@@ -69,11 +71,32 @@ test('RGPD : export personnel réauthentifié et clôture de compte fictif contr
   const opts={accountId:coach.id,requestId:rights.id,revision:1,expectedDatabase:'jsb_ci'};
   await assert.rejects(closeTestAccount(adapter,opts),/non confirmée/);
   const progress=(await store.execute(admin,sessions[2],'rights-update',{expectedAccount:admin.id,id:rights.id,revision:1,status:'in_progress',confirmed:true})).request;
+  const eraseOpts={accountId:coach.id,requestId:rights.id,revision:progress.revision,submissionId:ownReport,expectedDatabase:'jsb_ci'};
+  await assert.rejects(eraseTestTerrainReport(adapter,{...eraseOpts,submissionId:otherReport}),/non éligible/);
+  await assert.rejects(eraseTestTerrainReport(adapter,{...eraseOpts,apply:true}),/invalides/);
+  await assert.rejects(eraseTestTerrainReport(adapter,{...eraseOpts,revision:1}),/non confirmée/);
+  assert.equal((await eraseTestTerrainReport(adapter,eraseOpts)).mode,'preview-test-only');
+  assert.equal((await conn.query('SELECT count(*)::int AS n FROM jsb_terrain.reports')).rows[0].n,2);
+  assert.equal((await eraseTestTerrainReport(adapter,{...eraseOpts,apply:true,approved:true})).mode,'applied-test-only');
+  assert.equal((await conn.query('SELECT count(*)::int AS n FROM jsb_terrain.reports WHERE owner_id=$1',[coach.id])).rows[0].n,0);
+  assert.equal((await conn.query('SELECT submission_id::text AS id FROM jsb_terrain.reports WHERE owner_id=$1',[other])).rows[0].id,otherReport);
+  assert.equal((await conn.query('SELECT count(*)::int AS n FROM jsb_private.attendance_registers WHERE owner_id=$1',[coach.id])).rows[0].n,1);
+  const post=await exporter.execute(coach,sessions[0],body);
+  assert.equal(post.export.terrainReports.length,0);
+  assert.equal(post.export.terrainErasureMarkers.length,1);
+  assert.equal(post.export.terrainErasureMarkers[0].submissionId,ownReport);
+  // Publish only the fixture reference so a normal replay would be eligible.
+  await conn.query("UPDATE jsb_catalogue.exercises SET pedagogical_details=$3 WHERE discipline='taiso' AND version=$1 AND reference=$2",[version,reference,JSON.stringify({contractVersion:'JSB-EXCEL-1'})]);
+  await conn.query("INSERT INTO jsb_catalogue.publications(discipline,version,actor_id,published_at,exercise_count) VALUES('taiso',$1,$2,$3,1)",[version,admin.id,now]);
+  const terrain=createTerrainReportStore(adapter);
+  const replay={contract:'JSB-TERRAIN-1',confirmed:true,submissionId:ownReport,discipline:'taiso',version,reference,group:'training',level:'intermediate',participants:3,successful:2,sets:3,effortSeconds:null,repetitions:8,quality:'acceptable',difficulty:'adapted',safety:'interrupted',suggestion:'none'};
+  assert.equal((await terrain.submit(coach,sessions[0],replay)).status,409);
+  assert.equal((await terrain.submit(coach,sessions[0],{...replay,submissionId:randomUUID()})).status,200);
   const responded=(await store.execute(admin,sessions[2],'rights-update',{expectedAccount:admin.id,id:rights.id,revision:progress.revision,status:'responded',confirmed:true})).request;
   opts.revision=responded.revision;
   await assert.rejects(closeTestAccount(adapter,{...opts,apply:true}),/invalides/);
   await assert.rejects(closeTestAccount(adapter,{...opts,expectedDatabase:'jsb_preprod'}),/Base dédiée/);
-  const preview=await closeTestAccount(adapter,opts);assert.equal(preview.mode,'preview');assert.equal(preview.counts['jsb_auth.sessions'],1);assert.equal(preview.counts['jsb_private.attendance_registers'],1);assert.equal(preview.counts['jsb_terrain.reports'],1);
+  const preview=await closeTestAccount(adapter,opts);assert.equal(preview.mode,'preview');assert.equal(preview.counts['jsb_auth.sessions'],1);assert.equal(preview.counts['jsb_private.attendance_registers'],1);assert.equal(preview.counts['jsb_terrain.reports'],1);assert.equal(preview.counts['jsb_terrain.erased_submissions'],1);
   assert.equal((await conn.query('SELECT status FROM jsb_auth.accounts WHERE id=$1',[coach.id])).rows[0].status,'active');
   const closed=await closeTestAccount(adapter,{...opts,apply:true,approved:true});assert.equal(closed.mode,'applied');assert.equal(closed.retained.rights_requests,1);
   const account=(await conn.query('SELECT status,email,password_hash,email_verified FROM jsb_auth.accounts WHERE id=$1',[coach.id])).rows[0];
@@ -83,7 +106,8 @@ test('RGPD : export personnel réauthentifié et clôture de compte fictif contr
   assert.equal((await conn.query('SELECT status FROM jsb_auth.accounts WHERE id=$1',[individual.id])).rows[0].status,'active');
   assert.equal((await conn.query('SELECT count(*)::int AS n FROM jsb_terrain.reports WHERE owner_id=$1',[coach.id])).rows[0].n,0);
   assert.equal((await conn.query('SELECT submission_id::text AS id FROM jsb_terrain.reports WHERE owner_id=$1',[other])).rows[0].id,otherReport);
-  assert.equal(closed.counts['jsb_terrain.reports'],1);
+  assert.equal(closed.counts['jsb_terrain.reports'],1);assert.equal(closed.counts['jsb_terrain.erased_submissions'],1);
+  assert.equal((await conn.query('SELECT count(*)::int AS n FROM jsb_terrain.erased_submissions WHERE owner_id=$1',[coach.id])).rows[0].n,0);
   assert.equal((await exporter.execute(coach,sessions[0],body)).status,401);
  }finally{if(started)await conn.query('ROLLBACK');conn.release();await pool.end();}
 });
