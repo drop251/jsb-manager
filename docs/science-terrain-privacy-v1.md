@@ -1,0 +1,23 @@
+# Science & Terrain — confidentialité et conservation (projet à approuver)
+
+## État
+Ce document décrit les mesures techniques et les décisions encore ouvertes, non une politique juridique approuvée. Aucun retour réel ne doit être collecté tant que ces décisions et la recette complète n'ont pas été validées. Les options Terrain et Corrections restent désactivées par défaut.
+
+## Séparation des données
+- La séance, son titre, son déroulé, les notes et les licenciés restent dans l'espace privé. Les retours volontaires par exercice ne contiennent ni identifiant de séance ni identité de pratiquant.
+- Le propriétaire technique du retour sert à l'authentification, à l'idempotence et à l'exercice des droits. Il n'est pas exposé dans la projection Admin. Les petits groupes ont leurs données détaillées masquées ; ce masquage ne garantit pas l'anonymat.
+- L'administrateur dispose d'un journal de corrections distinct, avec l'identité technique de l'auteur et du décideur, la justification et les sources. Ces textes ne doivent contenir aucune information personnelle de pratiquant.
+- Les accès d'exploitation de l'infrastructure doivent être traités séparément des permissions de l'application ; aucun accès SQL externe ne doit être ouvert pour cette recette.
+
+## Accès et clôture
+L'export personnel existant, réauthentifié par mot de passe, inclut les retours du seul titulaire et leurs champs transmis. La clôture opérateur d'un compte de test, après demande traitée et confirmation distincte, inclut les retours de ce compte ; aucune suppression des retours d'un autre coach. Ce mécanisme de recette n'autorise pas une clôture de compte réel. L'effacement des sauvegardes, copies locales et journaux externes n'est pas démontré. Les demandes d'effacement partiel et les preuves administratives nécessitent un traitement distinct.
+
+## Conservation : simulation, pas purge
+Le service previewTerrainRetention exige une durée explicite de simulation (1 à 3650 jours) et ne réalise que des lectures. Il retourne les nombres de retours concernés et de signalements de sécurité parmi eux, sans identité ni détails individuels. Le test utilise 30 jours à titre de fixture, pas comme durée recommandée ni approuvée. Il n'existe ni planification de purge Terrain ni commande d'application de cette simulation. La purge technique des sessions et des jetons reste indépendante.
+
+## Décisions avant activation
+- Définir avec le responsable de traitement les finalités, base juridique, information des coachs, durées par type de donnée, gestion des signalements critiques et demandes individuelles.
+- Définir la durée de conservation des décisions, preuves de publication, sauvegardes et journaux d'exploitation, la procédure d'effacement et les éventuelles exceptions documentées.
+- Tester l'accès et l'effacement partiel ; prévoir la propagation aux sauvegardes et la prévention de la réapparition de données après restauration.
+- Vérifier les risques de réidentification, les comptes suspendus et les droits des administrateurs, la limitation des accès d'exploitation et l'absence de corps de requête dans les logs.
+- Vérifier la recette HTTP réelle et le navigateur Coach vers Admin, puis demander une validation explicite avant toute activation réelle.
