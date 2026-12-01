@@ -193,6 +193,30 @@ test('Runtime PostgreSQL : parcours HTTP publics et MFA administrateur',async()=
    assert.equal((await adm('/api/admin/catalogue/restore',request,signed.cookie)).status,409);
    assert.equal((await pub('/api/admin/catalogue/restore',request,signed.cookie)).status,404);
   }finally{runtime=original;}
+  const correctedScope={baseVersion:'runtime-current',expectedGeneration:'1',targetVersion:'runtime-corrected',proposalIds:['b1d62224-3822-4c75-9c79-55ace069e952'],hash:'a'.repeat(64)};
+  const correctedOptions={...options,enableTerrainReports:true,enableTerrainCorrections:true,terrainPublicationScope:correctedScope};
+  const correctedInput={baseVersion:correctedScope.baseVersion,expectedGeneration:correctedScope.expectedGeneration,targetVersion:correctedScope.targetVersion,proposalIds:correctedScope.proposalIds,expectedHash:correctedScope.hash,confirmed:true,confirmationVersion:correctedScope.targetVersion,reviewConfirmed:true};
+  const correctedPath='/api/admin/terrain/corrections/publish';
+  assert.throws(()=>createAuthRuntime({...options,terrainPublicationScope:correctedScope}),/exclusive/);
+  assert.throws(()=>createAuthRuntime({...correctedOptions,enableCataloguePublication:true}),/exclusive/);
+  assert.throws(()=>createAuthRuntime({...correctedOptions,taisoRestoration:scope}),/exclusive/);
+  assert.throws(()=>createAuthRuntime({...correctedOptions,terrainPublicationScope:{...correctedScope,hash:'invalid'}}),/Autorisation de publication invalide/);
+  assert.equal((await adm(correctedPath,{expectedAccount:adminId,input:correctedInput},signed.cookie)).status,404);
+  try{
+   runtime=createAuthRuntime({...options,enableTerrainReports:true,enableTerrainCorrections:true});
+   const limited=await adm('/api/session',undefined,signed.cookie);
+   assert.equal(limited.body.terrainCorrections,true);assert.equal(limited.body.terrainPublication,undefined);
+   assert.equal((await adm(correctedPath,{expectedAccount:adminId,input:correctedInput},signed.cookie)).status,404);
+   runtime=createAuthRuntime(correctedOptions);
+   const permitted=await adm('/api/session',undefined,signed.cookie);
+   assert.equal(permitted.body.terrainPublication,true);
+   assert.equal((await pub(correctedPath,{expectedAccount:adminId,input:correctedInput},signed.cookie)).status,404);
+   assert.equal((await adm('/api/admin/catalogue/publish',{},signed.cookie)).status,404);
+   assert.equal((await adm('/api/admin/catalogue/restore',{},signed.cookie)).status,404);
+   assert.equal((await adm(correctedPath,{expectedAccount:adminId,input:{...correctedInput,reviewConfirmed:false}},signed.cookie)).status,400);
+   assert.equal((await adm(correctedPath,{expectedAccount:adminId,input:{...correctedInput,expectedHash:'b'.repeat(64)}},signed.cookie)).status,409);
+   assert.equal((await adm(correctedPath,{expectedAccount:adminId,input:correctedInput},signed.cookie)).status,409); // no active fixture catalogue
+  }finally{runtime=original;}
   assert.equal((await pub('/api/session',undefined,signed.cookie.replace('__Host-jsb-admin','__Host-jsb-public'))).status,401);
   assert.equal((await pub('/api/password-reset/request',{email:adminEmail})).status,202);
   assert.equal((await pool.query('SELECT count(*) AS n FROM jsb_auth.action_tokens WHERE account_id=$1',[adminId])).rows[0].n,'0');
