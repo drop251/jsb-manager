@@ -144,11 +144,11 @@ export function createAuthClient({origin,fetchImpl,locks,allowedRoles}={}){
   });
  }
  async function terrainSafety(expectedAccount,action,input){
-  if(roles.size!==1||!roles.has('admin')||!['list','maintain'].includes(action)||typeof expectedAccount!=='string'||!expectedAccount)throw TypeError('Revue sécurité administrative invalide');
+  if(roles.size!==1||!roles.has('admin')||!['list','maintain','reassess','history'].includes(action)||typeof expectedAccount!=='string'||!expectedAccount)throw TypeError('Revue sécurité administrative invalide');
   return exclusive(async()=>{
    const before=await session();
    if(before.state!=='signed-in'||before.account.id!==expectedAccount||before.account.role!=='admin')return {state:'account-changed'};
-   if(before.terrainSafety!==true)return {state:'unavailable'};
+   if(before.terrainSafety!==true||(['reassess','history'].includes(action)&&before.terrainCorrections!==true))return {state:'unavailable'};
    const r=await request('/api/admin/terrain/safety/'+action,{expectedAccount,input});
    const after=await session();
    if(after.state!=='signed-in'||after.account.id!==expectedAccount||after.account.role!=='admin')return {state:'account-changed'};
@@ -157,11 +157,15 @@ export function createAuthClient({origin,fetchImpl,locks,allowedRoles}={}){
    if(r.status===400)return {state:'invalid'};
    if([403,404].includes(r.status))return {state:'unavailable'};
    if(r.status!==200)throw Error('Revue de sécurité non confirmée');
-   const key=action==='list'?'safety':'review',v=r.data[key];
+   const key={list:'safety',maintain:'review',reassess:'reassessment',history:'history'}[action],v=r.data[key];
    if(!v||v.publishable!==false)throw Error('Réponse sécurité invalide');
    if(action==='list'){
     if(v.offset!==input.offset||typeof v.hasMore!=='boolean'||!Array.isArray(v.items)||v.items.length>30||v.items.some(i=>typeof i.name!=='string'||typeof i.version!=='string'||typeof i.reference!=='string'||!Number.isSafeInteger(i.revision)||i.revision<1||!['review-required','hold-maintained'].includes(i.state)||!(i.reason===null||typeof i.reason==='string')))throw Error('Registre sécurité invalide');
-   }else if(v.version!==input.version||v.reference!==input.reference||v.revision!==input.revision||v.state!=='hold-maintained')throw Error('Décision sécurité incohérente');
+   }else if(action==='maintain'){
+    if(v.version!==input.version||v.reference!==input.reference||v.revision!==input.revision||v.state!=='hold-maintained')throw Error('Décision sécurité incohérente');
+   }else if(action==='reassess'){
+    if(v.id!==input.id||v.schema!=='JSB-SAFETY-REASSESSMENT-1'||v.hold?.version!==input.version||v.reference!==input.reference||v.hold?.revision!==input.review.holdRevision||v.candidateHash!==input.review.candidateHash||v.generation!==input.selection.expectedGeneration||v.scientificValidation!==false||v.clearanceAuthorized!==false||!['hold-review-incomplete','ready-for-independent-review'].includes(v.state)||!Array.isArray(v.blockers))throw Error('Dossier de réévaluation incohérent');
+   }else if(v.version!==input.version||v.reference!==input.reference||v.offset!==input.offset||typeof v.hasMore!=='boolean'||!Array.isArray(v.items)||v.items.length>10||!Number.isSafeInteger(v.holdRevision)||v.items.some(i=>typeof i.current!=='boolean'||i.dossier?.publishable!==false||i.dossier?.clearanceAuthorized!==false||i.dossier?.scientificValidation!==false))throw Error('Historique de réévaluation invalide');
    return {state:'ready',[key]:v};
   });
  }
