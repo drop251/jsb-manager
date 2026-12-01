@@ -2,6 +2,7 @@
 const {digestExercise:digest,prepareCorrectionCandidate}=require('../../core/correction-candidate.cjs');
 const {insertCatalogueRelease}=require('./catalogue-publisher.cjs');
 const {validateTerrainReport}=require('../../core/terrain-report-contract.cjs');
+const {validateDosageBundle,dosageFromDetails}=require('../../core/correction-dosage.cjs');
 const {evaluateExercise}=require('../../core/pedagogical-review.cjs');
 const {describeEvidence}=require('../../core/science-source-registry.cjs');
 const fail=status=>({ok:false,status});
@@ -110,14 +111,16 @@ function createTerrainReportStore(pool,{publicationScope}={}){
    const sources=evaluated.assessment.evidence.sourceIds.map(id=>describeEvidence(actor,id).source);
    const {name,family}=exercise.rows[0];
    const fields=Object.fromEntries([...correctionFields].map(key=>[key,typeof exercise.rows[0].details?.[key]==='string'?exercise.rows[0].details[key]:null]));
-   return {ok:true,status:200,dossier:{name,family,baseHash:digest(exercise.rows[0]),fields,assessment:evaluated.assessment,sources}};
+   return {ok:true,status:200,dossier:{name,family,baseHash:digest(exercise.rows[0]),fields,structuredDosage:dosageFromDetails(exercise.rows[0].details),assessment:evaluated.assessment,sources}};
   });
  }
  // These operations write only the independent correction journal.
  // They deliberately cannot approve a catalogue release or certify evidence.
  async function proposeCorrection(actor,sessionHash,input){
   if(!actor||actor.role!=='admin')return fail(403);
-  if(!exact(input,['id','version','reference','baseHash','field','afterValue','reason','evidence','confirmed'])||
+  const dosage=input?.field==='dosage';
+  const keys=['id','version','reference','baseHash','field','afterValue','reason','evidence','confirmed',...(dosage?['afterDosage']:[])];
+  if(!exact(input,keys)||(dosage&&!validateDosageBundle(input.afterDosage))||
     input.confirmed!==true||!validKey(input.id,uuid)||!validKey(input.version,versionPattern)||!validKey(input.reference,referencePattern)||
     !validKey(input.baseHash,hashPattern)||!correctionFields.has(input.field)||!validText(input.afterValue,1800)||!validText(input.reason,1000)||
     !Array.isArray(input.evidence)||input.evidence.length>9)return fail(400);
@@ -137,11 +140,13 @@ function createTerrainReportStore(pool,{publicationScope}={}){
    if(!details||typeof details!=='object'||Array.isArray(details))return fail(409);
    const before=details[input.field]??null;
    if((before!==null&&typeof before!=='string')||before===input.afterValue)return fail(400);
+   const beforeDosage=dosage?dosageFromDetails(details):null,afterDosage=dosage?validateDosageBundle(input.afterDosage):null;
+   if(dosage&&!beforeDosage)return fail(409);
    const row=await client.query(`INSERT INTO jsb_terrain.correction_proposals
-    (id,discipline,catalogue_version,reference,base_hash,field,before_value,after_value,reason,evidence,actor_id,created_at)
-    VALUES ($1,'taiso',$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,${clock})
+    (id,discipline,catalogue_version,reference,base_hash,field,before_value,after_value,reason,evidence,actor_id,created_at,before_dosage,after_dosage)
+    VALUES ($1,'taiso',$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,${clock},$11::jsonb,$12::jsonb)
     ON CONFLICT(id) DO NOTHING RETURNING id::text AS id`,
-    [input.id,input.version,input.reference,input.baseHash,input.field,before,input.afterValue,input.reason,JSON.stringify(evidence),actor.id]);
+    [input.id,input.version,input.reference,input.baseHash,input.field,before,input.afterValue,input.reason,JSON.stringify(evidence),actor.id,beforeDosage?JSON.stringify(beforeDosage):null,afterDosage?JSON.stringify(afterDosage):null]);
    if(row.rowCount!==1)return fail(409);
    return {ok:true,status:200,proposal:{id:row.rows[0].id,state:'pending-review',publishable:false}};
   });
@@ -151,10 +156,11 @@ function createTerrainReportStore(pool,{publicationScope}={}){
   if(!exact(input,['id','decision','reason','confirmed'])||!validKey(input.id,uuid)||input.confirmed!==true||
     !['approve-for-review','reject'].includes(input.decision)||!validText(input.reason,1000))return fail(400);
   return execute(actor,sessionHash,'admin',async client=>{
-   const proposal=await client.query('SELECT catalogue_version AS version,reference,base_hash FROM jsb_terrain.correction_proposals WHERE id=$1 FOR UPDATE',[input.id]);
+   const proposal=await client.query('SELECT catalogue_version AS version,reference,base_hash,field,before_dosage AS "beforeDosage",after_dosage AS "afterDosage" FROM jsb_terrain.correction_proposals WHERE id=$1 FOR UPDATE',[input.id]);
    if(proposal.rowCount!==1)return fail(409);
    const p=proposal.rows[0];
    if(input.decision==='approve-for-review'){
+    if(p.field==='dosage'&&(!validateDosageBundle(p.beforeDosage)||!validateDosageBundle(p.afterDosage)))return fail(409);
     const base=await client.query(exerciseSql+` JOIN jsb_catalogue.current_release c ON c.discipline=e.discipline AND c.version=e.version
      WHERE e.discipline='taiso' AND e.version=$1 AND e.reference=$2 FOR SHARE OF c`,[p.version,p.reference]);
     if(base.rowCount!==1||digest(base.rows[0])!==p.base_hash)return fail(409);
@@ -170,7 +176,7 @@ function createTerrainReportStore(pool,{publicationScope}={}){
   if(!validKey(version,versionPattern)||!validKey(reference,referencePattern)||!Number.isSafeInteger(offset)||offset<0||offset>100000)return fail(400);
   return execute(actor,sessionHash,'admin',async client=>{
    const rows=await client.query(`SELECT p.id::text AS id,p.field,p.before_value AS "beforeValue",p.after_value AS "afterValue",
-    p.reason,p.evidence,p.actor_id AS "proposedBy",p.created_at AS "createdAt",
+    p.before_dosage AS "beforeDosage",p.after_dosage AS "afterDosage",p.reason,p.evidence,p.actor_id AS "proposedBy",p.created_at AS "createdAt",
     d.decision,d.reason AS "decisionReason",d.actor_id AS "decidedBy",d.decided_at AS "decidedAt"
     FROM jsb_terrain.correction_proposals p LEFT JOIN jsb_terrain.correction_decisions d ON d.proposal_id=p.id
     WHERE p.discipline='taiso' AND p.catalogue_version=$1 AND p.reference=$2
@@ -188,7 +194,7 @@ function createTerrainReportStore(pool,{publicationScope}={}){
    if(target.rowCount!==0)return fail(409);
    const exercises=await client.query(exerciseSql+" WHERE e.discipline='taiso' AND e.version=$1 ORDER BY e.reference LIMIT 2001",[input.baseVersion]);
    const proposals=await client.query(`SELECT p.id::text AS id,p.discipline,p.catalogue_version AS version,p.reference,p.base_hash AS "baseHash",
-    p.field,p.before_value AS "beforeValue",p.after_value AS "afterValue",d.decision
+    p.field,p.before_value AS "beforeValue",p.after_value AS "afterValue",p.before_dosage AS "beforeDosage",p.after_dosage AS "afterDosage",d.decision
     FROM jsb_terrain.correction_proposals p JOIN jsb_terrain.correction_decisions d ON d.proposal_id=p.id
     WHERE p.id=ANY($1::uuid[]) ORDER BY p.id`,[input.proposalIds]);
    if(proposals.rowCount!==input.proposalIds.length)return fail(409);
@@ -244,7 +250,7 @@ function createTerrainReportStore(pool,{publicationScope}={}){
    if(base.rowCount!==1)return fail(409);
    const b=base.rows[0];
    const rows=await client.query(`SELECT p.id::text AS id,p.reference,e.name,p.field,p.before_value AS "beforeValue",p.after_value AS "afterValue",
-    p.reason,d.reason AS "decisionReason"
+    p.before_dosage AS "beforeDosage",p.after_dosage AS "afterDosage",p.reason,d.reason AS "decisionReason"
     FROM jsb_terrain.correction_proposals p JOIN jsb_terrain.correction_decisions d ON d.proposal_id=p.id
     JOIN jsb_catalogue.exercises e ON e.discipline=p.discipline AND e.version=p.catalogue_version AND e.reference=p.reference
     WHERE p.discipline='taiso' AND p.catalogue_version=$1 AND d.decision='approve-for-review'
