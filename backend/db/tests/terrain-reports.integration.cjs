@@ -92,6 +92,11 @@ test('Terrain : stockage indépendant, idempotence, rôles, révocation et proje
   assert.equal(history.history.items[0].decision,'approve-for-review');assert.equal(history.history.items[0].proposedBy,admin.id);
   assert.equal(history.history.items[0].evidence[0].assessment,'admin-assertion-not-independently-verified');
   assert.equal((await store.correctionHistory(coach,session,{version,reference})).status,403);
+  const approved=await store.approvedCorrections(admin,adminSession,{offset:0});
+  assert.equal(approved.status,200);assert.equal(approved.approved.baseVersion,version);assert.equal(approved.approved.generation,'1');
+  assert.equal(approved.approved.items.length,1);assert.equal(approved.approved.items[0].id,proposal.id);assert.equal(approved.approved.publishable,false);
+  assert.equal((await store.approvedCorrections(coach,session,{offset:0})).status,403);
+  assert.equal((await store.approvedCorrections(admin,session,{offset:0})).status,401);
   const previewInput={baseVersion:version,expectedGeneration:'1',targetVersion:'terrain-ci-fixture-next',proposalIds:[proposal.id]};
   assert.equal((await store.previewCorrections(coach,session,previewInput)).status,403);
   assert.equal((await store.previewCorrections(admin,session,previewInput)).status,401);
@@ -127,6 +132,52 @@ test('Terrain : stockage indépendant, idempotence, rôles, révocation et proje
    await pool.query("DELETE FROM jsb_catalogue.publications WHERE discipline='taiso' AND version=$1",[version]);
    await pool.query("DELETE FROM jsb_catalogue.exercises WHERE discipline='taiso' AND version=$1",[version]);
    await pool.query("DELETE FROM jsb_catalogue.releases WHERE discipline='taiso' AND version=$1",[version]);
+  }}finally{await pool.end();}
+ }
+});
+
+test('Simulation PostgreSQL complète : catalogue conforme, corrections approuvées, aucune publication',async()=>{
+ assert.equal(process.env.PGDATABASE,'jsb_ci');
+ const pool=new Pool({max:4});
+ const version='terrain-ci-complete',targetVersion='terrain-ci-complete-next',reference='JSB-TAISO-FICTIF-11';
+ const admin={id:randomBytes(16).toString('hex'),role:'admin',authenticated:true,status:'active'},session=randomBytes(32).toString('hex');
+ const {CONTRACTS,OPTIONAL}=require('../../../core/catalogue-workbook-contract.cjs');
+ const details={...Object.fromEntries(CONTRACTS.taiso.filter(([,k])=>!OPTIONAL.has(k)&&!['reference','name','family','discipline'].includes(k)).map(([,k])=>[k,'Fixture'])),contractVersion:'JSB-EXCEL-1',level:'Intermédiaire',subgroup:'Training',sheetType:'Exercice',dosageMode:'Répétitions',repetitions:'8'};
+ let safe=false;
+ try{
+  assert.equal((await pool.query('SELECT current_database() AS name')).rows[0].name,'jsb_ci');safe=true;
+  const now=Date.now();
+  await pool.query("INSERT INTO jsb_auth.accounts(id,email,password_hash,role,status,email_verified,created_at) VALUES ($1,$2,'fixture-only','admin','active',true,$3)",[admin.id,admin.id+'@example.test',now]);
+  await pool.query("INSERT INTO jsb_auth.sessions(hash,account_id,role_at_issue,credential_version,issued_at,expires_at) VALUES ($1,$2,'admin',1,$3,$4)",[session,admin.id,now-1000,now+600000]);
+  await pool.query("INSERT INTO jsb_catalogue.releases(discipline,version,source_hash,published_at) VALUES ('taiso',$1,$2,$3)",[version,randomBytes(32).toString('hex'),now]);
+  for(const ref of [reference,'JSB-TAISO-FICTIF-12'])await pool.query("INSERT INTO jsb_catalogue.exercises(discipline,version,reference,name,family,pedagogical_details) VALUES ('taiso',$1,$2,'Synthetic fixture','Renforcement',$3)",[version,ref,JSON.stringify(details)]);
+  await pool.query("INSERT INTO jsb_catalogue.publications(discipline,version,actor_id,published_at,exercise_count) VALUES ('taiso',$1,$2,$3,2)",[version,admin.id,now]);
+  await pool.query("INSERT INTO jsb_catalogue.current_release(discipline,version) VALUES ('taiso',$1)",[version]);
+  const store=createTerrainReportStore(pool),d=await store.dossier(admin,session,{version,reference});
+  assert.equal(d.status,200);
+  const proposal={id:randomUUID(),version,reference,baseHash:d.dossier.baseHash,field:'safety',afterValue:'Synthetic revised instruction',reason:'Fixture only',evidence:[],confirmed:true};
+  assert.equal((await store.proposeCorrection(admin,session,proposal)).status,200);
+  const input={baseVersion:version,expectedGeneration:'1',targetVersion,proposalIds:[proposal.id]};
+  assert.equal((await store.previewCorrections(admin,session,input)).status,409);
+  assert.equal((await store.approvedCorrections(admin,session,{offset:0})).approved.items.length,0);
+  assert.equal((await store.decideCorrection(admin,session,{id:proposal.id,decision:'approve-for-review',reason:'Fixture approval',confirmed:true})).status,200);
+  const ready=await store.approvedCorrections(admin,session,{offset:0});
+  assert.equal(ready.approved.items.length,1);assert.equal(ready.approved.items[0].id,proposal.id);
+  const result=await store.previewCorrections(admin,session,input);
+  assert.equal(result.status,200);assert.equal(result.preview.count,2);assert.equal(result.preview.changes.length,1);assert.equal(result.preview.publishable,false);
+  assert.equal(result.preview.scientificValidation,false);assert.equal(result.preview.generation,'1');
+  assert.equal((await store.previewCorrections(admin,session,input)).preview.hash,result.preview.hash);
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM jsb_catalogue.releases WHERE discipline='taiso' AND version=$1",[targetVersion])).rows[0].n,0);
+  assert.equal((await store.dossier(admin,session,{version,reference})).dossier.baseHash,d.dossier.baseHash);
+ }finally{
+  try{if(safe){
+   await pool.query("DELETE FROM jsb_terrain.correction_decisions WHERE proposal_id IN (SELECT id FROM jsb_terrain.correction_proposals WHERE discipline='taiso' AND catalogue_version=$1)",[version]);
+   await pool.query("DELETE FROM jsb_terrain.correction_proposals WHERE discipline='taiso' AND catalogue_version=$1",[version]);
+   await pool.query("DELETE FROM jsb_catalogue.current_release WHERE discipline='taiso' AND version=$1",[version]);
+   await pool.query("DELETE FROM jsb_catalogue.publications WHERE discipline='taiso' AND version=$1",[version]);
+   await pool.query("DELETE FROM jsb_catalogue.exercises WHERE discipline='taiso' AND version=$1",[version]);
+   await pool.query("DELETE FROM jsb_catalogue.releases WHERE discipline='taiso' AND version=$1",[version]);
+   await pool.query('DELETE FROM jsb_auth.accounts WHERE id=$1',[admin.id]);
   }}finally{await pool.end();}
  }
 });
