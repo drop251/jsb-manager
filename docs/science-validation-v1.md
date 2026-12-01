@@ -27,3 +27,10 @@ Une référence est identifiée par DOI, PMID ou URL officielle. Un lien thémat
 
 ## Prochain raccordement
 Construire le modèle d'évaluation par exercice/version, le moteur d'orientation non publiant, puis le service et la vue de lecture. Compléter la recherche par famille (cardio, pliométrie, gainage, coordination, mobilité et variantes particulières). Les règles de confidentialité et de conservation des observations restent un prérequis d'activation.
+
+## Vérification bibliographique du 1er décembre 2026
+Les neuf références initiales ont été retrouvées dans PubMed, sur le site de l'OMS ou sur BMJ. Vérification des notices et des résumés disponibles, pas de revue systématique exhaustive ni de nouvelle cotation GRADE. Certains accès au texte intégral n'ont pas été obtenus. Trois pistes complémentaires sont ajoutées :
+- Gainage : Rodríguez-Perea et al., 2023, PMID 37867742, DOI 10.5114/biolsport.2023.123319. Revue systématique et méta-analyse ; population saine >12 ans, programmes >=4 semaines. Résultats de performance, non extrapolables à la prévention des lombalgies.
+- Cardio : Poon et al., 2024, PMID 38760916, DOI 10.1111/sms.14652. Synthèse de revues ; bénéfices cardiorespiratoires du HIIT chez les adultes, mais qualité méthodologique des revues souvent limitée. Pas de dosage universel ni de recommandation individuelle d'intensité.
+- Pliométrie : Oxfeldt et al., 2019, PMID 31136014, DOI 10.1111/sms.13487. Revue systématique des programmes de 4 à 12 semaines chez les adultes sains ; résultats favorables sur des mesures de performance, hétérogénéité et absence de preuve de sécurité de chaque mouvement.
+Ces références sont des pistes à examiner par résultat, population, protocole et exercice ; elles n'autorisent ni publication ni levée d'une restriction. Les 12 notices restent en attente de lecture critique.
