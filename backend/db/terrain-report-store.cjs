@@ -1,5 +1,6 @@
 'use strict';
 const {digestExercise:digest,prepareCorrectionCandidate}=require('../../core/correction-candidate.cjs');
+const {insertCatalogueRelease}=require('./catalogue-publisher.cjs');
 const {validateTerrainReport}=require('../../core/terrain-report-contract.cjs');
 const {evaluateExercise}=require('../../core/pedagogical-review.cjs');
 const {describeEvidence}=require('../../core/science-source-registry.cjs');
@@ -20,15 +21,29 @@ const exerciseSql=`SELECT e.discipline,e.version,e.reference,e.name,e.family,e.p
 const columns=['discipline','catalogue_version','reference','subgroup','level','participants','successful','sets','effort_seconds','repetitions','quality','difficulty','safety','suggestion'];
 const values=r=>[r.discipline,r.version,r.reference,r.group,r.level,r.participants,r.successful,r.sets,r.effortSeconds,r.repetitions,r.quality,r.difficulty,r.safety,r.suggestion];
 // Caller must authenticate the session and enforce origin/CSRF, rate limits and
-// the Admin MFA policy. Correction writes are internal only; HTTP routes absent.
-function createTerrainReportStore(pool){
+// the Admin MFA policy. Corrected-release publication remains internal only.
+function createTerrainReportStore(pool,{publicationScope}={}){
  if(typeof pool?.connect!=='function')throw TypeError('Pool requis');
- async function execute(actor,sessionHash,role,operation){
+ const validSelection=input=>exact(input,['baseVersion','expectedGeneration','targetVersion','proposalIds'])&&validKey(input.baseVersion,versionPattern)&&
+  validKey(input.targetVersion,versionPattern)&&input.baseVersion!==input.targetVersion&&!/^recette[-_]/i.test(input.targetVersion)&&
+  typeof input.expectedGeneration==='string'&&/^[1-9][0-9]{0,18}$/.test(input.expectedGeneration)&&
+  Array.isArray(input.proposalIds)&&input.proposalIds.length>=1&&input.proposalIds.length<=100&&
+  input.proposalIds.every(id=>validKey(id,uuid))&&new Set(input.proposalIds).size===input.proposalIds.length;
+ let scope=null;
+ if(publicationScope!==undefined){
+  if(!exact(publicationScope,['baseVersion','expectedGeneration','targetVersion','proposalIds','hash']))throw TypeError('Autorisation de publication invalide');
+  const {hash,...selection}=publicationScope;
+  if(!validSelection(selection)||!validKey(hash,hashPattern))throw TypeError('Autorisation de publication invalide');
+  scope=Object.freeze({...selection,proposalIds:Object.freeze([...selection.proposalIds].sort()),hash});
+ }
+ async function execute(actor,sessionHash,role,operation,{publicationLock=false}={}){
+
   if(!actor||actor.authenticated!==true||actor.status!=='active'||actor.role!==role||typeof actor.id!=='string'||!idPattern.test(actor.id))return fail(403);
   if(typeof sessionHash!=='string'||!hashPattern.test(sessionHash))return fail(401);
   const client=await pool.connect();
   try{
    await client.query('BEGIN');
+   if(publicationLock)await client.query("SELECT pg_advisory_xact_lock(hashtextextended('jsb-catalogue-publish-v1:'||$1,0))",['taiso']);
    const a=await client.query("SELECT credential_version FROM jsb_auth.accounts WHERE id=$1 AND role=$2 AND status='active' AND email_verified=true FOR UPDATE",[actor.id,role]);
    if(a.rowCount!==1){await client.query('ROLLBACK');return fail(403);}
    const session=await client.query(`SELECT hash FROM jsb_auth.sessions WHERE hash=$1 AND account_id=$2 AND role_at_issue=$3 AND credential_version=$4 AND issued_at<=${clock} AND expires_at>${clock} FOR UPDATE`,[sessionHash,actor.id,role,a.rows[0].credential_version]);
@@ -159,15 +174,8 @@ function createTerrainReportStore(pool){
    return {ok:true,status:200,history:{version,reference,offset,items:rows.rows,publishable:false}};
   });
  }
- // Read-only preparation; no route to publish, no writes to the catalogue.
- async function previewCorrections(actor,sessionHash,input){
-  if(!actor||actor.role!=='admin')return fail(403);
-  if(!exact(input,['baseVersion','expectedGeneration','targetVersion','proposalIds'])||!validKey(input.baseVersion,versionPattern)||
-   !validKey(input.targetVersion,versionPattern)||input.baseVersion===input.targetVersion||/^recette[-_]/i.test(input.targetVersion)||
-   typeof input.expectedGeneration!=='string'||!/^[1-9][0-9]{0,18}$/.test(input.expectedGeneration)||
-   !Array.isArray(input.proposalIds)||input.proposalIds.length<1||input.proposalIds.length>100||
-   input.proposalIds.some(id=>!validKey(id,uuid))||new Set(input.proposalIds).size!==input.proposalIds.length)return fail(400);
-  return execute(actor,sessionHash,'admin',async client=>{
+ // The same server-side reconstruction is used for preview and publication.
+ async function loadCandidate(actor,client,input){
    const base=await client.query(`SELECT c.version,c.generation::text AS generation,p.exercise_count
     FROM jsb_catalogue.current_release c JOIN jsb_catalogue.publications p USING(discipline,version)
     WHERE c.discipline='taiso' FOR SHARE OF c`);
@@ -181,9 +189,45 @@ function createTerrainReportStore(pool){
     WHERE p.id=ANY($1::uuid[]) ORDER BY p.id`,[input.proposalIds]);
    if(proposals.rowCount!==input.proposalIds.length)return fail(409);
    const checked=prepareCorrectionCandidate(actor,{baseVersion:input.baseVersion,targetVersion:input.targetVersion,baseCount:base.rows[0].exercise_count,exercises:exercises.rows,proposals:proposals.rows});
+   return checked;
+ }
+ async function previewCorrections(actor,sessionHash,input){
+  if(!actor||actor.role!=='admin')return fail(403);
+  if(!validSelection(input))return fail(400);
+  return execute(actor,sessionHash,'admin',async client=>{
+   const checked=await loadCandidate(actor,client,input);
    if(!checked.ok)return checked;
    return {ok:true,status:200,preview:{...checked.preview,generation:input.expectedGeneration}};
   });
+ }
+ // Internal only: no HTTP route or deployment configuration enables this.
+ // An operator-supplied scope must pin the precise candidate and proposal set.
+ async function publishCorrections(actor,sessionHash,input){
+  if(!actor||actor.role!=='admin'||!scope)return fail(403);
+  if(!exact(input,['baseVersion','expectedGeneration','targetVersion','proposalIds','expectedHash','confirmed','confirmationVersion','reviewConfirmed']))return fail(400);
+  const {expectedHash,confirmed,confirmationVersion,reviewConfirmed,...selection}=input;
+  if(!validSelection(selection)||!validKey(expectedHash,hashPattern)||confirmed!==true||reviewConfirmed!==true||confirmationVersion!==selection.targetVersion)return fail(400);
+  if(scope.baseVersion!==selection.baseVersion||scope.expectedGeneration!==selection.expectedGeneration||scope.targetVersion!==selection.targetVersion||scope.hash!==expectedHash||
+    JSON.stringify([...selection.proposalIds].sort())!==JSON.stringify(scope.proposalIds))return fail(409);
+  return execute(actor,sessionHash,'admin',async client=>{
+   const checked=await loadCandidate(actor,client,selection);
+   if(!checked.ok)return checked;
+   if(checked.preview.hash!==expectedHash)return fail(409);
+   const publication=await insertCatalogueRelease(client,{discipline:'taiso',version:selection.targetVersion,exercises:checked.canonical.exercises,expectedHash,previous:selection.baseVersion,actorId:actor.id});
+   if(!publication)return fail(409);
+   // Journal and activation share one transaction: either both commit or neither.
+   const links=await client.query(`INSERT INTO jsb_terrain.correction_release_items(discipline,version,proposal_id)
+    SELECT 'taiso',$1,p.id FROM unnest($2::uuid[]) AS p(id)`,[selection.targetVersion,selection.proposalIds]);
+   if(links.rowCount!==selection.proposalIds.length)return fail(409);
+   const verify=await client.query(`SELECT c.version,c.generation::text AS generation,r.source_hash,p.exercise_count,
+    (SELECT count(*)::int FROM jsb_catalogue.exercises e WHERE e.discipline=c.discipline AND e.version=c.version) AS stored_count
+    FROM jsb_catalogue.current_release c JOIN jsb_catalogue.releases r USING(discipline,version)
+    JOIN jsb_catalogue.publications p USING(discipline,version) WHERE c.discipline='taiso'`);
+   const v=verify.rows[0];
+   if(verify.rowCount!==1||v.version!==selection.targetVersion||v.generation!==(BigInt(selection.expectedGeneration)+1n).toString()||
+     v.source_hash!==expectedHash||v.exercise_count!==checked.preview.count||v.stored_count!==checked.preview.count)return fail(409);
+   return {ok:true,status:200,publication:{...publication,generation:v.generation,correctionCount:links.rowCount}};
+  },{publicationLock:true});
  }
  async function approvedCorrections(actor,sessionHash,input){
   if(!actor||actor.role!=='admin')return fail(403);
@@ -205,6 +249,6 @@ function createTerrainReportStore(pool){
     items:rows.rows.slice(0,30),hasMore:rows.rowCount>30,publishable:false}};
   });
  }
- return Object.freeze({submit,review,dossier,proposeCorrection,decideCorrection,correctionHistory,previewCorrections,approvedCorrections});
+ return Object.freeze({submit,review,dossier,proposeCorrection,decideCorrection,correctionHistory,previewCorrections,approvedCorrections,publishCorrections});
 }
 module.exports=Object.freeze({createTerrainReportStore});
