@@ -232,7 +232,7 @@ function createAuthHttpHandler({app,origin,loginService,sessions,sourceId,regist
    }
    if(req.url==='/api/session'){
     const actor=await actorFor(oldToken);
-    return actor?send(res,200,{ok:true,account:{id:actor.id,role:actor.role}}):send(res,401,{ok:false});
+    return actor?send(res,200,{ok:true,account:{id:actor.id,role:actor.role},...((actor.role==='coach'&&terrainSubmit)||(actor.role==='admin'&&terrainReview)?{terrainReports:true}:{})}):send(res,401,{ok:false});
    }
    if(legal&&req.url==='/api/legal/documents'){
     const actor=await actorFor(oldToken);
