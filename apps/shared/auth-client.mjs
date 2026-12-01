@@ -22,7 +22,7 @@ export function createAuthClient({origin,fetchImpl,locks,allowedRoles}={}){
   const r=await request('/api/session');
   if(r.status===401)return Object.freeze({state:'signed-out'});
   if(r.status!==200)throw Error('Session indisponible');
-  return Object.freeze({state:'signed-in',account:account(r.data.account)});
+  return Object.freeze({state:'signed-in',account:account(r.data.account),...(r.data.terrainReports===true?{terrainReports:true}:{})});
  }
  // Web Locks serialize cooperating tabs on this origin. Unsupported browsers
  // must not silently bypass the lock. Server-side race protection is still required.
@@ -113,7 +113,31 @@ export function createAuthClient({origin,fetchImpl,locks,allowedRoles}={}){
    return {state:'ready',...r.data};
   });
  }
- const api={session,login,logout,catalogue,searchCatalogue,exerciseDetail,legalDocuments,legalAction};
+ async function terrainAction(expectedAccount,body){
+  const admin=roles.size===1&&roles.has('admin'),role=admin?'admin':'coach';
+  if(typeof expectedAccount!=='string'||!expectedAccount)throw TypeError('Compte attendu requis');
+  return exclusive(async()=>{
+   const before=await session();
+   if(before.state!=='signed-in'||before.account.id!==expectedAccount||before.account.role!==role)return {state:'account-changed'};
+   if(before.terrainReports!==true)return {state:'unavailable'};
+   const r=await request(admin?'/api/admin/terrain/review':'/api/terrain/submit',{expectedAccount,...(admin?{offset:body.offset}:{report:body.report})});
+   const after=await session();
+   if(after.state!=='signed-in'||after.account.id!==expectedAccount||after.account.role!==role)return {state:'account-changed'};
+   if(r.status===429)return {state:'rate-limited'};
+   if(r.status===409)return {state:'conflict'};
+   if(r.status===400)return {state:'invalid'};
+   if([403,404].includes(r.status))return {state:'unavailable'};
+   if(r.status!==200)throw Error('Retour non confirmé');
+   if(admin){
+    const q=r.data.review;
+    if(!q||q.offset!==body.offset||!Array.isArray(q.items)||q.items.length>30)throw Error('Revue invalide');
+    return {state:'ready',review:q};
+   }
+   if(r.data.receipt?.submissionId!==body.report.submissionId||r.data.receipt.state!=='transmitted')throw Error('Accusé de réception invalide');
+   return {state:'ready',receipt:r.data.receipt};
+  });
+ }
+ const api={session,login,logout,catalogue,searchCatalogue,exerciseDetail,legalDocuments,legalAction,terrainAction};
  if(roles.size===2&&roles.has('coach')&&roles.has('individual')){
   async function taisoCandidates({version,generation,criteria}={}){
    const r=await request('/api/generator/taiso/candidates',{version,generation,criteria});
