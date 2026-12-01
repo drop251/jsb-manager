@@ -602,6 +602,48 @@ function renderWorkspace(){
      const live=()=>!busy&&workspaceIdentity===identity&&detail.isConnected&&session?.terrainReports===true;
      const labels={interrupted:'Exercice interrompu', 'adaptation-needed':'Adaptation nécessaire','no-signal':'Aucun signalement','not-assessed':'Non évalué',good:'Bonne',acceptable:'Acceptable',insufficient:'Insuffisante',easy:'Trop facile',adapted:'Adaptée',hard:'Trop difficile',beginner:'Débutant',intermediate:'Intermédiaire',expert:'Expert',mixed:'Mixte',unknown:'Non évalué','gym-douce':'Gym douce',training:'Training',none:'Aucune',dosage:'Dosage','easier-variant':'Variante plus facile','harder-variant':'Variante plus difficile',instruction:'Consignes',equipment:'Matériel',accessibility:'Accessibilité',safety:'Sécurité',other:'Autre'};
      const show=v=>v===null?'Non affiché / non renseigné':labels[v]??String(v);
+     const dossierPanel=element('section');dossierPanel.className='workspace-detail';
+     const versionInput=element('input'),referenceInput=element('input');
+     versionInput.maxLength=80;referenceInput.maxLength=70;
+     versionInput.autocomplete=referenceInput.autocomplete='off';
+     const versionLabel=element('label','Version du catalogue'),referenceLabel=element('label','Référence permanente');
+     versionLabel.append(versionInput);referenceLabel.append(referenceInput);
+     const openDossier=element('button','Analyser la fiche');openDossier.type='button';
+     const dossierStatus=element('p');dossierStatus.setAttribute('role','status');
+     const dossierResult=element('div');
+     let dossierBusy=false;
+     async function inspect(version,reference){
+      if(!live()||dossierBusy)return;
+      if(!/^[A-Za-z0-9_.-]{1,80}$/.test(version)||!/^JSB-TAISO-[A-Z0-9][A-Z0-9_-]{0,59}$/.test(reference)){dossierStatus.textContent='Renseignez une version et une référence Taïso valides.';return;}
+      versionInput.value=version;referenceInput.value=reference;
+      dossierBusy=true;openDossier.disabled=true;dossierResult.replaceChildren();dossierStatus.textContent='Analyse en cours…';
+      try{
+       const result=await client.terrainAction(account.id,{action:'dossier',version,reference});
+       if(!live())return;
+       if(result.state!=='ready'){dossierStatus.textContent='Dossier indisponible : vérifiez la version, la référence ou les limites de consultation.';return;}
+       const d=result.dossier,a=d.assessment;
+       const priority={'urgent-review':'Réexamen urgent','review-needed':'Réexamen nécessaire','scientific-review-pending':'Analyse scientifique requise'};
+       dossierStatus.textContent=priority[a.priority]||'Priorité à vérifier';
+       dossierResult.append(element('h4',d.name),element('p',d.family+' · '+a.reference+' · '+a.version),element('h5','Conformité de la fiche'),element('p',a.technical.errors.length?a.technical.errors.length+' anomalie(s) structurelle(s).':'Structure conforme. La validation technique reste distincte.'));
+       if(a.technical.errors.length){const issues=element('ul');for(const issue of a.technical.errors)issues.append(element('li',issue.field+' — '+issue.code));dossierResult.append(issues);}
+       dossierResult.append(element('h5','Observations terrain'),element('p',a.terrain.reports+' retour(s) transmis · '+a.terrain.safety.interrupted+' interruption(s) · '+a.terrain.safety.adaptationNeeded+' adaptation(s) nécessaire(s) · '+a.terrain.safety.notAssessed+' non évalué(s).'));
+       for(const g of a.terrain.groups){
+        dossierResult.append(element('p',show(g.subgroup)+' · '+show(g.level)+' · '+g.sets+' série(s) · '+(g.effortSeconds===null?'':g.effortSeconds+' s · ')+(g.repetitions===null?'':g.repetitions+' répétitions · ')+g.reports+' retour(s) · '+(g.observedAttempts?g.observedSuccesses+'/'+g.observedAttempts+' réussites observées':'Réussites non évaluées')));
+       }
+       if(a.terrain.suggestions.length)dossierResult.append(element('p','Suggestions : '+a.terrain.suggestions.map(show).join(', ')));
+       dossierResult.append(element('h5','Pistes bibliographiques — lecture critique requise'));
+       for(const source of d.sources){
+        const section=element('article');section.className='workspace-detail';
+        section.append(element('strong',source.author+' — '+source.year),element('p',source.population),element('p',source.finding),element('p','Limites : '+source.limitation));
+        if(typeof source.url==='string'&&/^https:\/\/(doi\.org|pubmed\.ncbi\.nlm\.nih\.gov|www\.who\.int|www\.bmj\.com)\//.test(source.url)){const link=element('a','Consulter la référence');link.href=source.url;link.target='_blank';link.rel='noopener noreferrer';section.append(link);}
+        dossierResult.append(section);
+       }
+       dossierResult.append(element('p','Les retours ne constituent pas une preuve causale. Décision humaine requise ; aucune publication ni modification automatique.'));
+      }catch{if(live())dossierStatus.textContent='Analyse non confirmée.';}
+      finally{dossierBusy=false;if(live())openDossier.disabled=false;}
+     }
+     openDossier.addEventListener('click',()=>void inspect(versionInput.value.trim(),referenceInput.value.trim()));
+     dossierPanel.append(element('h4','Dossier pédagogique par exercice'),element('p','Consultez une fiche publiée, même sans retour terrain.'),versionLabel,referenceLabel,openDossier,dossierStatus,dossierResult);
      async function load(page){
       if(!live()||pending)return;pending=true;reload.disabled=previous.disabled=next.disabled=true;results.replaceChildren();notice.textContent='Chargement des retours…';
       try{
@@ -616,14 +658,14 @@ function renderWorkspace(){
         card.append(element('h4',show(item.reference)),element('p','Catalogue : '+show(item.version)),element('strong','Sécurité : '+show(item.safety)));
         const dl=element('dl');
         for(const [label,key] of [['Public','subgroup'],['Niveau','level'],['Pratiquants','participants'],['Réussites','successful'],['Séries','sets'],['Durée par série (s)','effortSeconds'],['Répétitions par série','repetitions'],['Qualité','quality'],['Difficulté','difficulty'],['Suggestion','suggestion']])dl.append(element('dt',label),element('dd',show(item[key])));
-        card.append(dl);results.append(card);
+        const open=element('button','Ouvrir le dossier pédagogique');open.type='button';open.addEventListener('click',()=>{void inspect(item.version,item.reference);dossierPanel.scrollIntoView({block:'start'});});card.append(dl,open);results.append(card);
        }
        previous.disabled=offset===0;next.disabled=items.length!==30;
       }catch{if(live())notice.textContent='Impossible de confirmer la lecture des retours.';}
       finally{pending=false;if(live())reload.disabled=false;}
      }
      reload.addEventListener('click',()=>void load(0));previous.addEventListener('click',()=>void load(Math.max(0,offset-30)));next.addEventListener('click',()=>void load(offset+30));
-     panel.append(element('h4','Observations terrain'),element('p','Les données détaillées des groupes de moins de cinq pratiquants sont masquées. Les signalements restent visibles. Aucune modification du catalogue depuis cette liste.'),reload,notice,results,previous,next);
+     panel.append(element('h4','Observations terrain'),element('p','Les données détaillées des groupes de moins de cinq pratiquants sont masquées. Les signalements restent visibles. Aucune modification du catalogue depuis cette liste.'),reload,notice,results,previous,next,dossierPanel);
      void load(0);
     }
     if(key==='tests'){
