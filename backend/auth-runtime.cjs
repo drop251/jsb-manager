@@ -151,9 +151,10 @@ function createAuthRuntime({pool,publicOrigin,adminOrigin,sourceId,quotaSecret,d
  const safetyLimiter=limiter('terrain-safety',15,30);
  async function terrainSafety(actor,action,input,source,sessionHash){
   if(actor.role!=='admin'||!enableTerrainReports)return {ok:false,status:403};
-  if(!['list','maintain'].includes(action))return {ok:false,status:400};
-  if(!await (action==='list'?terrainReviewLimiter:safetyLimiter).reserve({accountKey:actor.id,sourceId:source}))return {ok:false,status:429};
-  return terrain[action==='list'?'listSafety':'reviewSafety'](actor,sessionHash,input);
+  if(!['list','maintain','reassess','history'].includes(action))return {ok:false,status:400};
+  if(['reassess','history'].includes(action)&&!enableTerrainCorrections)return {ok:false,status:403};
+  if(!await (['list','history'].includes(action)?terrainReviewLimiter:safetyLimiter).reserve({accountKey:actor.id,sourceId:source}))return {ok:false,status:429};
+  return terrain[{list:'listSafety',maintain:'reviewSafety',reassess:'saveSafetyReassessment',history:'safetyReassessmentHistory'}[action]](actor,sessionHash,input);
  }
  const correctionLimiter=limiter('terrain-correction',15,30);
  async function terrainCorrection(actor,action,body,source,sessionHash){
