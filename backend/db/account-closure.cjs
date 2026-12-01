@@ -3,7 +3,7 @@
 // not anonymization. Immutable legal records and rights history remain.
 const {randomBytes}=require('node:crypto');
 const id=/^[a-f0-9]{32}$/;
-const TARGETS=[['jsb_auth.sessions','account_id'],['jsb_auth.delivery_outbox','account_id'],['jsb_auth.action_tokens','account_id'],['jsb_auth.mfa_factors','account_id'],['jsb_private.taiso_drafts','owner_id'],['jsb_private.attendance_registers','owner_id']];
+const TARGETS=[['jsb_auth.sessions','account_id'],['jsb_auth.delivery_outbox','account_id'],['jsb_auth.action_tokens','account_id'],['jsb_auth.mfa_factors','account_id'],['jsb_private.taiso_drafts','owner_id'],['jsb_private.attendance_registers','owner_id'],['jsb_terrain.reports','owner_id']];
 async function closeTestAccount(pool,{accountId,requestId,revision,apply=false,approved=false,expectedDatabase='jsb_preprod'}={}){
  if(typeof accountId!=='string'||!id.test(accountId)||typeof requestId!=='string'||!id.test(requestId)||!Number.isSafeInteger(revision)||revision<1||typeof apply!=='boolean'||typeof approved!=='boolean'||apply&&!approved||!['jsb_preprod','jsb_ci'].includes(expectedDatabase))throw Error('Paramètres de clôture invalides');
  const c=await pool.connect();
