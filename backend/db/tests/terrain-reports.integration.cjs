@@ -26,7 +26,14 @@ test('Terrain : stockage indépendant, idempotence, rôles, révocation et proje
   await pool.query("INSERT INTO jsb_catalogue.exercises(discipline,version,reference,name,family,pedagogical_details) VALUES ('taiso',$1,$2,'Synthetic fixture','Fixture',$3)",[version,reference,JSON.stringify({contractVersion:'JSB-EXCEL-1'})]);
   const store=createTerrainReportStore(pool),drafts=createTaisoDraftStore(pool),input=report();
   assert.equal((await store.submit(coach,session,input)).status,409); // unjournaled release
+  assert.equal((await store.dossier(admin,adminSession,{version,reference})).status,409);
   await pool.query("INSERT INTO jsb_catalogue.publications(discipline,version,actor_id,published_at,exercise_count) VALUES ('taiso',$1,$2,$3,1)",[version,admin.id,now]);
+  const empty=await store.dossier(admin,adminSession,{version,reference});
+  assert.equal(empty.status,200);assert.equal(empty.dossier.assessment.terrain.reports,0);assert.equal(empty.dossier.assessment.publishable,false);
+  assert.equal((await store.dossier(coach,session,{version,reference})).status,403);
+  assert.equal((await store.dossier(individual,individualSession,{version,reference})).status,403);
+  assert.equal((await store.dossier(admin,session,{version,reference})).status,401);
+  assert.equal((await store.dossier(admin,adminSession,{version,reference:'JSB-TAISO-ABSENT'})).status,409);
   assert.equal((await store.submit(coach,session,{...input,reference:'JSB-TAISO-ABSENT'})).status,409);
   assert.equal((await store.submit(coach,session,{...input,sessionTitle:'Private fixture'})).status,400);
   assert.equal((await store.submit(coach,otherSession,input)).status,401);
@@ -49,6 +56,14 @@ test('Terrain : stockage indépendant, idempotence, rôles, révocation et proje
   assert.equal(small.safety,'interrupted');assert.equal(small.reference,reference);
   for(const key of ['subgroup','level','participants','successful','sets','effortSeconds','repetitions','quality','difficulty'])assert.equal(small[key],null);
   assert.equal(large.participants,20);assert.equal(large.successful,16);
+  const dossier=await store.dossier(admin,adminSession,{version,reference});
+  assert.equal(dossier.status,200);assert.equal(dossier.dossier.name,'Synthetic fixture');
+  const a=dossier.dossier.assessment;
+  assert.equal(a.priority,'urgent-review');assert.equal(a.terrain.reports,2);assert.equal(a.terrain.safety.interrupted,1);
+  assert.equal(a.terrain.groups.length,1);assert.equal(a.terrain.groups[0].observedAttempts,20);assert.equal(a.publishable,false);
+  assert.ok(dossier.dossier.sources.length>0);
+  assert.ok(!JSON.stringify(dossier).includes(coach.id)&&!JSON.stringify(dossier).includes(other.id)&&!JSON.stringify(dossier).includes(input.submissionId));
+
   for(const item of review.review.items)for(const key of ['owner_id','ownerId','submission_id','submissionId','created_at','sessionId','sessionTitle','email'])assert.equal(Object.hasOwn(item,key),false);
   assert.equal((await drafts.execute(admin,adminSession,'list',{expectedAccount:admin.id})).status,403);
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM jsb_terrain.reports')).rows[0].n,2);
@@ -58,6 +73,7 @@ test('Terrain : stockage indépendant, idempotence, rôles, révocation et proje
   assert.equal((await store.submit(other,otherSession,report())).status,403);
   await pool.query('DELETE FROM jsb_auth.sessions WHERE hash=$1',[adminSession]);
   assert.equal((await store.review(admin,adminSession)).status,401);
+  assert.equal((await store.dossier(admin,adminSession,{version,reference})).status,401);
  }finally{
   try{if(safe){
    await pool.query('DELETE FROM jsb_auth.accounts WHERE id=ANY($1::text[])',[actors.map(a=>a.id)]);
