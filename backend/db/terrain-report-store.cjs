@@ -79,6 +79,9 @@ function createTerrainReportStore(pool,{publicationScope}={}){
    if(count.rows[0].n>=200)return fail(429);
    const args=[actor.id,r.submissionId,...data];
    await client.query('INSERT INTO jsb_terrain.reports(owner_id,submission_id,'+columns.join(',')+',created_at) VALUES ('+args.map((_,i)=>'$'+(i+1)).join(',')+','+clock+')',args);
+   if(r.safety==='interrupted')await client.query(`INSERT INTO jsb_terrain.safety_holds(discipline,catalogue_version,reference,revision)
+    VALUES($1,$2,$3,1) ON CONFLICT(discipline,catalogue_version,reference)
+    DO UPDATE SET revision=jsb_terrain.safety_holds.revision+1`,[r.discipline,r.version,r.reference]);
    return {ok:true,status:200,receipt:{submissionId:r.submissionId,state:'transmitted'}};
   },{publicationLock:r.safety==='interrupted'});
  }
@@ -185,15 +188,37 @@ function createTerrainReportStore(pool,{publicationScope}={}){
    return {ok:true,status:200,history:{version,reference,offset,items:rows.rows,publishable:false}};
   });
  }
- // Conservative interim hold: an interruption on any historical version of
- // a retained reference requires a separate safety review process. This
- // check is not a permanent disposition journal; never enable production
- // collection/publication before that process and erasure policy exist.
+ // Durable precautionary hold; a review records the reason for keeping it.
+ async function reviewSafety(actor,sessionHash,input){
+  if(!actor||actor.role!=='admin')return fail(403);
+  if(!exact(input,['version','reference','revision','reason','confirmed'])||!validKey(input.version,versionPattern)||!validKey(input.reference,referencePattern)||
+   !Number.isSafeInteger(input.revision)||input.revision<1||input.revision>2147483647||!validText(input.reason,1000)||input.confirmed!==true)return fail(400);
+  return execute(actor,sessionHash,'admin',async client=>{
+   const held=await client.query("SELECT revision FROM jsb_terrain.safety_holds WHERE discipline='taiso' AND catalogue_version=$1 AND reference=$2 FOR UPDATE",[input.version,input.reference]);
+   if(held.rowCount!==1||held.rows[0].revision!==input.revision)return fail(409);
+   const result=await client.query(`INSERT INTO jsb_terrain.safety_reviews(discipline,catalogue_version,reference,hold_revision,actor_id,reason,reviewed_at)
+    VALUES('taiso',$1,$2,$3,$4,$5,${clock}) ON CONFLICT DO NOTHING`,[input.version,input.reference,input.revision,actor.id,input.reason]);
+   if(result.rowCount!==1)return fail(409);
+   return {ok:true,status:200,review:{version:input.version,reference:input.reference,revision:input.revision,state:'hold-maintained',publishable:false}};
+  },{publicationLock:true});
+ }
+ async function listSafety(actor,sessionHash,input){
+  if(!actor||actor.role!=='admin')return fail(403);
+  if(!exact(input,['offset'])||!Number.isSafeInteger(input.offset)||input.offset<0||input.offset>100000)return fail(400);
+  return execute(actor,sessionHash,'admin',async client=>{
+   const result=await client.query(`SELECT h.catalogue_version AS version,h.reference,e.name,h.revision,
+    CASE WHEN d.hold_revision IS NULL THEN 'review-required' ELSE 'hold-maintained' END AS state,d.reason
+    FROM jsb_terrain.safety_holds h JOIN jsb_catalogue.exercises e ON e.discipline=h.discipline AND e.version=h.catalogue_version AND e.reference=h.reference
+    LEFT JOIN jsb_terrain.safety_reviews d ON d.discipline=h.discipline AND d.catalogue_version=h.catalogue_version AND d.reference=h.reference AND d.hold_revision=h.revision
+    ORDER BY (d.hold_revision IS NOT NULL),h.catalogue_version,h.reference LIMIT 31 OFFSET $1`,[input.offset]);
+   return {ok:true,status:200,safety:{items:result.rows.slice(0,30),offset:input.offset,hasMore:result.rowCount>30,publishable:false}};
+  });
+ }
  async function hasCriticalSafetySignal(client,baseVersion){
   const result=await client.query(`SELECT EXISTS(
-    SELECT 1 FROM jsb_terrain.reports r
+    SELECT 1 FROM jsb_terrain.safety_holds r
     JOIN jsb_catalogue.exercises e ON e.discipline=r.discipline AND e.reference=r.reference
-    WHERE e.discipline='taiso' AND e.version=$1 AND r.safety='interrupted'
+    WHERE e.discipline='taiso' AND e.version=$1
    ) AS held`,[baseVersion]);
   if(result.rowCount!==1||typeof result.rows[0].held!=='boolean')throw Error('Contrôle sécurité indisponible');
   return result.rows[0].held;
@@ -280,6 +305,6 @@ function createTerrainReportStore(pool,{publicationScope}={}){
     items:rows.rows.slice(0,30),hasMore:rows.rowCount>30,publishable:false}};
   });
  }
- return Object.freeze({submit,review,dossier,proposeCorrection,decideCorrection,correctionHistory,previewCorrections,approvedCorrections,publishCorrections});
+ return Object.freeze({submit,review,dossier,proposeCorrection,decideCorrection,correctionHistory,previewCorrections,approvedCorrections,publishCorrections,reviewSafety,listSafety});
 }
 module.exports=Object.freeze({createTerrainReportStore});
