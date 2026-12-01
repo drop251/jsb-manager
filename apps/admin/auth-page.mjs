@@ -817,8 +817,8 @@ function renderWorkspace(){
         previewResult.append(element('h5','Version candidate : '+p.targetVersion),element('p','Catalogue complet : '+p.count+' exercices · '+modified+' concernés par les corrections · '+(p.count-modified)+' inchangés.'),element('p','Empreinte SHA-256 : '+p.hash));
         for(const c of p.changes){const card=element('article');card.className='workspace-detail';card.append(element('strong',c.reference+' · '+(fieldLabels[c.field]||c.field)),element('p','Avant : '+(c.beforeValue??'Champ absent')),element('p','Après : '+c.afterValue));previewResult.append(card);}
         previewResult.append(element('p','Simulation en lecture seule. La conformité structurelle ne constitue pas une validation scientifique.'));
-        if(session?.terrainPublication!==true){
-         previewResult.append(element('p','Publication verrouillée : aucune autorisation serveur active.'));
+        if(session?.terrainPublication!==true||p.publicationAuthorized!==true){
+         previewResult.append(element('p','Publication verrouillée : aucune autorisation serveur correspondant à cette simulation.'));
         }else{
          const final=element('section');final.className='workspace-detail';
          const versionConfirm=element('input');versionConfirm.maxLength=80;versionConfirm.autocomplete='off';
