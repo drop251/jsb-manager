@@ -102,3 +102,23 @@ test('HTTP Terrain : routes optionnelles, origine, rôle et compte attendu',asyn
   assert.equal(result.status,200);assert.deepEqual(result.body,{ok:true,review:{items:[],offset:0}});
  },{terrainReview:async(actor,body)=>{assert.equal(actor.role,'admin');assert.deepEqual(body,{offset:0});return {ok:true,status:200,review:{items:[],offset:0},internal:'not-exposed'};}});
 });
+
+test('HTTP dossier pédagogique : lecture administrative optionnelle et stricte',async()=>{
+ const path='/api/admin/terrain/dossier',body={expectedAccount:'admin-a',version:'fixture-v1',reference:'JSB-TAISO-FICTIF-01'},headers={Cookie:'__Host-jsb-admin='+adminToken};
+ await fixture('public',async({request})=>{
+  assert.equal((await request(path,{method:'POST',headers:{Cookie:'__Host-jsb-public='+tokenA},body})).status,404);
+ });
+ await fixture('admin',async({request})=>{
+  assert.equal((await request(path,{method:'POST',headers,body})).status,404);
+ });
+ let calls=0;
+ await fixture('admin',async({request})=>{
+  assert.equal((await request(path,{method:'POST',body})).status,401);
+  assert.equal((await request(path,{method:'POST',headers,body:{...body,ownerId:'coach-a'}})).status,400);
+  assert.equal((await request(path,{method:'POST',headers,body:{...body,expectedAccount:'another'}})).status,409);
+  assert.equal((await request(path,{method:'POST',headers:{...headers,Origin:'https://other.example'},body})).status,403);
+  assert.equal(calls,0);
+  const result=await request(path,{method:'POST',headers,body});
+  assert.equal(result.status,200);assert.deepEqual(result.body,{ok:true,dossier:{assessment:{publishable:false}}});assert.equal(calls,1);
+ },{terrainDossier:async(actor,input)=>{calls++;assert.equal(actor.role,'admin');assert.deepEqual(input,{version:body.version,reference:body.reference});return {ok:true,status:200,dossier:{assessment:{publishable:false}},internal:'not-exposed'};}});
+});
