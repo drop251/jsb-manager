@@ -92,6 +92,16 @@ test('Terrain : stockage indépendant, idempotence, rôles, révocation et proje
   assert.equal(history.history.items[0].decision,'approve-for-review');assert.equal(history.history.items[0].proposedBy,admin.id);
   assert.equal(history.history.items[0].evidence[0].assessment,'admin-assertion-not-independently-verified');
   assert.equal((await store.correctionHistory(coach,session,{version,reference})).status,403);
+  const previewInput={baseVersion:version,expectedGeneration:'1',targetVersion:'terrain-ci-fixture-next',proposalIds:[proposal.id]};
+  assert.equal((await store.previewCorrections(coach,session,previewInput)).status,403);
+  assert.equal((await store.previewCorrections(admin,session,previewInput)).status,401);
+  assert.equal((await store.previewCorrections(admin,adminSession,{...previewInput,expectedGeneration:'2'})).status,409);
+  assert.equal((await store.previewCorrections(admin,adminSession,{...previewInput,proposalIds:[randomUUID()]})).status,409);
+  // This fixture has intentionally incomplete pedagogical details.
+  // A proposal cannot turn it into a valid catalogue candidate.
+  const refused=await store.previewCorrections(admin,adminSession,previewInput);
+  assert.equal(refused.status,409);assert.equal(refused.code,'invalid-base');
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM jsb_catalogue.releases WHERE discipline='taiso' AND version=$1",[previewInput.targetVersion])).rows[0].n,0);
   const unchanged=await store.dossier(admin,adminSession,{version,reference});
   assert.equal(unchanged.dossier.baseHash,proposal.baseHash);
   const stale={...proposal,id:randomUUID(),field:'objective'};
