@@ -27,7 +27,8 @@ function createPersonalExport(pool){
     legalRecords:await own('SELECT type,version,hash,kind,recorded_at AS "recordedAt" FROM jsb_legal.acceptances WHERE account_id=$1 ORDER BY recorded_at,type,version'),
     rightsRequests:await own('SELECT id,kind,status,created_at AS "createdAt",updated_at AS "updatedAt" FROM jsb_legal.rights_requests WHERE account_id=$1 ORDER BY created_at,id'),
     sessionDrafts:await own('SELECT id,title,revision,catalogue_version AS version,catalogue_generation::text AS generation,settings,snapshot,created_at AS "createdAt",updated_at AS "updatedAt",validated_at AS "validatedAt" FROM jsb_private.taiso_drafts WHERE owner_id=$1 ORDER BY created_at,id'),
-    scope:'Données du compte et brouillons serveur. Ne comprend pas les registres de licenciés (données de tiers), les coffres locaux, les journaux d’hébergement ou les données conservées par les prestataires. Pour un accès complémentaire, déposer une demande RGPD.'
+    terrainReports:await own('SELECT submission_id::text AS "submissionId",discipline,catalogue_version AS version,reference,subgroup,level,participants,successful,sets,effort_seconds AS "effortSeconds",repetitions,quality,difficulty,safety,suggestion,created_at AS "createdAt" FROM jsb_terrain.reports WHERE owner_id=$1 ORDER BY created_at,id'),
+    scope:'Données du compte, brouillons serveur et retours terrain transmis par le titulaire. Ne comprend pas les registres de licenciés (données de tiers), les coffres locaux, les journaux d’hébergement ou les données conservées par les prestataires. Pour un accès complémentaire, déposer une demande RGPD.'
    };
    // Explicitly refuse an oversized export rather than silently truncating it.
    if(Buffer.byteLength(JSON.stringify(data),'utf8')>16000000){await c.query('ROLLBACK');return fail(409);}
