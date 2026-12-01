@@ -6,7 +6,7 @@ const {createHash}=require('node:crypto');
 const TOKEN=/^[A-Za-z0-9_-]{43}$/;
 const MAX_BODY=8192;
 class HttpError extends Error{constructor(status){super('Requête refusée');this.status=status;}}
-function createAuthHttpHandler({app,origin,loginService,sessions,sourceId,registration,verification,resend,passwordReset,catalogue,catalogueImport,cataloguePublish,catalogueHistory,catalogueRestore,taisoCandidates,taisoDraft,privateTaisoDrafts,privateAttendance,terrainSubmit,terrainReview,terrainDossier,legal,adminOverview,adminAccounts,adminAccountAction,adminJournal,adminStatistics,adminGeneratorTest,adminDiagnostics,now=Date.now}={}){
+function createAuthHttpHandler({app,origin,loginService,sessions,sourceId,registration,verification,resend,passwordReset,catalogue,catalogueImport,cataloguePublish,catalogueHistory,catalogueRestore,taisoCandidates,taisoDraft,privateTaisoDrafts,privateAttendance,terrainSubmit,terrainReview,terrainDossier,terrainCorrection,legal,adminOverview,adminAccounts,adminAccountAction,adminJournal,adminStatistics,adminGeneratorTest,adminDiagnostics,now=Date.now}={}){
  if(!['public','admin'].includes(app)||typeof origin!=='string'||typeof sourceId!=='function'||typeof now!=='function'||typeof loginService?.login!=='function'||!['resolveSession','revoke'].every(k=>typeof sessions?.[k]==='function'))throw TypeError('Configuration HTTP requise');
  const u=new URL(origin);
  if(u.protocol!=='https:'||u.origin!==origin||u.username||u.password)throw TypeError('Origine HTTPS exacte requise');
@@ -72,6 +72,13 @@ function createAuthHttpHandler({app,origin,loginService,sessions,sourceId,regist
  if(terrainDossier!==undefined){
   if(app!=='admin'||typeof terrainDossier!=='function')throw TypeError('Dossier pédagogique administratif uniquement');
   paths.set(terrainDossierPath,'POST');
+ }
+ const correctionPaths=new Map();
+ if(terrainCorrection!==undefined){
+  if(app!=='admin'||typeof terrainCorrection!=='function')throw TypeError('Corrections pédagogiques administratives uniquement');
+  for(const action of ['propose','decide','history']){
+   const path='/api/admin/terrain/corrections/'+action;correctionPaths.set(path,action);paths.set(path,'POST');
+  }
  }
  const legalPaths=new Map();
  if(legal!==undefined){
@@ -141,6 +148,24 @@ function createAuthHttpHandler({app,origin,loginService,sessions,sourceId,regist
    if((site&&site!=='same-origin')||(req.headers.origin&&req.headers.origin!==origin))return send(res,403,{ok:false});
    if(method==='POST'&&req.headers.origin!==origin)return send(res,403,{ok:false});
    const oldToken=readToken(req);
+   if(correctionPaths.has(req.url)){
+    const actor=await actorFor(oldToken);
+    if(!actor)return send(res,401,{ok:false});
+    if(actor.role!=='admin')return send(res,403,{ok:false});
+    const action=correctionPaths.get(req.url);
+    const body=await json(req,action==='propose'?32000:MAX_BODY);
+    const expected=action==='propose'||action==='decide'?['expectedAccount','input']:['expectedAccount','version','reference','offset'];
+    if(Object.keys(body).length!==expected.length||expected.some(k=>!Object.hasOwn(body,k)))return send(res,400,{ok:false});
+    if(body.expectedAccount!==actor.id)return send(res,409,{ok:false});
+    const source=await sourceId(req);
+    if(typeof source!=='string'||!source.trim()||source.length>256)throw Error('Source indisponible');
+    const result=await terrainCorrection(actor,action,action==='history'?{version:body.version,reference:body.reference,offset:body.offset}:body.input,source,createHash('sha256').update(oldToken,'utf8').digest('hex'));
+    if(result?.status!==200||result.ok!==true)return serviceResult(res,result);
+    const confirmed=await actorFor(oldToken);
+    if(!confirmed||confirmed.id!==actor.id||confirmed.role!==actor.role)return send(res,401,{ok:false});
+    const key=action==='history'?'history':action==='propose'?'proposal':'decision';
+    return send(res,200,{ok:true,[key]:result[key]});
+   }
    if(req.url===terrainSubmitPath||req.url===terrainReviewPath||req.url===terrainDossierPath){
     const submit=req.url===terrainSubmitPath,dossier=req.url===terrainDossierPath;
     const actor=await actorFor(oldToken);
@@ -236,7 +261,7 @@ function createAuthHttpHandler({app,origin,loginService,sessions,sourceId,regist
    }
    if(req.url==='/api/session'){
     const actor=await actorFor(oldToken);
-    return actor?send(res,200,{ok:true,account:{id:actor.id,role:actor.role},...((actor.role==='coach'&&terrainSubmit)||(actor.role==='admin'&&terrainReview)?{terrainReports:true}:{})}):send(res,401,{ok:false});
+    return actor?send(res,200,{ok:true,account:{id:actor.id,role:actor.role},...((actor.role==='coach'&&terrainSubmit)||(actor.role==='admin'&&terrainReview)?{terrainReports:true}:{}),...(actor.role==='admin'&&terrainCorrection?{terrainCorrections:true}:{})}):send(res,401,{ok:false});
    }
    if(legal&&req.url==='/api/legal/documents'){
     const actor=await actorFor(oldToken);
