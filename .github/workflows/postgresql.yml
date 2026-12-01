@@ -222,6 +222,10 @@ jobs:
           set -euo pipefail
           JSB_VISUAL_ARTIFACTS="$RUNNER_TEMP/jsb-manager-visual" JSB_XLSX_PYTHON="$(command -v python)" node --test backend/db/tests/auth-browser.integration.cjs
           node --test backend/db/tests/taiso-offline-browser.integration.cjs
+          node --test backend/db/tests/terrain-browser.integration.cjs
+          for table in reports erased_submissions correction_proposals correction_decisions correction_release_items; do
+            test "$(psql -X -At -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM jsb_terrain.$table")" = 0
+          done
           test "$(psql -X -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM jsb_private.taiso_drafts')" = 0
           for table in restorations publications releases exercises current_release; do
             test "$(psql -X -At -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM jsb_catalogue.$table")" = 0
