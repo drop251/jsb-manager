@@ -28,6 +28,7 @@ test('Terrain : stockage indépendant, idempotence, rôles, révocation et proje
   assert.equal((await store.submit(coach,session,input)).status,409); // unjournaled release
   assert.equal((await store.dossier(admin,adminSession,{version,reference})).status,409);
   await pool.query("INSERT INTO jsb_catalogue.publications(discipline,version,actor_id,published_at,exercise_count) VALUES ('taiso',$1,$2,$3,1)",[version,admin.id,now]);
+  await pool.query("INSERT INTO jsb_catalogue.current_release(discipline,version) VALUES ('taiso',$1)",[version]);
   const empty=await store.dossier(admin,adminSession,{version,reference});
   assert.equal(empty.status,200);assert.equal(empty.dossier.assessment.terrain.reports,0);assert.equal(empty.dossier.assessment.publishable,false);
   assert.equal((await store.dossier(coach,session,{version,reference})).status,403);
@@ -67,6 +68,38 @@ test('Terrain : stockage indépendant, idempotence, rôles, révocation et proje
   for(const item of review.review.items)for(const key of ['owner_id','ownerId','submission_id','submissionId','created_at','sessionId','sessionTitle','email'])assert.equal(Object.hasOwn(item,key),false);
   assert.equal((await drafts.execute(admin,adminSession,'list',{expectedAccount:admin.id})).status,403);
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM jsb_terrain.reports')).rows[0].n,2);
+  // Correction decisions are separate from the published catalogue.
+  const proposal={id:randomUUID(),version,reference,baseHash:dossier.dossier.baseHash,field:'safety',afterValue:'Synthetic correction',reason:'Synthetic review only',evidence:[{sourceId:'CERT-2016',locator:'Methods',rationale:'Fixture documentation',relation:'context'}],confirmed:true};
+  assert.match(proposal.baseHash,/^[a-f0-9]{64}$/);
+  assert.equal((await store.proposeCorrection(coach,session,proposal)).status,403);
+  assert.equal((await store.proposeCorrection(admin,session,proposal)).status,401);
+  assert.equal((await store.proposeCorrection(admin,adminSession,{...proposal,baseHash:'0'.repeat(64)})).status,409);
+  assert.equal((await store.proposeCorrection(admin,adminSession,{...proposal,confirmed:false})).status,400);
+  assert.equal((await store.proposeCorrection(admin,adminSession,{...proposal,field:'reference'})).status,400);
+  assert.equal((await store.proposeCorrection(admin,adminSession,{...proposal,evidence:[{...proposal.evidence[0],sourceId:'nonexistent'}]})).status,400);
+  const proposed=await store.proposeCorrection(admin,adminSession,proposal);
+  assert.equal(proposed.status,200);assert.equal(proposed.proposal.publishable,false);
+  assert.equal((await store.proposeCorrection(admin,adminSession,proposal)).status,409);
+  const decision={id:proposal.id,decision:'approve-for-review',reason:'Synthetic approval for review',confirmed:true};
+  assert.equal((await store.decideCorrection(coach,session,decision)).status,403);
+  assert.equal((await store.decideCorrection(admin,adminSession,{...decision,confirmed:false})).status,400);
+  const decisions=await Promise.all([store.decideCorrection(admin,adminSession,decision),store.decideCorrection(admin,adminSession,decision)]);
+  assert.deepEqual(decisions.map(d=>d.status).sort(),[200,409]);
+  assert.equal(decisions.find(d=>d.ok).decision.publishable,false);
+  const history=await store.correctionHistory(admin,adminSession,{version,reference});
+  assert.equal(history.status,200);assert.equal(history.history.items.length,1);
+  assert.equal(history.history.items[0].beforeValue,null);assert.equal(history.history.items[0].afterValue,proposal.afterValue);
+  assert.equal(history.history.items[0].decision,'approve-for-review');assert.equal(history.history.items[0].proposedBy,admin.id);
+  assert.equal(history.history.items[0].evidence[0].assessment,'admin-assertion-not-independently-verified');
+  assert.equal((await store.correctionHistory(coach,session,{version,reference})).status,403);
+  const unchanged=await store.dossier(admin,adminSession,{version,reference});
+  assert.equal(unchanged.dossier.baseHash,proposal.baseHash);
+  const stale={...proposal,id:randomUUID(),field:'objective'};
+  assert.equal((await store.proposeCorrection(admin,adminSession,stale)).status,200);
+  await pool.query("DELETE FROM jsb_catalogue.current_release WHERE discipline='taiso' AND version=$1",[version]);
+  assert.equal((await store.decideCorrection(admin,adminSession,{...decision,id:stale.id})).status,409);
+  assert.equal((await store.decideCorrection(admin,adminSession,{...decision,id:stale.id,decision:'reject'})).status,200);
+  assert.equal((await store.proposeCorrection(admin,adminSession,{...proposal,id:randomUUID()})).status,409);
   await pool.query('DELETE FROM jsb_auth.sessions WHERE hash=$1',[session]);
   assert.equal((await store.submit(coach,session,report())).status,401);
   await pool.query("UPDATE jsb_auth.accounts SET status='suspended' WHERE id=$1",[other.id]);
@@ -74,8 +107,12 @@ test('Terrain : stockage indépendant, idempotence, rôles, révocation et proje
   await pool.query('DELETE FROM jsb_auth.sessions WHERE hash=$1',[adminSession]);
   assert.equal((await store.review(admin,adminSession)).status,401);
   assert.equal((await store.dossier(admin,adminSession,{version,reference})).status,401);
+  assert.equal((await store.correctionHistory(admin,adminSession,{version,reference})).status,401);
  }finally{
   try{if(safe){
+   await pool.query("DELETE FROM jsb_terrain.correction_decisions WHERE proposal_id IN (SELECT id FROM jsb_terrain.correction_proposals WHERE discipline='taiso' AND catalogue_version=$1)",[version]);
+   await pool.query("DELETE FROM jsb_terrain.correction_proposals WHERE discipline='taiso' AND catalogue_version=$1",[version]);
+   await pool.query("DELETE FROM jsb_catalogue.current_release WHERE discipline='taiso' AND version=$1",[version]);
    await pool.query('DELETE FROM jsb_auth.accounts WHERE id=ANY($1::text[])',[actors.map(a=>a.id)]);
    await pool.query("DELETE FROM jsb_catalogue.publications WHERE discipline='taiso' AND version=$1",[version]);
    await pool.query("DELETE FROM jsb_catalogue.exercises WHERE discipline='taiso' AND version=$1",[version]);
