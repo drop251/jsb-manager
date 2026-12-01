@@ -191,3 +191,37 @@ test('HTTP publication corrigée : autorisation distincte des corrections, Admin
   return {ok:true,status:200,publication,canonical:'not exposed'};
  }});
 });
+
+test('HTTP sécurité Terrain : consultation et maintien réservés à Admin, aucune levée',async()=>{
+ const base='/api/admin/terrain/safety/',headers={Cookie:'__Host-jsb-admin='+adminToken};
+ const input={version:'fixture-v1',reference:'JSB-TAISO-FICTIF-01',revision:1,reason:'Maintien de recette',confirmed:true};
+ const body={expectedAccount:'admin-a',input},list={expectedAccount:'admin-a',input:{offset:0}};
+ const safety={items:[],offset:0,hasMore:false,publishable:false};
+ const review={version:input.version,reference:input.reference,revision:1,state:'hold-maintained',publishable:false};
+ let calls=0;
+ const terrainReview=async()=>({ok:true,status:200,review:{items:[],offset:0}});
+ await fixture('admin',async({request})=>{
+  assert.equal((await request(base+'list',{method:'POST',headers,body:list})).status,404);
+  assert.equal((await request('/api/session',{headers})).body.terrainSafety,undefined);
+ },{terrainReview});
+ await fixture('public',async({request})=>{
+  assert.equal((await request(base+'list',{method:'POST',headers:{Cookie:'__Host-jsb-public='+tokenA},body:list})).status,404);
+  assert.equal((await request(base+'maintain',{method:'POST',headers:{Cookie:'__Host-jsb-public='+tokenA},body})).status,404);
+ });
+ await fixture('admin',async({request})=>{
+  assert.equal((await request('/api/session',{headers})).body.terrainSafety,true);
+  assert.equal((await request(base+'maintain',{method:'POST',body})).status,401);
+  assert.equal((await request(base+'maintain',{method:'POST',headers:{...headers,Origin:'https://other.example'},body})).status,403);
+  assert.equal((await request(base+'maintain',{method:'POST',headers,body:{...body,expectedAccount:'other'}})).status,409);
+  assert.equal((await request(base+'maintain',{method:'POST',headers,body:{...body,extra:'private'}})).status,400);
+  assert.equal((await request(base+'clear',{method:'POST',headers,body})).status,404);
+  assert.equal(calls,0);
+  assert.deepEqual((await request(base+'list',{method:'POST',headers,body:list})).body,{ok:true,safety});
+  assert.deepEqual((await request(base+'maintain',{method:'POST',headers,body})).body,{ok:true,review});
+  assert.equal(calls,2);
+ },{terrainReview,terrainSafety:async(actor,action,received)=>{
+  calls++;assert.equal(actor.role,'admin');
+  if(action==='list'){assert.deepEqual(received,{offset:0});return {ok:true,status:200,safety,internal:'not exposed'};}
+  assert.equal(action,'maintain');assert.deepEqual(received,input);return {ok:true,status:200,review,internal:'not exposed'};
+ }});
+});
