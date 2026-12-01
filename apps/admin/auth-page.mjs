@@ -639,8 +639,87 @@ function renderWorkspace(){
         dossierResult.append(section);
        }
        dossierResult.append(element('p','Les retours ne constituent pas une preuve causale. Décision humaine requise ; aucune publication ni modification automatique.'));
+       if(session?.terrainCorrections===true&&typeof d.baseHash==='string'&&d.fields)mountCorrections(d);
+
       }catch{if(live())dossierStatus.textContent='Analyse non confirmée.';}
       finally{dossierBusy=false;if(live())openDossier.disabled=false;}
+     }
+     function mountCorrections(d){
+      const section=element('section');section.className='workspace-detail';protectSwipeEditor(section);
+      const active=()=>live()&&section.isConnected&&session?.terrainCorrections===true;
+      const a=d.assessment,fields={executionDescription:'Exécution',safety:'Point de sécurité',dosage:'Dosage textuel',successCriteria:'Critère de réussite',easier:'Variante plus facile',harder:'Variante plus difficile',accessibility:'Accessibilité',restrictions:'Restrictions',objective:'Objectif'};
+      const field=element('select');field.setAttribute('aria-label','Champ à corriger');
+      for(const [key,label] of Object.entries(fields)){const o=element('option',label);o.value=key;field.append(o);}
+      const before=element('p'),after=element('textarea'),reason=element('textarea');after.maxLength=1800;reason.maxLength=1000;
+      after.setAttribute('aria-label','Valeur proposée');reason.setAttribute('aria-label','Justification de la correction');
+      const source=element('select');source.setAttribute('aria-label','Source à rattacher');
+      const none=element('option','Aucune source — expertise à documenter');none.value='';source.append(none);
+      for(const item of d.sources){const o=element('option',item.author+' · '+item.year);o.value=item.id;source.append(o);}
+      const locator=element('input'),rationale=element('textarea'),relation=element('select');
+      locator.maxLength=300;rationale.maxLength=700;locator.setAttribute('aria-label','Passage de la publication');rationale.setAttribute('aria-label','Lien avec la correction');relation.setAttribute('aria-label','Nature de la preuve');
+      for(const [key,label] of [['context','Contexte'],['direct','Directe'],['indirect','Indirecte'],['contradictory','Contradictoire']]){const o=element('option',label);o.value=key;relation.append(o);}
+      const evidenceFields=element('fieldset');evidenceFields.append(element('legend','Qualification déclarée par Admin, non vérifiée automatiquement'),locator,rationale,relation);evidenceFields.disabled=true;evidenceFields.hidden=true;
+      const confirmed=element('input');confirmed.type='checkbox';const confirmLabel=element('label','Je confirme cette proposition ; elle ne publie aucune fiche.');confirmLabel.prepend(confirmed);
+      const propose=element('button','Enregistrer la proposition');propose.type='button';propose.disabled=true;
+      const status=element('p');status.setAttribute('role','status');
+      const history=element('div'),refreshHistory=element('button','Actualiser le journal'),prev=element('button','Page précédente'),next=element('button','Page suivante');
+      for(const b of [refreshHistory,prev,next])b.type='button';prev.disabled=next.disabled=true;
+      let busyCorrection=false,page=0,requestId=null,attempted=false;
+      const ready=()=>!busyCorrection&&!attempted&&confirmed.checked&&after.value.trim()&&reason.value.trim()&&after.value.trim()!==d.fields[field.value]&&(!source.value||(locator.value.trim()&&rationale.value.trim()));
+      function sync(){propose.disabled=!ready();evidenceFields.disabled=!source.value;evidenceFields.hidden=!source.value;}
+      function resetField(){before.textContent=d.fields[field.value]??'Champ absent';after.value=d.fields[field.value]??'';confirmed.checked=false;requestId=null;attempted=false;sync();}
+      field.addEventListener('change',resetField);
+      for(const e of [after,reason,source,locator,rationale,relation])e.addEventListener('input',()=>{confirmed.checked=false;sync();});
+      confirmed.addEventListener('change',sync);resetField();
+      async function loadHistory(offset=0){
+       if(!active()||busyCorrection)return;
+       busyCorrection=true;sync();refreshHistory.disabled=prev.disabled=next.disabled=true;history.replaceChildren();
+       try{
+        const result=await client.terrainCorrection(account.id,'history',{version:a.version,reference:a.reference,offset});
+        if(!active())return;
+        if(result.state!=='ready'){history.append(element('p','Journal indisponible.'));return;}
+        page=offset;const items=result.history.items;
+        if(!items.length)history.append(element('p','Aucune proposition sur cette page.'));
+        for(const item of items){
+         const card=element('article');card.className='workspace-detail';
+         card.append(element('h5',fields[item.field]||item.field),element('p','Avant : '+(item.beforeValue??'Champ absent')),element('p','Après : '+item.afterValue),element('p','Justification : '+item.reason),element('p','État : '+({'approve-for-review':'Approuvée pour révision',reject:'Refusée'}[item.decision]||'En attente')));
+         for(const ev of item.evidence||[])card.append(element('p',ev.sourceId+' · '+ev.locator+' · '+ev.relation+' — '+ev.rationale));
+         if(item.decision)card.append(element('p','Motif de décision : '+item.decisionReason));
+         else{
+          const why=element('textarea');why.maxLength=1000;why.setAttribute('aria-label','Motif de décision');
+          const approve=element('button','Approuver pour révision'),reject=element('button','Refuser');approve.type=reject.type='button';
+          async function decide(decision){
+           if(!active()||busyCorrection||!why.value.trim()||!window.confirm(decision==='reject'?'Confirmer le refus ?':'Confirmer la révision, sans publication ?'))return;
+           busyCorrection=true;approve.disabled=reject.disabled=true;sync();
+           try{
+            const r=await client.terrainCorrection(account.id,'decide',{id:item.id,decision,reason:why.value.trim(),confirmed:true});
+            if(active())status.textContent=r.state==='ready'?'Décision enregistrée. Catalogue inchangé.':'Décision non confirmée. Vérifiez le journal et la version.';
+           }catch{if(active())status.textContent='Décision non confirmée. Consultez le journal.';}
+           finally{busyCorrection=false;if(active()){sync();void loadHistory(page);}}
+          }
+          approve.addEventListener('click',()=>void decide('approve-for-review'));reject.addEventListener('click',()=>void decide('reject'));
+          card.append(why,approve,reject);
+         }
+         history.append(card);
+        }
+        prev.disabled=page===0;next.disabled=items.length!==30;
+       }catch{if(active())history.append(element('p','Lecture du journal non confirmée.'));}
+       finally{busyCorrection=false;if(active()){refreshHistory.disabled=false;sync();}}
+      }
+      propose.addEventListener('click',async()=>{
+       if(!active()||!ready())return;
+       requestId=requestId||crypto.randomUUID();attempted=true;busyCorrection=true;sync();
+       const input={id:requestId,version:a.version,reference:a.reference,baseHash:d.baseHash,field:field.value,afterValue:after.value.trim(),reason:reason.value.trim(),evidence:source.value?[{sourceId:source.value,locator:locator.value.trim(),rationale:rationale.value.trim(),relation:relation.value}]:[],confirmed:true};
+       for(const e of [field,after,reason,source,locator,rationale,relation,confirmed])e.disabled=true;
+       try{
+        const r=await client.terrainCorrection(account.id,'propose',input);
+        if(active())status.textContent=r.state==='ready'?'Proposition enregistrée. Catalogue inchangé.':'Proposition non confirmée. Vérifiez le journal avant toute nouvelle proposition.';
+       }catch{if(active())status.textContent='Envoi non confirmé. Consultez le journal avant de recommencer.';}
+       finally{busyCorrection=false;if(active()){sync();void loadHistory(0);}}
+      });
+      refreshHistory.addEventListener('click',()=>void loadHistory(0));prev.addEventListener('click',()=>void loadHistory(Math.max(0,page-30)));next.addEventListener('click',()=>void loadHistory(page+30));
+      section.append(element('h4','Corrections pédagogiques'),element('p','Proposition pour une version future. Ne saisissez aucune information personnelle de pratiquant. Le dosage textuel devra être réconcilié avec les paramètres structurés avant publication.'),field,element('h5','Valeur actuelle'),before,element('h5','Valeur proposée'),after,element('h5','Justification'),reason,source,evidenceFields,confirmLabel,propose,status,element('h4','Journal des décisions'),refreshHistory,history,prev,next);
+      dossierResult.append(section);void loadHistory();
      }
      openDossier.addEventListener('click',()=>void inspect(versionInput.value.trim(),referenceInput.value.trim()));
      dossierPanel.append(element('h4','Dossier pédagogique par exercice'),element('p','Consultez une fiche publiée, même sans retour terrain.'),versionLabel,referenceLabel,openDossier,dossierStatus,dossierResult);
