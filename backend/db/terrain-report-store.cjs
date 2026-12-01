@@ -61,6 +61,8 @@ function createTerrainReportStore(pool,{publicationScope}={}){
   const r=checked.report,data=values(r);
   return execute(actor,sessionHash,'coach',async client=>{
    // Serialisation by account row lock makes retries deterministic.
+   const erased=await client.query('SELECT 1 FROM jsb_terrain.erased_submissions WHERE owner_id=$1 AND submission_id=$2',[actor.id,r.submissionId]);
+   if(erased.rowCount)return fail(409);
    const prior=await client.query('SELECT '+columns.join(',')+' FROM jsb_terrain.reports WHERE owner_id=$1 AND submission_id=$2',[actor.id,r.submissionId]);
    if(prior.rowCount){
     if(!columns.every((key,i)=>prior.rows[0][key]===data[i]))return fail(409);
