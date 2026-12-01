@@ -6,6 +6,7 @@ const {Pool}=require('pg');
 const {createRightsStore}=require('../rights-store.cjs');
 const {createPersonalExport}=require('../personal-export.cjs');
 const {closeTestAccount}=require('../account-closure.cjs');
+const {previewTerrainRetention}=require('../terrain-retention.cjs');
 const {hashPassword}=require('../../passwords.cjs');
 test('RGPD : export personnel réauthentifié et clôture de compte fictif contrôlée',async()=>{
  assert.equal(process.env.PGDATABASE,'jsb_ci');
@@ -49,6 +50,12 @@ test('RGPD : export personnel réauthentifié et clôture de compte fictif contr
   for(const [owner,submission,participants] of [[coach.id,ownReport,3],[other,otherReport,22]])await conn.query(
    "INSERT INTO jsb_terrain.reports(owner_id,submission_id,discipline,catalogue_version,reference,subgroup,level,participants,successful,sets,repetitions,quality,difficulty,safety,suggestion,created_at) VALUES($1,$2,'taiso',$3,$4,'training','intermediate',$5,2,3,8,'acceptable','adapted','no-signal','none',$6)",
    [owner,submission,version,reference,participants,now]);
+  await conn.query("UPDATE jsb_terrain.reports SET created_at=$2,safety='interrupted' WHERE submission_id=$1",[ownReport,now-40*86400000]);
+  const retention=await previewTerrainRetention(adapter,{days:30,expectedDatabase:'jsb_ci'});
+  assert.deepEqual(retention,{mode:'preview-only',days:30,total:2,eligible:1,safetySignalsAmongEligible:1,remaining:1,policyApproved:false,applied:false});
+  assert.equal((await conn.query('SELECT count(*)::int AS n FROM jsb_terrain.reports')).rows[0].n,2);
+  await assert.rejects(previewTerrainRetention(adapter,{days:0,expectedDatabase:'jsb_ci'}),/invalide/);
+  await assert.rejects(previewTerrainRetention(adapter,{days:30,expectedDatabase:'jsb_preprod'}),/Base dédiée/);
   const result=await exporter.execute(coach,sessions[0],body);assert.equal(result.status,200);
   assert.equal(result.export.account.id,coach.id);assert.equal(result.export.sessions.length,1);assert.equal(result.export.rightsRequests[0].id,rights.id);
   const json=JSON.stringify(result.export);for(const secret of [stored,password,sessions[0],individual.id,admin.id])assert.equal(json.includes(secret),false);
