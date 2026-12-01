@@ -150,9 +150,9 @@ function createAuthRuntime({pool,publicOrigin,adminOrigin,sourceId,quotaSecret,d
  const correctionLimiter=limiter('terrain-correction',15,30);
  async function terrainCorrection(actor,action,body,source,sessionHash){
   if(actor.role!=='admin'||!enableTerrainCorrections)return {ok:false,status:403};
-  if(!['propose','decide','history'].includes(action))return {ok:false,status:400};
-  if(!await (action==='history'?terrainReviewLimiter:correctionLimiter).reserve({accountKey:actor.id,sourceId:source}))return {ok:false,status:429};
-  return terrain[{propose:'proposeCorrection',decide:'decideCorrection',history:'correctionHistory'}[action]](actor,sessionHash,body);
+  if(!['propose','decide','history','approved','preview'].includes(action))return {ok:false,status:400};
+  if(!await (['history','approved'].includes(action)?terrainReviewLimiter:correctionLimiter).reserve({accountKey:actor.id,sourceId:source}))return {ok:false,status:429};
+  return terrain[{propose:'proposeCorrection',decide:'decideCorrection',history:'correctionHistory',approved:'approvedCorrections',preview:'previewCorrections'}[action]](actor,sessionHash,body);
  }
  const publicHandler=createAuthHttpHandler({app:'public',origin:publicOrigin,sourceId,sessions,loginService:createPublicLoginService({...loginOptions,limiter:limiter('public-login',10,50)}),registration,verification,resend,passwordReset,catalogue,taisoCandidates,taisoDraft,privateTaisoDrafts,privateAttendance,legal,...(terrain?{terrainSubmit}:{}),now});
  const importLimiter=limiter('catalogue-analysis',20,40);
