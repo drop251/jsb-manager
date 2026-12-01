@@ -290,6 +290,8 @@ function createAuthRuntime({pool,publicOrigin,adminOrigin,sourceId,quotaSecret,d
   // optional collection and correction routes are disabled.
   await pool.query('SELECT owner_id,submission_id,created_at FROM jsb_terrain.reports WHERE false');
   await pool.query('SELECT owner_id,submission_id,erased_at FROM jsb_terrain.erased_submissions WHERE false');
+  await pool.query('SELECT catalogue_version,reference,revision FROM jsb_terrain.safety_holds WHERE false');
+  await pool.query('SELECT hold_revision,reason FROM jsb_terrain.safety_reviews WHERE false');
   if(terrain)await pool.query('SELECT version,reference,safety,participants FROM jsb_terrain.admin_review WHERE false');
   if(enableTerrainCorrections){
    await pool.query('SELECT p.id,p.before_dosage,p.after_dosage,d.decision FROM jsb_terrain.correction_proposals p,jsb_terrain.correction_decisions d WHERE false');
