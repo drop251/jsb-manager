@@ -157,7 +157,7 @@ jobs:
           NODE_PATH: ${{ runner.temp }}/jsb-db-ci/node_modules
         run: |
           set -euo pipefail
-          node --test tests/terrain-report-contract.test.cjs tests/terrain-feedback.test.cjs tests/auth-http.test.cjs backend/db/tests/terrain-reports.integration.cjs tests/science-source-registry.test.cjs
+          node --test tests/terrain-report-contract.test.cjs tests/terrain-feedback.test.cjs tests/auth-http.test.cjs backend/db/tests/terrain-reports.integration.cjs tests/science-source-registry.test.cjs tests/pedagogical-review.test.cjs
           test "$(psql -X -At -v ON_ERROR_STOP=1 -c 'SELECT count(*) FROM jsb_terrain.reports')" = 0
 
       - name: Tester le runtime HTTP et MFA avec PostgreSQL réel
