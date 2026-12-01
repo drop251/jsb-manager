@@ -286,6 +286,15 @@ function createAuthRuntime({pool,publicOrigin,adminOrigin,sourceId,quotaSecret,d
   await pool.query('SELECT owner_id,revision,snapshot FROM jsb_private.attendance_registers WHERE false');
   await pool.query('SELECT p.version,d.hash,a.kind FROM jsb_legal.published p,jsb_legal.drafts d,jsb_legal.acceptances a WHERE false');
   await pool.query('SELECT id,kind,status,revision FROM jsb_legal.rights_requests WHERE false');
+  // Export and closure already depend on the terrain schema even when the
+  // optional collection and correction routes are disabled.
+  await pool.query('SELECT owner_id,submission_id,created_at FROM jsb_terrain.reports WHERE false');
+  await pool.query('SELECT owner_id,submission_id,erased_at FROM jsb_terrain.erased_submissions WHERE false');
+  if(terrain)await pool.query('SELECT version,reference,safety,participants FROM jsb_terrain.admin_review WHERE false');
+  if(enableTerrainCorrections){
+   await pool.query('SELECT p.id,p.before_dosage,p.after_dosage,d.decision FROM jsb_terrain.correction_proposals p,jsb_terrain.correction_decisions d WHERE false');
+   await pool.query('SELECT version,proposal_id FROM jsb_terrain.correction_release_items WHERE false');
+  }
   if(accountActions)await pool.query('SELECT id,action,expected_version FROM jsb_auth.admin_account_actions WHERE false');
   return true;
  }
