@@ -141,6 +141,7 @@ test('Simulation PostgreSQL complète : catalogue conforme, corrections approuv�
  const pool=new Pool({max:4});
  const version='terrain-ci-complete',targetVersion='terrain-ci-complete-next',reference='JSB-TAISO-FICTIF-11';
  const admin={id:randomBytes(16).toString('hex'),role:'admin',authenticated:true,status:'active'},session=randomBytes(32).toString('hex');
+ const coach={id:randomBytes(16).toString('hex'),role:'coach',authenticated:true,status:'active'},coachSession=randomBytes(32).toString('hex');
  const {CONTRACTS,OPTIONAL}=require('../../../core/catalogue-workbook-contract.cjs');
  const details={...Object.fromEntries(CONTRACTS.taiso.filter(([,k])=>!OPTIONAL.has(k)&&!['reference','name','family','discipline'].includes(k)).map(([,k])=>[k,'Fixture'])),contractVersion:'JSB-EXCEL-1',level:'Intermédiaire',subgroup:'Training',sheetType:'Exercice',dosageMode:'Répétitions',repetitions:'8'};
  let safe=false;
@@ -223,6 +224,21 @@ test('Simulation PostgreSQL complète : catalogue conforme, corrections approuv�
   assert.equal((await createTerrainReportStore(corruptPool,{publicationScope:scope}).publishCorrections(admin,session,publishInput)).status,409);
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM jsb_catalogue.releases WHERE discipline='taiso' AND version=$1",[targetVersion])).rows[0].n,0);
   assert.equal((await pool.query("SELECT version FROM jsb_catalogue.current_release WHERE discipline='taiso'")).rows[0].version,version);
+  // A critical observation received AFTER the exact preview must still block activation.
+  await pool.query("INSERT INTO jsb_auth.accounts(id,email,password_hash,role,status,email_verified,created_at) VALUES ($1,$2,'fixture-only','coach','active',true,$3)",[coach.id,coach.id+'@example.test',now]);
+  await pool.query("INSERT INTO jsb_auth.sessions(hash,account_id,role_at_issue,credential_version,issued_at,expires_at) VALUES ($1,$2,'coach',1,$3,$4)",[coachSession,coach.id,now-1000,now+600000]);
+  assert.equal((await publisher.previewCorrections(admin,session,input)).preview.safetyHold,false);
+  const interruption={contract:CONTRACT,confirmed:true,submissionId:randomUUID(),discipline:'taiso',version,reference:'JSB-TAISO-FICTIF-12',group:'training',level:'intermediate',participants:3,successful:1,sets:1,effortSeconds:null,repetitions:8,quality:'acceptable',difficulty:'hard',safety:'interrupted',suggestion:'easier-variant'};
+  assert.equal((await store.submit(coach,coachSession,interruption)).status,200);
+  const held=await publisher.previewCorrections(admin,session,input);
+  assert.equal(held.status,200);assert.equal(held.preview.safetyHold,true);
+  assert.equal(held.preview.publicationAuthorized,false);assert.equal(held.preview.hash,scope.hash);
+  assert.equal((await publisher.publishCorrections(admin,session,publishInput)).status,409);
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM jsb_catalogue.releases WHERE discipline='taiso' AND version=$1",[targetVersion])).rows[0].n,0);
+  assert.equal((await pool.query("SELECT version FROM jsb_catalogue.current_release WHERE discipline='taiso'")).rows[0].version,version);
+  // Remove only the synthetic CI account to resume the existing success test.
+  // This is fixture cleanup, NOT a mechanism for resolving real safety reports.
+  await pool.query('DELETE FROM jsb_auth.accounts WHERE id=$1',[coach.id]);
   const outcomes=await Promise.all([publisher.publishCorrections(admin,session,publishInput),publisher.publishCorrections(admin,session,publishInput)]);
   assert.deepEqual(outcomes.map(x=>x.status).sort(),[200,409]);
   const published=outcomes.find(x=>x.ok).publication;
@@ -242,6 +258,7 @@ test('Simulation PostgreSQL complète : catalogue conforme, corrections approuv�
    await pool.query("DELETE FROM jsb_catalogue.releases WHERE discipline='taiso' AND version=$1",[targetVersion]);
    await pool.query("DELETE FROM jsb_terrain.correction_decisions WHERE proposal_id IN (SELECT id FROM jsb_terrain.correction_proposals WHERE discipline='taiso' AND catalogue_version=$1)",[version]);
    await pool.query("DELETE FROM jsb_terrain.correction_proposals WHERE discipline='taiso' AND catalogue_version=$1",[version]);
+   await pool.query('DELETE FROM jsb_auth.accounts WHERE id=$1',[coach.id]);
    await pool.query("DELETE FROM jsb_catalogue.current_release WHERE discipline='taiso' AND version=$1",[version]);
    await pool.query("DELETE FROM jsb_catalogue.publications WHERE discipline='taiso' AND version=$1",[version]);
    await pool.query("DELETE FROM jsb_catalogue.exercises WHERE discipline='taiso' AND version=$1",[version]);
