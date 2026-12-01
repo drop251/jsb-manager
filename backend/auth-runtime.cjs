@@ -148,6 +148,13 @@ function createAuthRuntime({pool,publicOrigin,adminOrigin,sourceId,quotaSecret,d
   if(!await terrainReviewLimiter.reserve({accountKey:actor.id,sourceId:source}))return {ok:false,status:429};
   return terrain.dossier(actor,sessionHash,body);
  }
+ const safetyLimiter=limiter('terrain-safety',15,30);
+ async function terrainSafety(actor,action,input,source,sessionHash){
+  if(actor.role!=='admin'||!enableTerrainReports)return {ok:false,status:403};
+  if(!['list','maintain'].includes(action))return {ok:false,status:400};
+  if(!await (action==='list'?terrainReviewLimiter:safetyLimiter).reserve({accountKey:actor.id,sourceId:source}))return {ok:false,status:429};
+  return terrain[action==='list'?'listSafety':'reviewSafety'](actor,sessionHash,input);
+ }
  const correctionLimiter=limiter('terrain-correction',15,30);
  async function terrainCorrection(actor,action,body,source,sessionHash){
   if(actor.role!=='admin'||!enableTerrainCorrections)return {ok:false,status:403};
@@ -274,7 +281,7 @@ function createAuthRuntime({pool,publicOrigin,adminOrigin,sourceId,quotaSecret,d
   if(!await diagnosticsLimiter.reserve({accountKey:actor.id,sourceId:source}))return {ok:false,status:429};
   return {ok:true,status:200,diagnostics:await diagnose()};
  }
- const adminHandler=createAuthHttpHandler({app:'admin',origin:adminOrigin,sourceId,sessions,loginService:createAdminLoginService({...loginOptions,limiter:limiter('admin-login',5,20)}),catalogue,catalogueImport,catalogueHistory,legal,adminOverview,adminAccounts,adminJournal,adminStatistics,adminGeneratorTest,adminDiagnostics,...(terrain?{terrainReview,terrainDossier}:{}),...(enableTerrainCorrections?{terrainCorrection}:{}),...(terrainPublicationScope!==undefined?{terrainPublication}:{}),...(accountActions?{adminAccountAction}:{}),...(publication?{cataloguePublish}:{}),...((enableCataloguePublication||restoreScope)?{catalogueRestore}:{}),now});
+ const adminHandler=createAuthHttpHandler({app:'admin',origin:adminOrigin,sourceId,sessions,loginService:createAdminLoginService({...loginOptions,limiter:limiter('admin-login',5,20)}),catalogue,catalogueImport,catalogueHistory,legal,adminOverview,adminAccounts,adminJournal,adminStatistics,adminGeneratorTest,adminDiagnostics,...(terrain?{terrainReview,terrainDossier,terrainSafety}:{}),...(enableTerrainCorrections?{terrainCorrection}:{}),...(terrainPublicationScope!==undefined?{terrainPublication}:{}),...(accountActions?{adminAccountAction}:{}),...(publication?{cataloguePublish}:{}),...((enableCataloguePublication||restoreScope)?{catalogueRestore}:{}),now});
  async function checkReady(){
   const [delivery,mfa]=await Promise.all([deliveryKeys.loadKey(deliveryKeys.activeKeyId),mfaKeys.loadKey(mfaKeys.activeKeyId)]);
   if(!Buffer.isBuffer(delivery)||delivery.length!==32||!Buffer.isBuffer(mfa)||mfa.length!==32||timingSafeEqual(delivery,mfa)||[delivery,mfa].some(k=>quotaSecret.length===k.length&&timingSafeEqual(k,quotaSecret)))throw Error('Clés serveur absentes ou non distinctes');
