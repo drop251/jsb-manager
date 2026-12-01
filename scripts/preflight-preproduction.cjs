@@ -47,6 +47,12 @@ async function preflight({config,pool}){
    await check(host,'/api/session',401);
    await check(host,'/api/admin/catalogue/publish',404,{method:'POST',origin});
    await check(host,'/api/admin/catalogue/restore',404,{method:'POST',origin});
+   // Preproduction deployment remains locked, even though the browser CI
+   // runtime can enable the module with synthetic fixtures.
+   await check(host,'/public/terrain-feedback.mjs',app==='public'?200:404);
+   for(const route of ['/api/terrain/submit','/api/admin/terrain/review','/api/admin/terrain/dossier',...['propose','decide','history','approved','preview','publish'].map(action=>'/api/admin/terrain/corrections/'+action)]){
+    await check(host,route,404,{method:'POST',origin});
+   }
    if(app==='public')await check(host,'/api/admin/catalogue/history',404,{method:'POST',origin});
    else await check(host,'/api/generator/taiso/candidates',404,{method:'POST',origin});
   }
