@@ -6,7 +6,7 @@ const {mkdtempSync,readFileSync,rmSync}=require('node:fs');
 const {tmpdir}=require('node:os');
 const {join}=require('node:path');
 const {execFileSync}=require('node:child_process');
-const {randomBytes}=require('node:crypto');
+const {randomBytes,randomUUID}=require('node:crypto');
 const {Pool}=require('pg');
 const {chromium,webkit}=require('playwright');
 const {createAuthRuntime}=require('../../auth-runtime.cjs');
@@ -156,6 +156,72 @@ for(const [engine,launcher] of [['Chromium',chromium],['WebKit',webkit]])test('S
    return result.preview;
   }
   const first=await simulate();assert.equal(first.publicationAuthorized,false);assert.equal(first.count,rows.length);
+  // Real authenticated HTTP request from the Coach browser, with an isolated
+  // synthetic interruption. Retain the existing successful publication path
+  // later in this CI-only fixture, not as a real clearance procedure.
+  async function interrupt(){
+   const report={...payload.report,submissionId:randomUUID(),safety:'interrupted'};
+   const result=await page.evaluate(async body=>{
+    const r=await fetch('/api/terrain/submit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    return {status:r.status,data:await r.json()};
+   },{expectedAccount:coach,report});
+   assert.equal(result.status,200);assert.equal(result.data.receipt.submissionId,report.submissionId);
+  }
+  await interrupt();
+  await dashboard.getByRole('button',{name:'Actualiser les alertes',exact:true}).click();
+  const holdCard=dashboard.getByRole('button',{name:'Préparer la réévaluation',exact:true}).locator('..');
+  await holdCard.waitFor({state:'visible',timeout:20000});
+  await holdCard.getByLabel('Justification du maintien',{exact:true}).fill('Maintien fictif CI');
+  await holdCard.getByLabel('Je confirme le maintien du blocage.',{exact:true}).check();
+  dashboard.once('dialog',d=>d.accept());
+  await holdCard.getByRole('button',{name:'Enregistrer le maintien',exact:true}).click();
+  await wait(holdCard.getByRole('status'),'Maintien enregistré');
+  await holdCard.getByRole('button',{name:'Préparer la réévaluation',exact:true}).click();
+  const blocked=await simulate();
+  assert.equal(blocked.safetyHold,true);assert.equal(blocked.publicationAuthorized,false);assert.equal(blocked.hash,first.hash);
+  assert.equal(await dashboard.getByRole('button',{name:'Publier la version corrigée'}).count(),0);
+  const review=dashboard.getByRole('heading',{name:'Dossier de réévaluation de sécurité',exact:true}).locator('..');
+  await review.waitFor({state:'visible',timeout:20000});
+  const saveReview=review.getByRole('button',{name:'Enregistrer la réévaluation',exact:true});
+  assert.ok(await saveReview.isDisabled());
+  for(const g of ['Gym douce','Training'])await review.getByLabel('Public évalué : '+g,{exact:true}).check();
+  for(const label of ['Analyse des risques','Mesures correctives','Incertitudes restantes'])await review.getByLabel(label,{exact:true}).fill('Fixture '+label);
+  for(const label of ['Exécution','Dosage','Progressivité','Accessibilité','Critères d’arrêt']){
+   await review.getByLabel(label+' — état',{exact:true}).selectOption('reviewed');
+   await review.getByLabel(label+' — justification',{exact:true}).fill('Fixture '+label);
+  }
+  await review.getByRole('button',{name:'Ajouter une référence scientifique',exact:true}).click();
+  const evidence=review.getByRole('button',{name:'Retirer cette référence',exact:true});
+  assert.equal(await evidence.count(),2);
+  for(const [index,group] of ['Gym douce','Training'].entries()){
+   const row=evidence.nth(index).locator('..');
+   for(const [label,value] of [['Identifiant de source','ACSM-RT-2026'],['Passage ou localisation','Fixture'],['Résultat examiné','Fixture finding'],['Limites de la preuve','Fixture limits']])await row.getByLabel(label,{exact:true}).fill(value);
+   for(const [label,value] of [['Public de la preuve',group],['Relation avec l’exercice','direct'],['Lecture effectuée','full-text']])await row.getByLabel(label,{exact:true}).selectOption(value);
+  }
+  assert.ok(await saveReview.isDisabled());
+  await review.getByLabel('Je confirme cette réévaluation, sans autorisation de levée ni publication.',{exact:true}).check();
+  assert.ok(await saveReview.isEnabled());
+  const savedResponse=dashboard.waitForResponse(r=>r.url().endsWith('/api/admin/terrain/safety/reassess')&&r.request().method()==='POST');
+  await saveReview.click();
+  const saved=await (await savedResponse).json();assert.equal(saved.ok,true);
+  assert.equal(saved.reassessment.candidateHash,first.hash);assert.equal(saved.reassessment.clearanceAuthorized,false);
+  assert.equal(saved.reassessment.scientificValidation,false);
+  await wait(review.getByRole('status'),'Réévaluation enregistrée. Blocage maintenu.');
+  assert.ok(await saveReview.isDisabled());
+  await holdCard.getByRole('button',{name:'Historique des réévaluations',exact:true}).click();
+  await holdCard.getByText('Dossier lié à la révision actuelle',{exact:true}).waitFor({state:'visible',timeout:20000});
+  await interrupt();
+  await holdCard.getByRole('button',{name:'Historique des réévaluations',exact:true}).click();
+  await holdCard.getByText('Dossier historique / obsolète',{exact:true}).waitFor({state:'visible',timeout:20000});
+  assert.equal((await pool.query("SELECT revision FROM jsb_terrain.safety_holds WHERE catalogue_version=$1 AND reference=$2",[version,reference])).rows[0].revision,2);
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM jsb_terrain.safety_reassessments WHERE catalogue_version=$1",[version])).rows[0].n,1);
+  assert.equal((await pool.query("SELECT count(*)::int AS n FROM jsb_catalogue.releases WHERE discipline='taiso' AND version=$1",[targetVersion])).rows[0].n,0);
+  assert.equal(await dashboard.getByRole('button',{name:'Publier la version corrigée'}).count(),0);
+  // Explicit CI fixture cleanup only. No application clearance route exists.
+  await pool.query("DELETE FROM jsb_terrain.safety_reassessments WHERE catalogue_version=$1",[version]);
+  await pool.query("DELETE FROM jsb_terrain.safety_reviews WHERE catalogue_version=$1",[version]);
+  await pool.query("DELETE FROM jsb_terrain.safety_holds WHERE catalogue_version=$1",[version]);
+  await pool.query("DELETE FROM jsb_terrain.reports WHERE owner_id=$1 AND catalogue_version=$2 AND safety='interrupted'",[coach,version]);
   assert.equal(await dashboard.getByRole('button',{name:'Publier la version corrigée'}).count(),0);
   assert.equal((await pool.query("SELECT version FROM jsb_catalogue.current_release WHERE discipline='taiso'")).rows[0].version,version);
   // Only the synthetic CI operator scope enables the route, and only the
@@ -182,6 +248,9 @@ for(const [engine,launcher] of [['Chromium',chromium],['WebKit',webkit]])test('S
  }finally{
   try{if(browser)await browser.close();for(const server of servers){server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
    if(safe){
+    await pool.query("DELETE FROM jsb_terrain.safety_reassessments WHERE catalogue_version=$1",[version]);
+    await pool.query("DELETE FROM jsb_terrain.safety_reviews WHERE catalogue_version=$1",[version]);
+    await pool.query("DELETE FROM jsb_terrain.safety_holds WHERE catalogue_version=$1",[version]);
     await pool.query("DELETE FROM jsb_terrain.correction_release_items WHERE version=$1",[targetVersion]);
     await pool.query("DELETE FROM jsb_terrain.correction_decisions WHERE proposal_id IN (SELECT id FROM jsb_terrain.correction_proposals WHERE catalogue_version=$1)",[version]);
     await pool.query("DELETE FROM jsb_terrain.correction_proposals WHERE catalogue_version=$1",[version]);
