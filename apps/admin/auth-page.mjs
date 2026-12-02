@@ -634,7 +634,7 @@ function renderWorkspace(){
        dossierResult.append(element('h5','Pistes bibliographiques — lecture critique requise'));
        for(const source of d.sources){
         const section=element('article');section.className='workspace-detail';
-        section.append(element('strong',source.author+' — '+source.year),element('p',source.population),element('p',source.finding),element('p','Limites : '+source.limitation));
+        section.append(element('strong',source.id+' · '+source.author+' — '+source.year),element('p',source.population),element('p',source.finding),element('p','Limites : '+source.limitation));
         if(typeof source.url==='string'&&/^https:\/\/(doi\.org|pubmed\.ncbi\.nlm\.nih\.gov|www\.who\.int|www\.bmj\.com)\//.test(source.url)){const link=element('a','Consulter la référence');link.href=source.url;link.target='_blank';link.rel='noopener noreferrer';section.append(link);}
         dossierResult.append(section);
        }
@@ -758,6 +758,7 @@ function renderWorkspace(){
      reload.addEventListener('click',()=>void load(0));previous.addEventListener('click',()=>void load(Math.max(0,offset-30)));next.addEventListener('click',()=>void load(offset+30));
      panel.append(element('h4','Observations terrain'),element('p','Les données détaillées des groupes de moins de cinq pratiquants sont masquées. Les signalements restent visibles. Aucune modification du catalogue depuis cette liste.'),reload,notice,results,previous,next,dossierPanel);
      void load(0);
+     let reassessmentHold=null,onReassessmentHoldChange=()=>{};
      if(session?.terrainSafety===true){
       const safetyPanel=element('section');safetyPanel.className='workspace-detail';protectSwipeEditor(safetyPanel);
       const active=()=>live()&&safetyPanel.isConnected&&session?.terrainSafety===true;
@@ -804,6 +805,37 @@ function renderWorkspace(){
           });
           card.append(reason,label,maintain,result);
          }
+         if(session?.terrainCorrections===true){
+          const choose=element('button','Préparer la réévaluation');choose.type='button';
+          choose.addEventListener('click',()=>{if(!active()||loading)return;reassessmentHold={version:alert.version,reference:alert.reference,revision:alert.revision};onReassessmentHoldChange();safetyStatus.textContent='Alerte sélectionnée : '+alert.reference+'. Sélectionnez les corrections approuvées puis simulez le catalogue.';});
+          const history=element('button','Historique des réévaluations');history.type='button';
+          const historyPanel=element('div'),historyStatus=element('p');historyStatus.setAttribute('role','status');
+          const historyPrev=element('button','Dossiers précédents'),historyNext=element('button','Dossiers suivants');
+          historyPrev.type=historyNext.type='button';historyPrev.hidden=historyNext.hidden=true;
+          let historyOffset=0,historyBusy=false;
+          async function readHistory(offset){
+           if(!active()||!card.isConnected||historyBusy)return;historyBusy=true;history.disabled=historyPrev.disabled=historyNext.disabled=true;historyPanel.replaceChildren();historyStatus.textContent='Lecture des dossiers…';
+           try{
+            const r=await client.terrainSafety(account.id,'history',{version:alert.version,reference:alert.reference,offset});
+            if(!active()||!card.isConnected)return;
+            if(r.state!=='ready'){historyStatus.textContent='Historique indisponible.';historyPrev.hidden=historyNext.hidden=true;return;}
+            historyOffset=offset;historyPrev.hidden=offset===0;historyNext.hidden=!r.history.hasMore;
+            historyStatus.textContent=r.history.items.length?r.history.items.length+' dossier(s) · Révision actuelle '+r.history.holdRevision:'Aucun dossier enregistré.';
+            for(const item of r.history.items){
+             const d=item.dossier,entry=element('article');entry.className='workspace-detail';
+             entry.append(element('strong',item.current?'Dossier lié à la révision actuelle':'Dossier historique / obsolète'),element('p','Révision '+item.revision+' · '+item.baseVersion+' → '+item.targetVersion),element('p','Empreinte : '+item.candidateHash),
+              element('p',d.state==='ready-for-independent-review'?'Revue indépendante requise':'Réévaluation incomplète'),element('p','Risques : '+d.risk),element('p','Adaptations : '+d.mitigation),element('p','Publics : '+d.audiences.join(', ')),element('p','Incertitude : '+d.uncertainty));
+             for(const [key,value] of Object.entries(d.technical))entry.append(element('p',key+' · '+value.state+' : '+value.rationale));
+             for(const source of d.evidence)entry.append(element('p',source.sourceId+' · '+source.audience+' · '+source.relation+' · '+source.reading+' — '+source.locator+' : '+source.finding+' ; limites : '+source.limitations));
+             entry.append(element('p','Points non résolus : '+(d.blockers.join(', ')||'Aucun déclaré')),element('p','Aucune autorisation de levée ni validation scientifique.'));
+             historyPanel.append(entry);
+            }
+           }catch{if(active()&&card.isConnected)historyStatus.textContent='Lecture non confirmée.';}
+           finally{historyBusy=false;if(active()&&card.isConnected)history.disabled=historyPrev.disabled=historyNext.disabled=false;}
+          }
+          history.addEventListener('click',()=>void readHistory(0));historyPrev.addEventListener('click',()=>void readHistory(Math.max(0,historyOffset-10)));historyNext.addEventListener('click',()=>void readHistory(historyOffset+10));
+          card.append(choose,history,historyStatus,historyPanel,historyPrev,historyNext);
+         }
          items.append(card);
         }
        }catch{if(active()){more=false;safetyStatus.textContent='Lecture des alertes non confirmée.';}}
@@ -818,7 +850,7 @@ function renderWorkspace(){
       const active=()=>live()&&simulation.isConnected&&session?.terrainCorrections===true;
       const selection=new Map();
       const state=element('p'),selectionStatus=element('p'),status=element('p');status.setAttribute('role','status');
-      const listApproved=element('div'),previewResult=element('div');
+      const listApproved=element('div'),previewResult=element('div'),holdStatus=element('p');
       const refresh=element('button','Actualiser les corrections approuvées'),prev=element('button','Page précédente'),next=element('button','Page suivante'),clear=element('button','Vider la sélection');
       const target=element('input');target.maxLength=80;target.autocomplete='off';
       const targetLabel=element('label','Nom de la version candidate');targetLabel.append(target);
@@ -829,6 +861,7 @@ function renderWorkspace(){
       const fieldLabels={executionDescription:'Exécution',safety:'Point de sécurité',dosage:'Dosage',successCriteria:'Critère de réussite',easier:'Variante plus facile',harder:'Variante plus difficile',accessibility:'Accessibilité',restrictions:'Restrictions',objective:'Objectif'};
       const formatDosage=v=>v?v.dosageMode+' · '+(v.effortSeconds===null?'—':v.effortSeconds+' s')+' · '+(v.repetitions===null?'—':v.repetitions+' répétitions'):'Non renseigné';
       function invalidate(){previewResult.replaceChildren();status.textContent='';}
+      onReassessmentHoldChange=()=>{invalidate();holdStatus.textContent=reassessmentHold?'Alerte sélectionnée : '+reassessmentHold.reference+' · '+reassessmentHold.version+' · Révision '+reassessmentHold.revision:'Aucune alerte sélectionnée.';};onReassessmentHoldChange();
       function sync(){
        selectionStatus.textContent=selection.size+' correction(s) sélectionnée(s) — maximum 100.';
        refresh.disabled=loading;prev.disabled=loading||!base||offset===0;next.disabled=loading||!base||!hasMore;clear.disabled=loading||selection.size===0;
@@ -888,6 +921,60 @@ function renderWorkspace(){
         previewResult.append(element('p','Simulation en lecture seule. La conformité structurelle ne constitue pas une validation scientifique.'));
         if(p.safetyHold){
          previewResult.append(element('p','Publication bloquée : un signalement d’interruption concerne un exercice conservé dans le catalogue. Une revue de sécurité distincte est nécessaire.'));
+         const hold=reassessmentHold?{...reassessmentHold}:null;
+         const safetyFields=new Set(['executionDescription','safety','dosage','easier','harder','accessibility','restrictions','successCriteria']);
+         if(hold&&p.changes.some(c=>c.reference===hold.reference&&safetyFields.has(c.field))&&session?.terrainSafety===true){
+          const reviewPanel=element('section');reviewPanel.className='workspace-detail';protectSwipeEditor(reviewPanel);
+          const isCurrent=()=>active()&&reviewPanel.isConnected&&session?.terrainSafety===true;
+          const allControls=[],evidenceRows=[];
+          function field(parent,label,{options,max=1000}={}){
+           const control=element(options?'select':'textarea');control.setAttribute('aria-label',label);
+           if(options){const placeholder=element('option','Choisir');placeholder.value='';control.append(placeholder);for(const [v,t] of options){const o=element('option',t);o.value=v;control.append(o);}}
+           else control.maxLength=max;
+           const wrapper=element('label',label);wrapper.append(control);parent.append(wrapper);allControls.push(control);return control;
+          }
+          reviewPanel.append(element('h5','Dossier de réévaluation de sécurité'),element('p',hold.reference+' · '+hold.version+' · Révision '+hold.revision),element('p','Candidat : '+p.targetVersion+' · '+p.hash),element('p','Saisissez uniquement des éléments techniques et scientifiques, sans données personnelles. Le dossier ne lève aucun blocage.'));
+          const audienceChecks=[];
+          for(const group of ['Gym douce','Training']){const c=element('input');c.type='checkbox';const label=element('label','Public évalué : '+group);label.prepend(c);reviewPanel.append(label);audienceChecks.push([group,c]);allControls.push(c);}
+          const risk=field(reviewPanel,'Analyse des risques'),mitigation=field(reviewPanel,'Mesures correctives'),uncertainty=field(reviewPanel,'Incertitudes restantes');
+          const technical={};
+          for(const [key,label] of [['execution','Exécution'],['dosage','Dosage'],['progression','Progressivité'],['accessibility','Accessibilité'],['stopCriteria','Critères d’arrêt']]){
+           const block=element('div');block.append(element('strong',label));reviewPanel.append(block);
+           technical[key]={state:field(block,label+' — état',{options:[['reviewed','Examiné'],['unresolved','Non résolu']]}),rationale:field(block,label+' — justification')};
+          }
+          const evidenceContainer=element('div'),addEvidence=element('button','Ajouter une référence scientifique');addEvidence.type='button';
+          reviewPanel.append(element('h6','Preuves examinées'),element('p','Utilisez les identifiants du registre affichés dans les dossiers pédagogiques. La relation et la lecture intégrale restent des déclarations à vérifier.'),evidenceContainer,addEvidence);
+          function appendEvidence(){
+           if(evidenceRows.length>=12)return;
+           const block=element('article');block.className='workspace-detail';evidenceContainer.append(block);
+           const row={sourceId:field(block,'Identifiant de source',{max:80}),audience:field(block,'Public de la preuve',{options:[['Gym douce','Gym douce'],['Training','Training']]}),locator:field(block,'Passage ou localisation',{max:250}),finding:field(block,'Résultat examiné'),limitations:field(block,'Limites de la preuve'),relation:field(block,'Relation avec l’exercice',{options:[['direct','Directe'],['indirect','Indirecte'],['contradictory','Contradictoire'],['not-applicable','Non applicable']]}),reading:field(block,'Lecture effectuée',{options:[['full-text','Texte intégral'],['summary-only','Résumé uniquement']]})};
+           const remove=element('button','Retirer cette référence');remove.type='button';
+           remove.addEventListener('click',()=>{if(attempted||!isCurrent()||evidenceRows.length<=1)return;evidenceRows.splice(evidenceRows.indexOf(row),1);block.remove();addEvidence.disabled=false;syncReview();});
+           block.append(remove);evidenceRows.push(row);allControls.push(remove);addEvidence.disabled=evidenceRows.length>=12;syncReview();
+          }
+          const confirm=element('input');confirm.type='checkbox';const label=element('label','Je confirme cette réévaluation, sans autorisation de levée ni publication.');label.prepend(confirm);
+          const save=element('button','Enregistrer la réévaluation');save.type='button';const result=element('p');result.setAttribute('role','status');
+          let attempted=false;
+          const complete=controls=>Object.values(controls).every(c=>c.value.trim());
+          function syncReview(){save.disabled=attempted||!confirm.checked||!audienceChecks.some(([,c])=>c.checked)||![risk,mitigation,uncertainty].every(c=>c.value.trim())||!Object.values(technical).every(complete)||!evidenceRows.length||!evidenceRows.every(complete);}
+          reviewPanel.addEventListener('input',syncReview);reviewPanel.addEventListener('change',syncReview);
+          addEvidence.addEventListener('click',()=>{if(!attempted&&isCurrent())appendEvidence();});
+          save.addEventListener('click',async()=>{
+           if(!isCurrent()||save.disabled||loading)return;
+           const values=object=>Object.fromEntries(Object.entries(object).map(([k,c])=>[k,c.value.trim()]));
+           const review={holdRevision:hold.revision,candidateHash:p.hash,audiences:audienceChecks.filter(([,c])=>c.checked).map(([g])=>g),risk:risk.value.trim(),mitigation:mitigation.value.trim(),technical:Object.fromEntries(Object.entries(technical).map(([k,v])=>[k,values(v)])),evidence:evidenceRows.map(values),uncertainty:uncertainty.value.trim(),confirmed:true};
+           attempted=true;loading=true;sync();syncReview();for(const control of [...allControls,confirm,addEvidence])control.disabled=true;
+           try{
+            const r=await client.terrainSafety(account.id,'reassess',{id:crypto.randomUUID(),version:hold.version,reference:hold.reference,selection:input,review});
+            if(!isCurrent())return;
+            if(r.state!=='ready'){result.textContent='Réévaluation non confirmée. Vérifiez la révision, le candidat, les publics et les références avant une nouvelle simulation.';return;}
+            result.textContent='Réévaluation enregistrée. Blocage maintenu.';
+            reviewPanel.append(element('p',r.reassessment.state==='ready-for-independent-review'?'Admissible à une revue indépendante.':'Dossier incomplet : '+r.reassessment.blockers.join(', ')),element('p','Consultez l’historique dans le registre des alertes.'));
+           }catch{if(isCurrent())result.textContent='Enregistrement non confirmé. Consultez l’historique avant de recommencer.';}
+           finally{loading=false;if(active())sync();}
+          });
+          reviewPanel.append(label,save,result);previewResult.append(reviewPanel);appendEvidence();
+         }else previewResult.append(element('p','Sélectionnez une alerte dans le registre, puis simulez une correction de sécurité de cette fiche pour préparer sa réévaluation.'));
         }else if(session?.terrainPublication!==true||p.publicationAuthorized!==true){
          previewResult.append(element('p','Publication verrouillée : aucune autorisation serveur correspondant à cette simulation.'));
         }else{
@@ -927,7 +1014,7 @@ function renderWorkspace(){
        }catch{if(active())status.textContent='Simulation non confirmée.';}
        finally{loading=false;if(active())sync();}
       });
-      simulation.append(element('h4','Préparer une version corrigée'),element('p','Sélectionnez les propositions approuvées sur la version active. Cette opération ne crée aucune version.'),refresh,state,listApproved,prev,next,selectionStatus,clear,targetLabel,run,status,previewResult);
+      simulation.append(element('h4','Préparer une version corrigée'),element('p','Sélectionnez les propositions approuvées sur la version active. Cette opération ne crée aucune version.'),holdStatus,refresh,state,listApproved,prev,next,selectionStatus,clear,targetLabel,run,status,previewResult);
       panel.append(simulation);sync();
      }
     }
