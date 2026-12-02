@@ -213,6 +213,8 @@ for(const [engine,launcher] of [['Chromium',chromium],['WebKit',webkit]])test('S
   await interrupt();
   await holdCard.getByRole('button',{name:'Historique des réévaluations',exact:true}).click();
   await holdCard.getByText('Dossier historique / obsolète',{exact:true}).waitFor({state:'visible',timeout:20000});
+  await dashboard.getByText('Nouvelle révision de l’alerte : dossier précédent invalidé. Sélectionnez de nouveau l’alerte.',{exact:true}).waitFor({state:'visible',timeout:20000});
+  assert.equal(await dashboard.getByRole('heading',{name:'Dossier de réévaluation de sécurité',exact:true}).count(),0);
   assert.equal((await pool.query("SELECT revision FROM jsb_terrain.safety_holds WHERE catalogue_version=$1 AND reference=$2",[version,reference])).rows[0].revision,2);
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM jsb_terrain.safety_reassessments WHERE catalogue_version=$1",[version])).rows[0].n,1);
   assert.equal((await pool.query("SELECT count(*)::int AS n FROM jsb_catalogue.releases WHERE discipline='taiso' AND version=$1",[targetVersion])).rows[0].n,0);
