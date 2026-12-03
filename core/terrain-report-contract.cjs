@@ -10,8 +10,12 @@ const pattern=(value,re)=>typeof value==='string'&&re.test(value);
 const invalid=field=>({ok:false,status:400,field});
 function validateTerrainReport(actor,input){
  if(!actor||actor.authenticated!==true||actor.status!=='active'||actor.role!=='coach')return {ok:false,status:403};
- if(!input||typeof input!=='object'||Array.isArray(input)||Object.getPrototypeOf(input)!==Object.prototype||Reflect.ownKeys(input).length!==keys.length||keys.some(k=>!Object.hasOwn(input,k)))return invalid('shape');
+ if(!input||typeof input!=='object'||Array.isArray(input)||Object.getPrototypeOf(input)!==Object.prototype||Reflect.ownKeys(input).length!==keys.length+(Object.hasOwn(input,'suitability')?1:0)||keys.some(k=>!Object.hasOwn(input,k)))return invalid('shape');
  const r=Object.fromEntries(keys.map(k=>[k,input[k]]));
+ if(Object.hasOwn(input,'suitability')){
+  if(!allowed(input.suitability,['yes','partial','no','not-assessed']))return invalid('suitability');
+  r.suitability=input.suitability;
+ }
  if(r.contract!==CONTRACT)return invalid('contract');
  if(r.confirmed!==true)return invalid('confirmed');
  if(!pattern(r.submissionId,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/))return invalid('submissionId');
