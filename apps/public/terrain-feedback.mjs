@@ -5,6 +5,7 @@ const choices={
  level:[['beginner','Débutant'],['intermediate','Intermédiaire'],['expert','Expert'],['mixed','Mixte'],['unknown','Non évalué']],
  quality:[['good','Bonne'],['acceptable','Acceptable'],['insufficient','Insuffisante'],['not-assessed','Non évaluée']],
  difficulty:[['easy','Trop facile'],['adapted','Adaptée'],['hard','Trop difficile'],['not-assessed','Non évaluée']],
+ suitability:[['yes','Oui'],['partial','Partiellement'],['no','Non'],['not-assessed','Non évalué']],
  safety:[['no-signal','Aucun signalement'],['adaptation-needed','Adaptation nécessaire'],['interrupted','Exercice interrompu'],['not-assessed','Non évaluée']],
  suggestion:[['none','Aucune'],['dosage','Dosage'],['easier-variant','Variante plus facile'],['harder-variant','Variante plus difficile'],['instruction','Consignes'],['equipment','Matériel'],['accessibility','Accessibilité'],['safety','Sécurité'],['other','Autre']]
 };
@@ -20,7 +21,7 @@ export function buildTerrainReport({version,reference,submissionId,fields}){
  const effortSeconds=num(fields.effortSeconds,1,7200,true),repetitions=num(fields.repetitions,1,10000,true);
  if(effortSeconds===null&&repetitions===null)throw Error('Renseignez la durée ou les répétitions réellement effectuées.');
  for(const [key,options] of Object.entries(choices))if(!options.some(([value])=>value===fields[key]))throw Error('Renseignez chaque choix.');
- return {contract:'JSB-TERRAIN-1',confirmed:true,submissionId,discipline:'taiso',version,reference,group:fields.group,level:fields.level,participants,successful,sets:num(fields.sets,1,100),effortSeconds,repetitions,quality:fields.quality,difficulty:fields.difficulty,safety:fields.safety,suggestion:fields.suggestion};
+ return {contract:'JSB-TERRAIN-1',confirmed:true,submissionId,discipline:'taiso',version,reference,group:fields.group,level:fields.level,participants,successful,sets:num(fields.sets,1,100),effortSeconds,repetitions,quality:fields.quality,difficulty:fields.difficulty,suitability:fields.suitability,safety:fields.safety,suggestion:fields.suggestion};
 }
 export function mountTerrainFeedback(root,{client,account,version,exercises,live}){
  if(account.role!=='coach'||!Array.isArray(exercises)||!exercises.length)return;
@@ -40,7 +41,7 @@ export function mountTerrainFeedback(root,{client,account,version,exercises,live
  for(const [key,label,min,max] of [['participants','Nombre de pratiquants',1,1000],['successful','Réussites observées (facultatif)',0,1000],['sets','Séries effectivement réalisées',1,100],['effortSeconds','Durée par série en secondes (si applicable)',1,7200],['repetitions','Répétitions par série (si applicable)',1,10000]]){
   const input=node('input');input.type='number';input.inputMode='numeric';input.min=String(min);input.max=String(max);input.step='1';add(key,label,input);
  }
- for(const [key,label] of [['quality','Qualité d’exécution'],['difficulty','Difficulté'],['safety','Sécurité'],['suggestion','Correction suggérée']]){
+ for(const [key,label] of [['quality','Qualité d’exécution'],['difficulty','Difficulté'],['suitability','Exercice globalement adapté à ce public ?'],['safety','Sécurité'],['suggestion','Correction suggérée']]){
   const select=node('select');const p=node('option','Choisir');p.value='';select.append(p);for(const [v,t] of choices[key]){const o=node('option',t);o.value=v;select.append(o);}add(key,label,select);
  }
  const preview=node('button','Vérifier le retour');preview.type='button';
