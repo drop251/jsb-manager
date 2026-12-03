@@ -21,8 +21,8 @@ const validKey=(v,re)=>typeof v==='string'&&re.test(v);
 const exerciseSql=`SELECT e.discipline,e.version,e.reference,e.name,e.family,e.pedagogical_details AS details
  FROM jsb_catalogue.exercises e JOIN jsb_catalogue.publications p USING(discipline,version)`;
 
-const columns=['discipline','catalogue_version','reference','subgroup','level','participants','successful','sets','effort_seconds','repetitions','quality','difficulty','safety','suggestion'];
-const values=r=>[r.discipline,r.version,r.reference,r.group,r.level,r.participants,r.successful,r.sets,r.effortSeconds,r.repetitions,r.quality,r.difficulty,r.safety,r.suggestion];
+const columns=['discipline','catalogue_version','reference','subgroup','level','participants','successful','sets','effort_seconds','repetitions','quality','difficulty','safety','suggestion','suitability'];
+const values=r=>[r.discipline,r.version,r.reference,r.group,r.level,r.participants,r.successful,r.sets,r.effortSeconds,r.repetitions,r.quality,r.difficulty,r.safety,r.suggestion,r.suitability];
 // Caller must authenticate the session and enforce origin/CSRF, rate limits and
 // the Admin MFA policy. Corrected-release publication remains internal only.
 function createTerrainReportStore(pool,{publicationScope}={}){
@@ -92,7 +92,7 @@ function createTerrainReportStore(pool,{publicationScope}={}){
   return execute(actor,sessionHash,'admin',async client=>{
    // Projection only: never query private sessions, account details or owner_id.
    const rows=await client.query(`SELECT id::text AS id,discipline,version,reference,subgroup,level,participants,successful,sets,
-     effort_seconds AS "effortSeconds",repetitions,quality,difficulty,safety,suggestion
+     effort_seconds AS "effortSeconds",repetitions,quality,difficulty,safety,suggestion,suitability
      FROM jsb_terrain.admin_review
      ORDER BY CASE safety WHEN 'interrupted' THEN 0 WHEN 'adaptation-needed' THEN 1 ELSE 2 END,id::bigint DESC LIMIT 30 OFFSET $1`,[offset]);
    return {ok:true,status:200,review:{items:rows.rows,offset}};
@@ -107,7 +107,7 @@ function createTerrainReportStore(pool,{publicationScope}={}){
     WHERE e.discipline='taiso' AND e.version=$1 AND e.reference=$2`,[version,reference]);
    if(exercise.rowCount!==1)return fail(409);
    const rows=await client.query(`SELECT discipline,version,reference,subgroup,level,participants,successful,sets,
-     effort_seconds AS "effortSeconds",repetitions,quality,difficulty,safety,suggestion
+     effort_seconds AS "effortSeconds",repetitions,quality,difficulty,safety,suggestion,suitability
      FROM jsb_terrain.admin_review WHERE discipline='taiso' AND version=$1 AND reference=$2
      ORDER BY id LIMIT 2001`,[version,reference]);
    if(rows.rowCount>2000)return fail(409); // no silent truncation
