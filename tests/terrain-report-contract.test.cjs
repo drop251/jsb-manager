@@ -3,7 +3,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {CONTRACT,validateTerrainReport}=require('../core/terrain-report-contract.cjs');
 const actor={id:'fixture-coach',role:'coach',authenticated:true,status:'active'};
-const fixture=()=>({contract:CONTRACT,confirmed:true,submissionId:'12345678-1234-4234-8234-123456789abc',discipline:'taiso',version:'test-v1',reference:'JSB-TAISO-FICTIF-01',group:'training',level:'intermediate',participants:20,successful:16,sets:3,effortSeconds:null,repetitions:8,quality:'acceptable',difficulty:'hard',safety:'adaptation-needed',suggestion:'easier-variant'});
+const fixture=()=>({contract:CONTRACT,confirmed:true,submissionId:'12345678-1234-4234-8234-123456789abc',discipline:'taiso',version:'test-v1',reference:'JSB-TAISO-FICTIF-01',group:'training',level:'intermediate',participants:20,successful:16,sets:3,effortSeconds:null,repetitions:8,quality:'acceptable',difficulty:'hard',suitability:'partial',safety:'adaptation-needed',suggestion:'easier-variant'});
 test('returns only the explicitly confirmed structured exercise report',()=>{
  const input=fixture(),result=validateTerrainReport(actor,input);
  assert.equal(result.ok,true);assert.deepEqual(result.report,input);
@@ -37,4 +37,11 @@ test('checks denominators, actual dosage and unknown outcomes',()=>{
  assert.equal(validateTerrainReport(actor,{...fixture(),repetitions:null}).field,'dosage');
  for(const patch of [{effortSeconds:20,repetitions:null},{effortSeconds:20},{successful:null,quality:'not-assessed',difficulty:'not-assessed',safety:'not-assessed'}])
   assert.equal(validateTerrainReport(actor,{...fixture(),...patch}).ok,true);
+});
+
+test('suitability is independent and legacy reports are not assessed',()=>{
+ for(const suitability of ['yes','partial','no','not-assessed']) assert.equal(validateTerrainReport(actor,{...fixture(),suitability}).report.suitability,suitability);
+ const legacy=fixture();delete legacy.suitability;
+ assert.equal(validateTerrainReport(actor,legacy).report.suitability,'not-assessed');
+ assert.equal(validateTerrainReport(actor,{...fixture(),suitability:'invalid'}).field,'suitability');
 });
