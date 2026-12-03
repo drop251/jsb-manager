@@ -15,7 +15,7 @@ function validateTerrainReport(actor,input){
  if(Object.hasOwn(input,'suitability')){
   if(!allowed(input.suitability,['yes','partial','no','not-assessed']))return invalid('suitability');
   r.suitability=input.suitability;
- }
+ }else r.suitability='not-assessed';
  if(r.contract!==CONTRACT)return invalid('contract');
  if(r.confirmed!==true)return invalid('confirmed');
  if(!pattern(r.submissionId,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/))return invalid('submissionId');
