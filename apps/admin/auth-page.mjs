@@ -630,6 +630,9 @@ function renderWorkspace(){
        for(const g of a.terrain.groups){
         dossierResult.append(element('p',show(g.subgroup)+' · '+show(g.level)+' · '+g.sets+' série(s) · '+(g.effortSeconds===null?'':g.effortSeconds+' s · ')+(g.repetitions===null?'':g.repetitions+' répétitions · ')+g.reports+' retour(s) · '+(g.observedAttempts?g.observedSuccesses+'/'+g.observedAttempts+' réussites observées':'Réussites non évaluées')));
        }
+       dossierResult.append(element('h5','Adaptation globale au public'),element('p','Nombre de retours Coach par public et niveau, pour cette version. Les petits groupes masqués sont exclus ; les réponses non évaluées ne sont pas favorables.'));
+       for(const g of (a.terrain.suitabilityByPublic||[]))dossierResult.append(element('p',show(g.subgroup)+' · '+show(g.level)+' · '+g.assessedReports+'/'+g.reports+' retours évalués · Oui : '+g.yes+' · Partiellement : '+g.partial+' · Non : '+g.no+' · Non évalué : '+g.notAssessed));
+       if(!(a.terrain.suitabilityByPublic||[]).length)dossierResult.append(element('p','Aucun retour exploitable par public.'));
        if(a.terrain.suggestions.length)dossierResult.append(element('p','Suggestions : '+a.terrain.suggestions.map(show).join(', ')));
        dossierResult.append(element('h5','Pistes bibliographiques — lecture critique requise'));
        for(const source of d.sources){
