@@ -1,6 +1,6 @@
 # JSB Science & Terrain — V1 Taïso
 
-Statut : socle de validation, non raccordé. Aucun changement de droits ou de données déployé.
+Statut : implémentation en recette sur la PR #167 ; mise en préproduction privée et activation réelle distinctes.
 
 ## Décision de produit
 - Les séances préparées/réalisées, leur ordre, leur titre, leur planning, les notes et les licenciés restent dans l'espace privé de leur propriétaire. JSB Admin ne dispose d'aucune vue de ces données.
@@ -9,7 +9,10 @@ Statut : socle de validation, non raccordé. Aucun changement de droits ou de do
 - Les références scientifiques doivent être vérifiables (DOI/PMID/URL officielle, population, type de preuve, limites, date et justification). Une conformité Excel ou un retour favorable ne constitue pas une validation scientifique.
 
 ## Contrat initial
-Le module core/terrain-report-contract.cjs accepte un seul exercice Taïso référencé par version et référence normalisée, un identifiant UUID v4 de transmission sans lien avec une séance, un groupe générique, un niveau générique, un effectif agrégé, éventuellement un nombre de réussites, un dosage observé uniforme (séries et durée/répétitions), une qualité, une difficulté, un signalement et une suggestion catégorielle. Les observations non évaluées restent distinctes des observations favorables. Pas de texte libre en V1 pour limiter les fuites involontaires. Les dosages variables ou interrompus qui ne peuvent pas être décrits fidèlement nécessiteront un schéma complémentaire avant mise en production.
+Le module core/terrain-report-contract.cjs accepte un seul exercice Taïso référencé par version et référence normalisée, un identifiant UUID v4 de transmission sans lien avec une séance, un groupe générique, un niveau générique, un effectif agrégé, éventuellement un nombre de réussites, un dosage observé uniforme (séries et durée/répétitions), une qualité, une difficulté, une adaptation globale au public (`suitability`), un signalement et une suggestion catégorielle. Les observations non évaluées restent distinctes des observations favorables. Pas de texte libre en V1 pour limiter les fuites involontaires. Les dosages variables ou interrompus qui ne peuvent pas être décrits fidèlement nécessiteront un schéma complémentaire avant mise en production.
+
+## Adaptation globale au public
+Le coach choisit explicitement Oui (`yes`), Partiellement (`partial`), Non (`no`) ou Non évalué (`not-assessed`). Cette observation est indépendante de la difficulté, de la qualité et de la sécurité. Les anciens retours sans ce champ sont traités comme non évalués, jamais comme favorables. Le dossier Admin présente les quatre catégories par public et niveau, pour la version concernée, avec le nombre évalué et le total exploitable ; les petits groupes masqués restent exclus. Ces nombres décrivent des retours, non une certification scientifique ni une mesure individuelle des participants. La recherche documentaire se déroule hors application ; le registre bibliographique interne assure uniquement la traçabilité. Aucune publication ou levée de blocage automatique.
 
 ## Exigences avant raccordement
 1. Vérifier l'identité, le statut, le rôle et la protection anti-CSRF sur le serveur, sans accepter ces attributs du client. Vérifier que la référence et sa version existent dans le catalogue historique autorisé et que le contrat de retour est compatible. Ne pas traiter les fixtures comme observations réelles.
