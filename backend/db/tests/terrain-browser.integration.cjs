@@ -131,6 +131,8 @@ for(const [engine,launcher] of [['Chromium',chromium],['WebKit',webkit]])test('S
   await dashboard.getByRole('button',{name:'Ouvrir le dossier pédagogique'}).click();
   await dashboard.getByRole('heading',{name:'Corrections pédagogiques'}).waitFor({state:'visible',timeout:20000});
   assert.match(await dashboard.locator('#workspace').innerText(),/16\/20 réussites observées/);
+  await dashboard.getByRole('heading',{name:'Adaptation globale au public',exact:true}).waitFor({state:'visible',timeout:20000});
+  assert.match(await dashboard.locator('#workspace').innerText(),/1\/1 retours évalués · Oui : 0 · Partiellement : 1 · Non : 0 · Non évalué : 0/);
   assert.equal(await dashboard.evaluate(async()=> (await fetch('/api/private/taiso/drafts/list',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).status),404);
   assert.equal(await page.evaluate(async()=> (await fetch('/api/admin/terrain/review',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).status),404);
   await dashboard.getByLabel('Champ à corriger').selectOption('safety');
