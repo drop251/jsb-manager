@@ -32,6 +32,7 @@ function evaluateExercise(actor,exercise,observations){
  const evidence={state:'critical-appraisal-required',sourceIds,researchTopics,unmappedFamily:topics.length===0,exerciseValidation:false};
  const safety={interrupted:0,adaptationNeeded:0,noSignal:0,notAssessed:0};
  const groups=new Map(),suggestions=new Set();
+ const suitabilityByPublic=new Map();
  for(const r of observations){
   safety[{'interrupted':'interrupted','adaptation-needed':'adaptationNeeded','no-signal':'noSignal','not-assessed':'notAssessed'}[r.safety]]++;
   if(r.suggestion!=='none')suggestions.add(r.suggestion);
@@ -39,6 +40,14 @@ function evaluateExercise(actor,exercise,observations){
   // groups or combine differing levels, actual dosage or catalogue versions.
   if(r.subgroup===null&&r.level===null&&r.participants===null)continue;
   if(!groupKeys.includes(r.subgroup)||!levelKeys.includes(r.level)||!safeCount(r.participants)||r.participants<5||r.participants>1000||!safeCount(r.sets)||r.sets<1||r.sets>100||!(r.successful===null||(safeCount(r.successful)&&r.successful<=r.participants))||![r.effortSeconds,r.repetitions].every(v=>v===null||(Number.isSafeInteger(v)&&v>0))||(r.effortSeconds===null&&r.repetitions===null)||!['good','acceptable','insufficient','not-assessed'].includes(r.quality)||!['easy','adapted','hard','not-assessed'].includes(r.difficulty))return {ok:false,status:400};
+  const suitability=r.suitability===undefined?'not-assessed':r.suitability;
+  if(!['yes','partial','no','not-assessed'].includes(suitability))return {ok:false,status:400};
+  const publicKey=JSON.stringify([r.subgroup,r.level]);
+  if(!suitabilityByPublic.has(publicKey))suitabilityByPublic.set(publicKey,{subgroup:r.subgroup,level:r.level,reports:0,assessedReports:0,yes:0,partial:0,no:0,notAssessed:0});
+  const adaptation=suitabilityByPublic.get(publicKey);
+  adaptation.reports++;
+  adaptation[suitability==='not-assessed'?'notAssessed':suitability]++;
+  if(suitability!=='not-assessed')adaptation.assessedReports++;
   const key=JSON.stringify([r.subgroup,r.level,r.sets,r.effortSeconds,r.repetitions]);
   if(!groups.has(key))groups.set(key,{subgroup:r.subgroup,level:r.level,sets:r.sets,effortSeconds:r.effortSeconds,repetitions:r.repetitions,reports:0,assessedReports:0,observedAttempts:0,observedSuccesses:0,insufficientQuality:0,hard:0,easy:0});
   const g=groups.get(key);g.reports++;
@@ -49,8 +58,8 @@ function evaluateExercise(actor,exercise,observations){
  }
  // These are counts of exercise observations, never unique participants or
  // independent cohorts. No causal inference or automatic training advice.
- const terrain={state:observations.length?'observations-available':'no-observations',reports:observations.length,safety,groups:[...groups.values()],suggestions:[...suggestions],causalEvidence:false};
- const priority=safety.interrupted>0||technical.criticalFieldsMissing?'urgent-review':errors.length||safety.adaptationNeeded>0||suggestions.size>0||terrain.groups.some(g=>g.insufficientQuality>0||g.hard>0||g.easy>0)?'review-needed':'scientific-review-pending';
+ const terrain={state:observations.length?'observations-available':'no-observations',reports:observations.length,safety,groups:[...groups.values()],suitabilityByPublic:[...suitabilityByPublic.values()],suggestions:[...suggestions],causalEvidence:false};
+ const priority=safety.interrupted>0||technical.criticalFieldsMissing?'urgent-review':errors.length||safety.adaptationNeeded>0||suggestions.size>0||terrain.suitabilityByPublic.some(g=>g.partial>0||g.no>0)||terrain.groups.some(g=>g.insufficientQuality>0||g.hard>0||g.easy>0)?'review-needed':'scientific-review-pending';
  return {ok:true,status:200,assessment:{schema:'JSB-PEDAGOGY-1',discipline:'taiso',version:exercise.version,reference:exercise.reference,priority,technical,evidence,terrain,requiresAdminDecision:true,publishable:false}};
 }
 module.exports=Object.freeze({evaluateExercise});
