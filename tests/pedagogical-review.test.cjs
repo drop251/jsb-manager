@@ -47,3 +47,18 @@ test('Sources ciblées par famille : gainage, cardio et pliométrie',()=>{
   assert.equal(result.assessment.requiresAdminDecision,true);
  }
 });
+
+test('adaptation globale : quatre réponses, dénominateurs et confidentialité',()=>{
+ const rows=[{...observation,suitability:'yes',difficulty:'hard'},{...observation,suitability:'partial',repetitions:12},{...observation,suitability:'no'},{...observation,suitability:'not-assessed'},observation,{...observation,subgroup:'gym-douce',level:'beginner',suitability:'yes'},{...observation,subgroup:null,level:null,participants:null,suitability:'no'}];
+ const a=evaluateExercise(admin,exercise,rows).assessment;
+ assert.equal(a.terrain.reports,7);
+ assert.deepEqual(a.terrain.suitabilityByPublic,[
+ {subgroup:'training',level:'intermediate',reports:5,assessedReports:3,yes:1,partial:1,no:1,notAssessed:2},
+ {subgroup:'gym-douce',level:'beginner',reports:1,assessedReports:1,yes:1,partial:0,no:0,notAssessed:0}
+ ]);
+ assert.equal(a.priority,'review-needed');
+ assert.equal(a.publishable,false);
+ for(const suitability of ['partial','no'])assert.equal(evaluateExercise(admin,exercise,[{...observation,suitability}]).assessment.priority,'review-needed');
+ assert.equal(evaluateExercise(admin,exercise,[observation]).assessment.terrain.suitabilityByPublic[0].yes,0);
+ assert.equal(evaluateExercise(admin,exercise,[{...observation,suitability:'invalid'}]).status,400);
+});
