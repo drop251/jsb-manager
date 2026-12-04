@@ -1,3 +1,4 @@
+import {mountTerrainFeedback} from './terrain-feedback.mjs';
 import {createOfflineTemplate,parseNewDraftPatch} from './taiso-offline-create.mjs';
 import {legalView} from '../shared/legal-ui.mjs';
 import {mountAttendance} from './attendance-ui.mjs';
@@ -739,6 +740,11 @@ function renderWorkspace(){
           const local=element('a','Ouvrir le lecteur hors connexion');local.href='/public/offline.html';
           tools.append(element('p','Une séance par appareil dans le coffre chiffré, accessible hors connexion avec une phrase secrète distincte. Ne mettez pas de données de pratiquants dans le titre. La copie reste disponible après déconnexion et ne constitue pas une session authentifiée.'),offlineLabel,offlinePassword,offline,local);
           tools.append(element('p','Le PDF est une copie de la révision enregistrée. Il reste lisible hors ligne mais ne s’actualise pas automatiquement.'),message);
+          if(account.role==='coach'&&session?.terrainReports===true&&stored.validatedAt){
+           const terrain=element('section');terrain.className='exercise-group';protectSwipeEditor(terrain);
+           mountTerrainFeedback(terrain,{client,account,version:answer.version,exercises:answer.phases.flatMap(p=>p.exercises),live:()=>live()&&run===requestId&&terrain.isConnected});
+           tools.append(terrain);
+          }
           result.append(tools);
          }
         }

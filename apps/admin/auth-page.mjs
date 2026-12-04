@@ -197,8 +197,8 @@ function renderWorkspace(){
  workspace.hidden=false;document.querySelector('main').classList.add('has-session');
  if(workspaceIdentity===identity)return;
  workspaceIdentity=identity;
- const items=[...workspacePages.common];
- const shortLabels={home:'Accueil',accounts:'Comptes',stats:'Statistiques',catalogue:'Catalogue',legal:'Documents',tests:'Tests',maintenance:'Maintenance',settings:'Réglages'};
+ const items=[...workspacePages.common,...(session?.terrainReports===true?[["terrain","Science & Terrain","Retours transmis par les coachs",[]]]:[])];
+ const shortLabels={home:'Accueil',accounts:'Comptes',stats:'Statistiques',catalogue:'Catalogue',legal:'Documents',tests:'Tests',maintenance:'Maintenance',settings:'Réglages',...(session?.terrainReports===true?{terrain:'Science & Terrain'}:{})};
  function navigate(key,current){
   if(busy||workspaceIdentity!==identity)return;
   if(key===current){adminMenuOpen=false;syncAdminNav();return;}
@@ -590,6 +590,443 @@ function renderWorkspace(){
     const back=element('button','Retour à l’accueil');back.type='button';back.id='workspace-back';back.className='workspace-return';back.prepend(navIcon('retour'));back.addEventListener('click',()=>home(true));detail.append(back);
     setWorkspaceView(...navigation(key),detail);window.scrollTo(0,0);h.focus({preventScroll:true});
     if(key==='legal'){const panel=legalView({client,account,admin:true,live:()=>!busy&&workspaceIdentity===identity&&detail.isConnected});protectSwipeEditor(panel);list.replaceWith(panel);detail.querySelector('p')?.replaceWith(element('p','Consultation et préparation des documents juridiques. Publication verrouillée.'));}
+    if(key==='terrain'){
+     detail.querySelector('p')?.replaceWith(element('p','Retours volontairement transmis par les coachs, sans accès à leurs séances privées. Les observations ne valident pas scientifiquement un exercice.'));
+     const panel=element('section');panel.className='workspace-detail';protectSwipeEditor(panel);list.replaceWith(panel);
+     const notice=element('p');notice.setAttribute('role','status');
+     const results=element('div');
+     const reload=element('button','Actualiser les retours'),previous=element('button','Page précédente'),next=element('button','Page suivante');
+     for(const button of [reload,previous,next])button.type='button';
+     previous.disabled=next.disabled=true;
+     let offset=0,pending=false;
+     const live=()=>!busy&&workspaceIdentity===identity&&detail.isConnected&&session?.terrainReports===true;
+     const labels={interrupted:'Exercice interrompu', 'adaptation-needed':'Adaptation nécessaire','no-signal':'Aucun signalement','not-assessed':'Non évalué',good:'Bonne',acceptable:'Acceptable',insufficient:'Insuffisante',easy:'Trop facile',adapted:'Adaptée',hard:'Trop difficile',beginner:'Débutant',intermediate:'Intermédiaire',expert:'Expert',mixed:'Mixte',unknown:'Non évalué','gym-douce':'Gym douce',training:'Training',none:'Aucune',dosage:'Dosage','easier-variant':'Variante plus facile','harder-variant':'Variante plus difficile',instruction:'Consignes',equipment:'Matériel',accessibility:'Accessibilité',safety:'Sécurité',other:'Autre'};
+     const show=v=>v===null?'Non affiché / non renseigné':labels[v]??String(v);
+     const dossierPanel=element('section');dossierPanel.className='workspace-detail';
+     const versionInput=element('input'),referenceInput=element('input');
+     versionInput.maxLength=80;referenceInput.maxLength=70;
+     versionInput.autocomplete=referenceInput.autocomplete='off';
+     const versionLabel=element('label','Version du catalogue'),referenceLabel=element('label','Référence permanente');
+     versionLabel.append(versionInput);referenceLabel.append(referenceInput);
+     const openDossier=element('button','Analyser la fiche');openDossier.type='button';
+     const dossierStatus=element('p');dossierStatus.setAttribute('role','status');
+     const dossierResult=element('div');
+     let dossierBusy=false;
+     async function inspect(version,reference){
+      if(!live()||dossierBusy)return;
+      if(!/^[A-Za-z0-9_.-]{1,80}$/.test(version)||!/^JSB-TAISO-[A-Z0-9][A-Z0-9_-]{0,59}$/.test(reference)){dossierStatus.textContent='Renseignez une version et une référence Taïso valides.';return;}
+      versionInput.value=version;referenceInput.value=reference;
+      dossierBusy=true;openDossier.disabled=true;dossierResult.replaceChildren();dossierStatus.textContent='Analyse en cours…';
+      try{
+       const result=await client.terrainAction(account.id,{action:'dossier',version,reference});
+       if(!live())return;
+       if(result.state!=='ready'){dossierStatus.textContent='Dossier indisponible : vérifiez la version, la référence ou les limites de consultation.';return;}
+       const d=result.dossier,a=d.assessment;
+       const priority={'urgent-review':'Réexamen urgent','review-needed':'Réexamen nécessaire','scientific-review-pending':'Analyse scientifique requise'};
+       dossierStatus.textContent=priority[a.priority]||'Priorité à vérifier';
+       dossierResult.append(element('h4',d.name),element('p',d.family+' · '+a.reference+' · '+a.version),element('h5','Conformité de la fiche'),element('p',a.technical.errors.length?a.technical.errors.length+' anomalie(s) structurelle(s).':'Structure conforme. La validation technique reste distincte.'));
+       if(a.technical.errors.length){const issues=element('ul');for(const issue of a.technical.errors)issues.append(element('li',issue.field+' — '+issue.code));dossierResult.append(issues);}
+       dossierResult.append(element('h5','Observations terrain'),element('p',a.terrain.reports+' retour(s) transmis · '+a.terrain.safety.interrupted+' interruption(s) · '+a.terrain.safety.adaptationNeeded+' adaptation(s) nécessaire(s) · '+a.terrain.safety.notAssessed+' non évalué(s).'));
+       for(const g of a.terrain.groups){
+        dossierResult.append(element('p',show(g.subgroup)+' · '+show(g.level)+' · '+g.sets+' série(s) · '+(g.effortSeconds===null?'':g.effortSeconds+' s · ')+(g.repetitions===null?'':g.repetitions+' répétitions · ')+g.reports+' retour(s) · '+(g.observedAttempts?g.observedSuccesses+'/'+g.observedAttempts+' réussites observées':'Réussites non évaluées')));
+       }
+       dossierResult.append(element('h5','Adaptation globale au public'),element('p','Nombre de retours Coach par public et niveau, pour cette version. Les petits groupes masqués sont exclus ; les réponses non évaluées ne sont pas favorables.'));
+       for(const g of (a.terrain.suitabilityByPublic||[]))dossierResult.append(element('p',show(g.subgroup)+' · '+show(g.level)+' · '+g.assessedReports+'/'+g.reports+' retours évalués · Oui : '+g.yes+' · Partiellement : '+g.partial+' · Non : '+g.no+' · Non évalué : '+g.notAssessed));
+       if(!(a.terrain.suitabilityByPublic||[]).length)dossierResult.append(element('p','Aucun retour exploitable par public.'));
+       if(a.terrain.suggestions.length)dossierResult.append(element('p','Suggestions : '+a.terrain.suggestions.map(show).join(', ')));
+       dossierResult.append(element('h5','Pistes bibliographiques — lecture critique requise'));
+       for(const source of d.sources){
+        const section=element('article');section.className='workspace-detail';
+        section.append(element('strong',source.id+' · '+source.author+' — '+source.year),element('p',source.population),element('p',source.finding),element('p','Limites : '+source.limitation));
+        if(typeof source.url==='string'&&/^https:\/\/(doi\.org|pubmed\.ncbi\.nlm\.nih\.gov|www\.who\.int|www\.bmj\.com)\//.test(source.url)){const link=element('a','Consulter la référence');link.href=source.url;link.target='_blank';link.rel='noopener noreferrer';section.append(link);}
+        dossierResult.append(section);
+       }
+       dossierResult.append(element('p','Les retours ne constituent pas une preuve causale. Décision humaine requise ; aucune publication ni modification automatique.'));
+       if(session?.terrainCorrections===true&&typeof d.baseHash==='string'&&d.fields)mountCorrections(d);
+
+      }catch{if(live())dossierStatus.textContent='Analyse non confirmée.';}
+      finally{dossierBusy=false;if(live())openDossier.disabled=false;}
+     }
+     function mountCorrections(d){
+      const section=element('section');section.className='workspace-detail';protectSwipeEditor(section);
+      const active=()=>live()&&section.isConnected&&session?.terrainCorrections===true;
+      const a=d.assessment,fields={executionDescription:'Exécution',safety:'Point de sécurité',dosage:'Dosage complet',successCriteria:'Critère de réussite',easier:'Variante plus facile',harder:'Variante plus difficile',accessibility:'Accessibilité',restrictions:'Restrictions',objective:'Objectif'};
+      const field=element('select');field.setAttribute('aria-label','Champ à corriger');
+      for(const [key,label] of Object.entries(fields)){const o=element('option',label);o.value=key;field.append(o);}
+      const before=element('p'),after=element('textarea'),reason=element('textarea');after.maxLength=1800;reason.maxLength=1000;
+      after.setAttribute('aria-label','Valeur proposée');reason.setAttribute('aria-label','Justification de la correction');
+      const mode=element('select'),seconds=element('input'),reps=element('input');
+      mode.setAttribute('aria-label','Mode de dosage');seconds.setAttribute('aria-label','Durée en secondes');reps.setAttribute('aria-label','Répétitions');
+      for(const value of ['Répétitions','Durée','Durée et répétitions']){const o=element('option',value);o.value=value;mode.append(o);}
+      for(const e of [seconds,reps]){e.type='number';e.min='1';e.step='1';}seconds.max='7200';reps.max='10000';
+      const dosageText=v=>v?v.dosageMode+' · '+(v.effortSeconds===null?'durée non applicable':v.effortSeconds+' s')+' · '+(v.repetitions===null?'répétitions non applicables':v.repetitions+' répétitions'):'Paramètres structurés absents ou non conformes';
+      const dosageBefore=element('p',dosageText(d.structuredDosage));
+      const dosageFields=element('fieldset');dosageFields.append(element('legend','Paramètres structurés avant/après'),dosageBefore,mode,seconds,reps,element('p','Vérifiez la cohérence du texte, du mode et des valeurs. La conformité numérique ne valide pas le dosage pédagogique.'));
+      const bundle=()=>({dosageMode:mode.value,effortSeconds:mode.value==='Répétitions'?null:seconds.value,repetitions:mode.value==='Durée'?null:reps.value});
+      const validNumber=(v,max)=>/^[1-9][0-9]*$/.test(v)&&Number(v)<=max;
+      const validBundle=()=>{const v=bundle();return !!d.structuredDosage&&(v.effortSeconds===null||validNumber(v.effortSeconds,7200))&&(v.repetitions===null||validNumber(v.repetitions,10000));};
+      const source=element('select');source.setAttribute('aria-label','Source à rattacher');
+      const none=element('option','Aucune source — expertise à documenter');none.value='';source.append(none);
+      for(const item of d.sources){const o=element('option',item.author+' · '+item.year);o.value=item.id;source.append(o);}
+      const locator=element('input'),rationale=element('textarea'),relation=element('select');
+      locator.maxLength=300;rationale.maxLength=700;locator.setAttribute('aria-label','Passage de la publication');rationale.setAttribute('aria-label','Lien avec la correction');relation.setAttribute('aria-label','Nature de la preuve');
+      for(const [key,label] of [['context','Contexte'],['direct','Directe'],['indirect','Indirecte'],['contradictory','Contradictoire']]){const o=element('option',label);o.value=key;relation.append(o);}
+      const evidenceFields=element('fieldset');evidenceFields.append(element('legend','Qualification déclarée par Admin, non vérifiée automatiquement'),locator,rationale,relation);evidenceFields.disabled=true;evidenceFields.hidden=true;
+      const confirmed=element('input');confirmed.type='checkbox';const confirmLabel=element('label','Je confirme cette proposition ; elle ne publie aucune fiche.');confirmLabel.prepend(confirmed);
+      const propose=element('button','Enregistrer la proposition');propose.type='button';propose.disabled=true;
+      const status=element('p');status.setAttribute('role','status');
+      const history=element('div'),refreshHistory=element('button','Actualiser le journal'),prev=element('button','Page précédente'),next=element('button','Page suivante');
+      for(const b of [refreshHistory,prev,next])b.type='button';prev.disabled=next.disabled=true;
+      let busyCorrection=false,page=0,requestId=null,attempted=false;
+      const ready=()=>!busyCorrection&&!attempted&&confirmed.checked&&after.value.trim()&&reason.value.trim()&&after.value.trim()!==d.fields[field.value]&&(!source.value||(locator.value.trim()&&rationale.value.trim()))&&(field.value!=='dosage'||validBundle());
+      function sync(){propose.disabled=!ready();evidenceFields.disabled=attempted||!source.value;evidenceFields.hidden=!source.value;dosageFields.hidden=field.value!=='dosage';dosageFields.disabled=attempted||field.value!=='dosage';seconds.disabled=mode.value==='Répétitions';reps.disabled=mode.value==='Durée';}
+      function resetField(){before.textContent=d.fields[field.value]??'Champ absent';after.value=d.fields[field.value]??'';mode.value=d.structuredDosage?.dosageMode??'Répétitions';seconds.value=d.structuredDosage?.effortSeconds??'';reps.value=d.structuredDosage?.repetitions??'';confirmed.checked=false;requestId=null;attempted=false;sync();}
+      field.addEventListener('change',resetField);
+      for(const e of [after,reason,source,locator,rationale,relation,mode,seconds,reps])e.addEventListener('input',()=>{confirmed.checked=false;sync();});
+      confirmed.addEventListener('change',sync);resetField();
+      async function loadHistory(offset=0){
+       if(!active()||busyCorrection)return;
+       busyCorrection=true;sync();refreshHistory.disabled=prev.disabled=next.disabled=true;history.replaceChildren();
+       try{
+        const result=await client.terrainCorrection(account.id,'history',{version:a.version,reference:a.reference,offset});
+        if(!active())return;
+        if(result.state!=='ready'){history.append(element('p','Journal indisponible.'));return;}
+        page=offset;const items=result.history.items;
+        if(!items.length)history.append(element('p','Aucune proposition sur cette page.'));
+        for(const item of items){
+         const card=element('article');card.className='workspace-detail';
+         card.append(element('h5',fields[item.field]||item.field),element('p','Avant : '+(item.beforeValue??'Champ absent')),element('p','Après : '+item.afterValue),element('p','Justification : '+item.reason),element('p','État : '+({'approve-for-review':'Approuvée pour révision',reject:'Refusée'}[item.decision]||'En attente')));
+         if(item.field==='dosage')card.append(element('p','Paramètres avant : '+dosageText(item.beforeDosage)),element('p','Paramètres après : '+dosageText(item.afterDosage)));
+         for(const ev of item.evidence||[])card.append(element('p',ev.sourceId+' · '+ev.locator+' · '+ev.relation+' — '+ev.rationale));
+         if(item.decision)card.append(element('p','Motif de décision : '+item.decisionReason));
+         else{
+          const why=element('textarea');why.maxLength=1000;why.setAttribute('aria-label','Motif de décision');
+          const approve=element('button','Approuver pour révision'),reject=element('button','Refuser');approve.type=reject.type='button';
+          async function decide(decision){
+           if(!active()||busyCorrection||!why.value.trim()||!window.confirm(decision==='reject'?'Confirmer le refus ?':'Confirmer la révision, sans publication ?'))return;
+           busyCorrection=true;approve.disabled=reject.disabled=true;sync();
+           try{
+            const r=await client.terrainCorrection(account.id,'decide',{id:item.id,decision,reason:why.value.trim(),confirmed:true});
+            if(active())status.textContent=r.state==='ready'?'Décision enregistrée. Catalogue inchangé.':'Décision non confirmée. Vérifiez le journal et la version.';
+           }catch{if(active())status.textContent='Décision non confirmée. Consultez le journal.';}
+           finally{busyCorrection=false;if(active()){sync();void loadHistory(page);}}
+          }
+          approve.addEventListener('click',()=>void decide('approve-for-review'));reject.addEventListener('click',()=>void decide('reject'));
+          card.append(why,approve,reject);
+         }
+         history.append(card);
+        }
+        prev.disabled=page===0;next.disabled=items.length!==30;
+       }catch{if(active())history.append(element('p','Lecture du journal non confirmée.'));}
+       finally{busyCorrection=false;if(active()){refreshHistory.disabled=false;sync();}}
+      }
+      propose.addEventListener('click',async()=>{
+       if(!active()||!ready())return;
+       requestId=requestId||crypto.randomUUID();attempted=true;busyCorrection=true;sync();
+       const input={id:requestId,version:a.version,reference:a.reference,baseHash:d.baseHash,field:field.value,afterValue:after.value.trim(),reason:reason.value.trim(),evidence:source.value?[{sourceId:source.value,locator:locator.value.trim(),rationale:rationale.value.trim(),relation:relation.value}]:[],confirmed:true};
+       if(field.value==='dosage')input.afterDosage=bundle();
+       for(const e of [field,after,reason,source,locator,rationale,relation,confirmed,mode,seconds,reps])e.disabled=true;
+       try{
+        const r=await client.terrainCorrection(account.id,'propose',input);
+        if(active())status.textContent=r.state==='ready'?'Proposition enregistrée. Catalogue inchangé.':'Proposition non confirmée. Vérifiez le journal avant toute nouvelle proposition.';
+       }catch{if(active())status.textContent='Envoi non confirmé. Consultez le journal avant de recommencer.';}
+       finally{busyCorrection=false;if(active()){sync();void loadHistory(0);}}
+      });
+      refreshHistory.addEventListener('click',()=>void loadHistory(0));prev.addEventListener('click',()=>void loadHistory(Math.max(0,page-30)));next.addEventListener('click',()=>void loadHistory(page+30));
+      section.append(element('h4','Corrections pédagogiques'),element('p','Proposition pour une version future. Ne saisissez aucune information personnelle de pratiquant. Le dosage exige une proposition complète : texte et paramètres structurés.'),field,element('h5','Valeur actuelle'),before,element('h5','Valeur proposée'),after,dosageFields,element('h5','Justification'),reason,source,evidenceFields,confirmLabel,propose,status,element('h4','Journal des décisions'),refreshHistory,history,prev,next);
+      dossierResult.append(section);void loadHistory();
+     }
+     openDossier.addEventListener('click',()=>void inspect(versionInput.value.trim(),referenceInput.value.trim()));
+     dossierPanel.append(element('h4','Dossier pédagogique par exercice'),element('p','Consultez une fiche publiée, même sans retour terrain.'),versionLabel,referenceLabel,openDossier,dossierStatus,dossierResult);
+     async function load(page){
+      if(!live()||pending)return;pending=true;reload.disabled=previous.disabled=next.disabled=true;results.replaceChildren();notice.textContent='Chargement des retours…';
+      try{
+       const answer=await client.terrainAction(account.id,{offset:page});
+       if(!live())return;
+       if(answer.state!=='ready'){notice.textContent=answer.state==='rate-limited'?'Trop de demandes. Réessayez ultérieurement.':'Consultation indisponible.';return;}
+       offset=page;
+       const items=answer.review.items;
+       notice.textContent=items.length?items.length+' retour(s) sur cette page, signalements prioritaires en premier.':'Aucun retour sur cette page.';
+       for(const item of items){
+        const card=element('article');card.className='workspace-detail';
+        card.append(element('h4',show(item.reference)),element('p','Catalogue : '+show(item.version)),element('strong','Sécurité : '+show(item.safety)));
+        const dl=element('dl');
+        for(const [label,key] of [['Public','subgroup'],['Niveau','level'],['Pratiquants','participants'],['Réussites','successful'],['Séries','sets'],['Durée par série (s)','effortSeconds'],['Répétitions par série','repetitions'],['Qualité','quality'],['Difficulté','difficulty'],['Suggestion','suggestion']])dl.append(element('dt',label),element('dd',show(item[key])));
+        const open=element('button','Ouvrir le dossier pédagogique');open.type='button';open.addEventListener('click',()=>{void inspect(item.version,item.reference);dossierPanel.scrollIntoView({block:'start'});});card.append(dl,open);results.append(card);
+       }
+       previous.disabled=offset===0;next.disabled=items.length!==30;
+      }catch{if(live())notice.textContent='Impossible de confirmer la lecture des retours.';}
+      finally{pending=false;if(live())reload.disabled=false;}
+     }
+     reload.addEventListener('click',()=>void load(0));previous.addEventListener('click',()=>void load(Math.max(0,offset-30)));next.addEventListener('click',()=>void load(offset+30));
+     panel.append(element('h4','Observations terrain'),element('p','Les données détaillées des groupes de moins de cinq pratiquants sont masquées. Les signalements restent visibles. Aucune modification du catalogue depuis cette liste.'),reload,notice,results,previous,next,dossierPanel);
+     void load(0);
+     let reassessmentHold=null,onReassessmentHoldChange=()=>{};
+     function invalidateOlderHold(version,reference,revision){
+      if(reassessmentHold?.version===version&&reassessmentHold.reference===reference&&reassessmentHold.revision!==revision){reassessmentHold=null;onReassessmentHoldChange('Nouvelle révision de l’alerte : dossier précédent invalidé. Sélectionnez de nouveau l’alerte.');}
+     }
+     if(session?.terrainSafety===true){
+      const safetyPanel=element('section');safetyPanel.className='workspace-detail';protectSwipeEditor(safetyPanel);
+      const active=()=>live()&&safetyPanel.isConnected&&session?.terrainSafety===true;
+      const safetyStatus=element('p');safetyStatus.setAttribute('role','status');
+      const items=element('div');
+      const refresh=element('button','Actualiser les alertes'),prev=element('button','Alertes précédentes'),next=element('button','Alertes suivantes');
+      for(const b of [refresh,prev,next])b.type='button';
+      let page=0,more=false,loading=false;
+      const lock=()=>{refresh.disabled=loading;prev.disabled=loading||page===0;next.disabled=loading||!more;};
+      async function loadSafety(offset){
+       if(!active()||loading)return;
+       loading=true;lock();items.replaceChildren();safetyStatus.textContent='Chargement des alertes…';
+       try{
+        const r=await client.terrainSafety(account.id,'list',{offset});
+        if(!active())return;
+        if(r.state!=='ready'){more=false;safetyStatus.textContent='Registre de sécurité indisponible.';return;}
+        page=offset;more=r.safety.hasMore;
+        safetyStatus.textContent=r.safety.items.length?r.safety.items.length+' blocage(s) sur cette page.':'Aucun blocage sur cette page.';
+        for(const alert of r.safety.items){
+         invalidateOlderHold(alert.version,alert.reference,alert.revision);
+         const card=element('article');card.className='workspace-detail';
+         card.append(element('h5',alert.name),element('p',alert.reference+' · '+alert.version+' · Révision '+alert.revision),
+          element('strong',alert.state==='review-required'?'Revue de sécurité requise — publication bloquée':'Blocage maintenu après revue'));
+         const open=element('button','Consulter la fiche signalée');open.type='button';open.addEventListener('click',()=>{void inspect(alert.version,alert.reference);dossierPanel.scrollIntoView({block:'start'});});card.append(open);
+         if(alert.state==='hold-maintained')card.append(element('p','Justification : '+alert.reason));
+         else{
+          const reason=element('textarea');reason.maxLength=1000;reason.setAttribute('aria-label','Justification du maintien');reason.placeholder='Motif technique ou pédagogique, sans données personnelles';
+          const confirmed=element('input');confirmed.type='checkbox';
+          const label=element('label','Je confirme le maintien du blocage.');label.prepend(confirmed);
+          const maintain=element('button','Enregistrer le maintien');maintain.type='button';
+          const result=element('p');result.setAttribute('role','status');
+          let attempted=false;
+          function sync(){maintain.disabled=loading||attempted||!confirmed.checked||!reason.value.trim()||reason.value.trim().length>1000;}
+          reason.addEventListener('input',sync);confirmed.addEventListener('change',sync);sync();
+          maintain.addEventListener('click',async()=>{
+           if(!active()||loading||maintain.disabled)return;
+           if(!window.confirm('Confirmer le maintien de cette alerte ?'))return;
+           attempted=true;loading=true;lock();sync();reason.disabled=confirmed.disabled=true;
+           try{
+            const r=await client.terrainSafety(account.id,'maintain',{version:alert.version,reference:alert.reference,revision:alert.revision,reason:reason.value.trim(),confirmed:true});
+            if(!active())return;
+            result.textContent=r.state==='ready'?'Maintien enregistré. Le blocage reste actif.':'Décision non confirmée. Actualisez le registre avant toute nouvelle tentative.';
+           }catch{if(active())result.textContent='Décision non confirmée. Actualisez le registre.';}
+           finally{loading=false;if(active())lock();}
+          });
+          card.append(reason,label,maintain,result);
+         }
+         if(session?.terrainCorrections===true){
+          const choose=element('button','Préparer la réévaluation');choose.type='button';
+          choose.addEventListener('click',()=>{if(!active()||loading)return;reassessmentHold={version:alert.version,reference:alert.reference,revision:alert.revision};onReassessmentHoldChange();safetyStatus.textContent='Alerte sélectionnée : '+alert.reference+'. Sélectionnez les corrections approuvées puis simulez le catalogue.';});
+          const history=element('button','Historique des réévaluations');history.type='button';
+          const historyPanel=element('div'),historyStatus=element('p');historyStatus.setAttribute('role','status');
+          const historyPrev=element('button','Dossiers précédents'),historyNext=element('button','Dossiers suivants');
+          historyPrev.type=historyNext.type='button';historyPrev.hidden=historyNext.hidden=true;
+          let historyOffset=0,historyBusy=false;
+          async function readHistory(offset){
+           if(!active()||!card.isConnected||historyBusy)return;historyBusy=true;history.disabled=historyPrev.disabled=historyNext.disabled=true;historyPanel.replaceChildren();historyStatus.textContent='Lecture des dossiers…';
+           try{
+            const r=await client.terrainSafety(account.id,'history',{version:alert.version,reference:alert.reference,offset});
+            if(!active()||!card.isConnected)return;
+            if(r.state!=='ready'){historyStatus.textContent='Historique indisponible.';historyPrev.hidden=historyNext.hidden=true;return;}
+            invalidateOlderHold(alert.version,alert.reference,r.history.holdRevision);
+            historyOffset=offset;historyPrev.hidden=offset===0;historyNext.hidden=!r.history.hasMore;
+            historyStatus.textContent=r.history.items.length?r.history.items.length+' dossier(s) · Révision actuelle '+r.history.holdRevision:'Aucun dossier enregistré.';
+            for(const item of r.history.items){
+             const d=item.dossier,entry=element('article');entry.className='workspace-detail';
+             entry.append(element('strong',item.current?'Dossier lié à la révision actuelle':'Dossier historique / obsolète'),element('p','Révision '+item.revision+' · '+item.baseVersion+' → '+item.targetVersion),element('p','Empreinte : '+item.candidateHash),
+              element('p',d.state==='ready-for-independent-review'?'Revue indépendante requise':'Réévaluation incomplète'),element('p','Risques : '+d.risk),element('p','Adaptations : '+d.mitigation),element('p','Publics : '+d.audiences.join(', ')),element('p','Incertitude : '+d.uncertainty));
+             for(const [key,value] of Object.entries(d.technical))entry.append(element('p',key+' · '+value.state+' : '+value.rationale));
+             for(const source of d.evidence)entry.append(element('p',source.sourceId+' · '+source.audience+' · '+source.relation+' · '+source.reading+' — '+source.locator+' : '+source.finding+' ; limites : '+source.limitations));
+             entry.append(element('p','Points non résolus : '+(d.blockers.join(', ')||'Aucun déclaré')),element('p','Aucune autorisation de levée ni validation scientifique.'));
+             historyPanel.append(entry);
+            }
+           }catch{if(active()&&card.isConnected)historyStatus.textContent='Lecture non confirmée.';}
+           finally{historyBusy=false;if(active()&&card.isConnected)history.disabled=historyPrev.disabled=historyNext.disabled=false;}
+          }
+          history.addEventListener('click',()=>void readHistory(0));historyPrev.addEventListener('click',()=>void readHistory(Math.max(0,historyOffset-10)));historyNext.addEventListener('click',()=>void readHistory(historyOffset+10));
+          card.append(choose,history,historyStatus,historyPanel,historyPrev,historyNext);
+         }
+         items.append(card);
+        }
+       }catch{if(active()){more=false;safetyStatus.textContent='Lecture des alertes non confirmée.';}}
+       finally{loading=false;if(active()){lock();for(const e of items.querySelectorAll('textarea'))e.dispatchEvent(new Event('input'));}}
+      }
+      refresh.addEventListener('click',()=>void loadSafety(0));prev.addEventListener('click',()=>void loadSafety(Math.max(0,page-30)));next.addEventListener('click',()=>void loadSafety(page+30));
+      safetyPanel.append(element('h4','Alertes de sécurité'),element('p','Le registre conserve les blocages indépendamment des retours personnels. La levée reste verrouillée.'),refresh,safetyStatus,items,prev,next);
+      panel.append(safetyPanel);lock();
+     }
+     if(session?.terrainCorrections===true){
+      const simulation=element('section');simulation.className='workspace-detail';protectSwipeEditor(simulation);
+      const active=()=>live()&&simulation.isConnected&&session?.terrainCorrections===true;
+      const selection=new Map();
+      const state=element('p'),selectionStatus=element('p'),status=element('p');status.setAttribute('role','status');
+      const listApproved=element('div'),previewResult=element('div'),holdStatus=element('p');
+      const refresh=element('button','Actualiser les corrections approuvées'),prev=element('button','Page précédente'),next=element('button','Page suivante'),clear=element('button','Vider la sélection');
+      const target=element('input');target.maxLength=80;target.autocomplete='off';
+      const targetLabel=element('label','Nom de la version candidate');targetLabel.append(target);
+      const run=element('button','Simuler sans publier');
+      for(const b of [refresh,prev,next,clear,run])b.type='button';
+      let base=null,offset=0,hasMore=false,loading=false;
+      const controls=new Map();
+      const fieldLabels={executionDescription:'Exécution',safety:'Point de sécurité',dosage:'Dosage',successCriteria:'Critère de réussite',easier:'Variante plus facile',harder:'Variante plus difficile',accessibility:'Accessibilité',restrictions:'Restrictions',objective:'Objectif'};
+      const formatDosage=v=>v?v.dosageMode+' · '+(v.effortSeconds===null?'—':v.effortSeconds+' s')+' · '+(v.repetitions===null?'—':v.repetitions+' répétitions'):'Non renseigné';
+      let previewGeneration=0;
+      function invalidate(){previewGeneration++;previewResult.replaceChildren();status.textContent='';}
+      onReassessmentHoldChange=(message)=>{invalidate();holdStatus.textContent=message||(reassessmentHold?'Alerte sélectionnée : '+reassessmentHold.reference+' · '+reassessmentHold.version+' · Révision '+reassessmentHold.revision:'Aucune alerte sélectionnée.');};onReassessmentHoldChange();
+      function sync(){
+       selectionStatus.textContent=selection.size+' correction(s) sélectionnée(s) — maximum 100.';
+       refresh.disabled=loading;prev.disabled=loading||!base||offset===0;next.disabled=loading||!base||!hasMore;clear.disabled=loading||selection.size===0;
+       target.disabled=loading;
+       run.disabled=loading||!base||!selection.size||!/^[A-Za-z0-9_.-]{1,80}$/.test(target.value.trim())||target.value.trim()===base?.baseVersion||/^recette[-_]/i.test(target.value.trim());
+       for(const [id,check] of controls){check.checked=selection.has(id);check.disabled=loading||(!check.checked&&selection.size>=100);}
+      }
+      async function loadApproved(page,reset=false){
+       if(!active()||loading)return;
+       loading=true;invalidate();sync();listApproved.replaceChildren();controls.clear();
+       if(reset){base=null;selection.clear();}
+       state.textContent='Chargement des propositions approuvées…';
+       try{
+        const r=await client.terrainCorrection(account.id,'approved',{offset:page});
+        if(!active())return;
+        if(r.state!=='ready'){base=null;selection.clear();state.textContent='Liste indisponible.';return;}
+        const a=r.approved;
+        if(base&&(a.baseVersion!==base.baseVersion||a.generation!==base.generation)){
+         base=null;selection.clear();state.textContent='Le catalogue actif a changé. Actualisez la liste.';return;
+        }
+        offset=page;hasMore=a.hasMore;
+        if(a.baseVersion===null){base=null;selection.clear();state.textContent='Aucun catalogue Taïso publié et journalisé.';return;}
+        base={baseVersion:a.baseVersion,generation:a.generation,count:a.count};
+        state.textContent='Version active : '+base.baseVersion+' · '+base.count+' exercices';
+        if(!a.items.length)listApproved.append(element('p','Aucune correction approuvée sur cette page.'));
+        for(const item of a.items){
+         const card=element('article');card.className='workspace-detail';
+         card.append(element('h5',item.name+' · '+(fieldLabels[item.field]||item.field)),element('p',item.reference),element('p','Avant : '+(item.beforeValue??'Champ absent')),element('p','Après : '+item.afterValue),element('p','Justification : '+item.reason),element('p','Décision : '+item.decisionReason));
+         if(item.field==='dosage')card.append(element('p','Paramètres avant : '+formatDosage(item.beforeDosage)),element('p','Paramètres après : '+formatDosage(item.afterDosage)));
+         if(item.field==='dosage'&&(!item.beforeDosage||!item.afterDosage)){
+          card.append(element('p','Ancienne proposition textuelle : nouvelle proposition complète nécessaire.'));
+         }else{
+          const check=element('input');check.type='checkbox';const label=element('label','Inclure cette correction dans la simulation');label.prepend(check);controls.set(item.id,check);
+          check.addEventListener('change',()=>{if(!active()||loading)return;if(check.checked&&selection.size<100)selection.set(item.id,item);else selection.delete(item.id);invalidate();sync();});
+          card.append(label);
+         }
+         listApproved.append(card);
+        }
+       }catch{if(active()){base=null;selection.clear();state.textContent='Lecture des propositions non confirmée.';}}
+       finally{loading=false;if(active())sync();}
+      }
+      refresh.addEventListener('click',()=>void loadApproved(0,true));prev.addEventListener('click',()=>void loadApproved(Math.max(0,offset-30)));next.addEventListener('click',()=>void loadApproved(offset+30));
+      clear.addEventListener('click',()=>{if(!active()||loading)return;selection.clear();invalidate();sync();});
+      target.addEventListener('input',()=>{invalidate();sync();});
+      run.addEventListener('click',async()=>{
+       if(!active()||run.disabled||loading||!base)return;
+       const input={baseVersion:base.baseVersion,expectedGeneration:base.generation,targetVersion:target.value.trim(),proposalIds:[...selection.keys()].sort()};
+       loading=true;invalidate();const requestedGeneration=previewGeneration;sync();status.textContent='Contrôle du catalogue complet…';
+       try{
+        const r=await client.terrainCorrection(account.id,'preview',input);
+        if(!active()||requestedGeneration!==previewGeneration)return;
+        if(r.state!=='ready'){status.textContent='Simulation refusée ou indisponible. Vérifiez la version active, les conflits et la conformité de toutes les fiches.';return;}
+        const p=r.preview,modified=new Set(p.changes.map(c=>c.reference)).size;
+        status.textContent='Contrôle structurel réussi. Aucune publication.';
+        previewResult.append(element('h5','Version candidate : '+p.targetVersion),element('p','Catalogue complet : '+p.count+' exercices · '+modified+' concernés par les corrections · '+(p.count-modified)+' inchangés.'),element('p','Empreinte SHA-256 : '+p.hash));
+        for(const c of p.changes){const card=element('article');card.className='workspace-detail';card.append(element('strong',c.reference+' · '+(fieldLabels[c.field]||c.field)),element('p','Avant : '+(c.beforeValue??'Champ absent')),element('p','Après : '+c.afterValue));if(c.field==='dosage')card.append(element('p','Paramètres avant : '+formatDosage(c.beforeDosage)),element('p','Paramètres après : '+formatDosage(c.afterDosage)));previewResult.append(card);}
+        previewResult.append(element('p','Simulation en lecture seule. La conformité structurelle ne constitue pas une validation scientifique.'));
+        if(p.safetyHold){
+         previewResult.append(element('p','Publication bloquée : un signalement d’interruption concerne un exercice conservé dans le catalogue. Une revue de sécurité distincte est nécessaire.'));
+         const hold=reassessmentHold?{...reassessmentHold}:null;
+         const safetyFields=new Set(['executionDescription','safety','dosage','easier','harder','accessibility','restrictions','successCriteria']);
+         if(hold&&p.changes.some(c=>c.reference===hold.reference&&safetyFields.has(c.field))&&session?.terrainSafety===true){
+          const reviewPanel=element('section');reviewPanel.className='workspace-detail';protectSwipeEditor(reviewPanel);
+          const isCurrent=()=>active()&&reviewPanel.isConnected&&session?.terrainSafety===true;
+          const allControls=[],evidenceRows=[];
+          function field(parent,label,{options,max=1000}={}){
+           const control=element(options?'select':'textarea');control.setAttribute('aria-label',label);
+           if(options){const placeholder=element('option','Choisir');placeholder.value='';control.append(placeholder);for(const [v,t] of options){const o=element('option',t);o.value=v;control.append(o);}}
+           else control.maxLength=max;
+           const wrapper=element('label',label);wrapper.append(control);parent.append(wrapper);allControls.push(control);return control;
+          }
+          reviewPanel.append(element('h5','Dossier de réévaluation de sécurité'),element('p',hold.reference+' · '+hold.version+' · Révision '+hold.revision),element('p','Candidat : '+p.targetVersion+' · '+p.hash),element('p','Saisissez uniquement des éléments techniques et scientifiques, sans données personnelles. Le dossier ne lève aucun blocage.'));
+          const audienceChecks=[];
+          for(const group of ['Gym douce','Training']){const c=element('input');c.type='checkbox';const label=element('label','Public évalué : '+group);label.prepend(c);reviewPanel.append(label);audienceChecks.push([group,c]);allControls.push(c);}
+          const risk=field(reviewPanel,'Analyse des risques'),mitigation=field(reviewPanel,'Mesures correctives'),uncertainty=field(reviewPanel,'Incertitudes restantes');
+          const technical={};
+          for(const [key,label] of [['execution','Exécution'],['dosage','Dosage'],['progression','Progressivité'],['accessibility','Accessibilité'],['stopCriteria','Critères d’arrêt']]){
+           const block=element('div');block.append(element('strong',label));reviewPanel.append(block);
+           technical[key]={state:field(block,label+' — état',{options:[['reviewed','Examiné'],['unresolved','Non résolu']]}),rationale:field(block,label+' — justification')};
+          }
+          const evidenceContainer=element('div'),addEvidence=element('button','Ajouter une référence scientifique');addEvidence.type='button';
+          reviewPanel.append(element('h6','Preuves examinées'),element('p','Utilisez les identifiants du registre affichés dans les dossiers pédagogiques. La relation et la lecture intégrale restent des déclarations à vérifier.'),evidenceContainer,addEvidence);
+          function appendEvidence(){
+           if(evidenceRows.length>=12)return;
+           const block=element('article');block.className='workspace-detail';evidenceContainer.append(block);
+           const row={sourceId:field(block,'Identifiant de source',{max:80}),audience:field(block,'Public de la preuve',{options:[['Gym douce','Gym douce'],['Training','Training']]}),locator:field(block,'Passage ou localisation',{max:250}),finding:field(block,'Résultat examiné'),limitations:field(block,'Limites de la preuve'),relation:field(block,'Relation avec l’exercice',{options:[['direct','Directe'],['indirect','Indirecte'],['contradictory','Contradictoire'],['not-applicable','Non applicable']]}),reading:field(block,'Lecture effectuée',{options:[['full-text','Texte intégral'],['summary-only','Résumé uniquement']]})};
+           const remove=element('button','Retirer cette référence');remove.type='button';
+           remove.addEventListener('click',()=>{if(attempted||!isCurrent()||evidenceRows.length<=1)return;evidenceRows.splice(evidenceRows.indexOf(row),1);block.remove();addEvidence.disabled=false;syncReview();});
+           block.append(remove);evidenceRows.push(row);allControls.push(remove);addEvidence.disabled=evidenceRows.length>=12;syncReview();
+          }
+          const confirm=element('input');confirm.type='checkbox';const label=element('label','Je confirme cette réévaluation, sans autorisation de levée ni publication.');label.prepend(confirm);
+          const save=element('button','Enregistrer la réévaluation');save.type='button';const result=element('p');result.setAttribute('role','status');
+          let attempted=false;
+          const complete=controls=>Object.values(controls).every(c=>c.value.trim());
+          function syncReview(){save.disabled=attempted||!confirm.checked||!audienceChecks.some(([,c])=>c.checked)||![risk,mitigation,uncertainty].every(c=>c.value.trim())||!Object.values(technical).every(complete)||!evidenceRows.length||!evidenceRows.every(complete);}
+          reviewPanel.addEventListener('input',syncReview);reviewPanel.addEventListener('change',syncReview);
+          addEvidence.addEventListener('click',()=>{if(!attempted&&isCurrent())appendEvidence();});
+          save.addEventListener('click',async()=>{
+           if(!isCurrent()||save.disabled||loading)return;
+           const values=object=>Object.fromEntries(Object.entries(object).map(([k,c])=>[k,c.value.trim()]));
+           const review={holdRevision:hold.revision,candidateHash:p.hash,audiences:audienceChecks.filter(([,c])=>c.checked).map(([g])=>g),risk:risk.value.trim(),mitigation:mitigation.value.trim(),technical:Object.fromEntries(Object.entries(technical).map(([k,v])=>[k,values(v)])),evidence:evidenceRows.map(values),uncertainty:uncertainty.value.trim(),confirmed:true};
+           attempted=true;loading=true;sync();syncReview();for(const control of [...allControls,confirm,addEvidence])control.disabled=true;
+           try{
+            const r=await client.terrainSafety(account.id,'reassess',{id:crypto.randomUUID(),version:hold.version,reference:hold.reference,selection:input,review});
+            if(!isCurrent())return;
+            if(r.state!=='ready'){result.textContent='Réévaluation non confirmée. Vérifiez la révision, le candidat, les publics et les références avant une nouvelle simulation.';return;}
+            result.textContent='Réévaluation enregistrée. Blocage maintenu.';
+            reviewPanel.append(element('p',r.reassessment.state==='ready-for-independent-review'?'Admissible à une revue indépendante.':'Dossier incomplet : '+r.reassessment.blockers.join(', ')),element('p','Consultez l’historique dans le registre des alertes.'));
+           }catch{if(isCurrent())result.textContent='Enregistrement non confirmé. Consultez l’historique avant de recommencer.';}
+           finally{loading=false;if(active())sync();}
+          });
+          reviewPanel.append(label,save,result);previewResult.append(reviewPanel);appendEvidence();
+         }else previewResult.append(element('p','Sélectionnez une alerte dans le registre, puis simulez une correction de sécurité de cette fiche pour préparer sa réévaluation.'));
+        }else if(session?.terrainPublication!==true||p.publicationAuthorized!==true){
+         previewResult.append(element('p','Publication verrouillée : aucune autorisation serveur correspondant à cette simulation.'));
+        }else{
+         const final=element('section');final.className='workspace-detail';
+         const versionConfirm=element('input');versionConfirm.maxLength=80;versionConfirm.autocomplete='off';
+         const typedLabel=element('label','Saisir exactement la version candidate pour confirmer');typedLabel.append(versionConfirm);
+         const reviewed=element('input');reviewed.type='checkbox';
+         const reviewedLabel=element('label','Je confirme avoir examiné les corrections, leurs limites et leurs implications de sécurité.');reviewedLabel.prepend(reviewed);
+         const consent=element('input');consent.type='checkbox';
+         const consentLabel=element('label','Je confirme l’activation de cette version officielle pour les utilisateurs.');consentLabel.prepend(consent);
+         const publish=element('button','Publier la version corrigée');publish.type='button';publish.disabled=true;
+         const message=element('p');message.setAttribute('role','status');
+         let attempted=false;
+         const authorized=()=>active()&&final.isConnected&&session?.terrainPublication===true;
+         function checkPublication(){publish.disabled=!authorized()||loading||attempted||versionConfirm.value!==p.targetVersion||!reviewed.checked||!consent.checked;}
+         for(const control of [versionConfirm,reviewed,consent])control.addEventListener('input',checkPublication);
+         publish.addEventListener('click',async()=>{
+          if(publish.disabled||!authorized()||loading||attempted)return;
+          if(!window.confirm('Confirmer la publication de '+p.targetVersion+' ('+p.count+' exercices) ?'))return;
+          attempted=true;loading=true;sync();checkPublication();
+          for(const control of [versionConfirm,reviewed,consent])control.disabled=true;
+          message.textContent='Contrôle et transaction de publication…';
+          try{
+           const result=await client.terrainCorrection(account.id,'publish',{...input,expectedHash:p.hash,confirmed:true,confirmationVersion:versionConfirm.value,reviewConfirmed:true});
+           if(!authorized())return;
+           if(result.state!=='ready'){message.textContent='Publication non confirmée. Vérifiez le catalogue actif et le journal avant toute nouvelle tentative.';return;}
+           const receipt=result.publication;
+           message.textContent='Publication confirmée : '+receipt.version+' · '+receipt.count+' exercices · génération '+receipt.generation+'.';
+           final.append(element('p','Ancienne version conservée : '+receipt.previousVersion),element('p','Empreinte : '+receipt.hash));
+           base=null;selection.clear();state.textContent='Catalogue publié. Actualisez la liste des corrections.';
+          }catch{if(authorized())message.textContent='Résultat non confirmé. Consultez le catalogue actif et le journal avant de recommencer.';}
+          finally{loading=false;if(active()){sync();checkPublication();}}
+         });
+         final.append(element('h5','Confirmation finale de publication'),element('p','Le serveur vérifiera à nouveau la version active, la génération, les corrections approuvées et l’empreinte. Une autorisation exacte indépendante est nécessaire.'),typedLabel,reviewedLabel,consentLabel,publish,message);
+         previewResult.append(final);
+        }
+       }catch{if(active()&&requestedGeneration===previewGeneration)status.textContent='Simulation non confirmée.';}
+       finally{loading=false;if(active())sync();}
+      });
+      simulation.append(element('h4','Préparer une version corrigée'),element('p','Sélectionnez les propositions approuvées sur la version active. Cette opération ne crée aucune version.'),holdStatus,refresh,state,listApproved,prev,next,selectionStatus,clear,targetLabel,run,status,previewResult);
+      panel.append(simulation);sync();
+     }
+    }
     if(key==='tests'){
      list.replaceWith(testCenterPanel(detail));detail.querySelector('p')?.replaceWith(element('p','Centre de recette isolée. Les tests techniques ne constituent pas une validation pédagogique.'));
     }

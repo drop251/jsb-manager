@@ -3,6 +3,19 @@ const {authorize}=require('../../core/platform-permissions.cjs');
 const {analyzeCatalogueImport}=require('../../core/catalogue-import.cjs');
 const fail=status=>({ok:false,status});
 const versionPattern=/^[A-Za-z0-9_.-]{1,80}$/;
+// Internal transaction helper: caller MUST hold the discipline publication lock,
+// validate canonical data and recheck administrative session and base generation.
+async function insertCatalogueRelease(client,{discipline,version,exercises,expectedHash,previous,actorId}){
+   const release=await client.query("INSERT INTO jsb_catalogue.releases(discipline,version,source_hash,published_at) VALUES ($1,$2,$3,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) ON CONFLICT DO NOTHING RETURNING published_at",[discipline,version,expectedHash]);
+   if(release.rowCount!==1)return null;
+   // One bounded parameterized insert, no interpolation of file contents.
+   await client.query(`INSERT INTO jsb_catalogue.exercises(discipline,version,reference,name,family,pedagogical_details)
+   SELECT $1,$2,x.reference,x.name,x.family,x.details
+   FROM jsonb_to_recordset($3::jsonb) AS x(reference text,name text,family text,details jsonb)`,[discipline,version,JSON.stringify(exercises)]);
+   await client.query('INSERT INTO jsb_catalogue.current_release(discipline,version) VALUES ($1,$2) ON CONFLICT (discipline) DO UPDATE SET version=EXCLUDED.version,generation=jsb_catalogue.current_release.generation+1',[discipline,version]);
+   await client.query('INSERT INTO jsb_catalogue.publications(discipline,version,previous_version,actor_id,published_at,exercise_count) VALUES ($1,$2,$3,$4,$5,$6)',[discipline,version,previous,actorId,release.rows[0].published_at,exercises.length]);
+ return {discipline,version,previousVersion:previous,hash:expectedHash,count:exercises.length};
+}
 function createCataloguePublisher(pool){
  if(typeof pool?.connect!=='function')throw TypeError('Pool requis');
  // Trusted internal call only; sessionHash is derived server-side from the
@@ -33,20 +46,14 @@ function createCataloguePublisher(pool){
    const current=await client.query('SELECT version,generation::text AS generation FROM jsb_catalogue.current_release WHERE discipline=$1',[discipline]);
    const previous=current.rows[0]?.version??null;
    if(previous!==expectedPreviousVersion||(expectedGeneration!==undefined&&(current.rows[0]?.generation??'0')!==expectedGeneration)){await client.query('ROLLBACK');return fail(409);}
-   const release=await client.query("INSERT INTO jsb_catalogue.releases(discipline,version,source_hash,published_at) VALUES ($1,$2,$3,floor(extract(epoch FROM clock_timestamp())*1000)::bigint) ON CONFLICT DO NOTHING RETURNING published_at",[discipline,version,expectedHash]);
-   if(release.rowCount!==1){await client.query('ROLLBACK');return fail(409);}
-   // One bounded parameterized insert, no interpolation of file contents.
-   await client.query(`INSERT INTO jsb_catalogue.exercises(discipline,version,reference,name,family,pedagogical_details)
-   SELECT $1,$2,x.reference,x.name,x.family,x.details
-   FROM jsonb_to_recordset($3::jsonb) AS x(reference text,name text,family text,details jsonb)`,[discipline,version,JSON.stringify(exercises)]);
-   await client.query('INSERT INTO jsb_catalogue.current_release(discipline,version) VALUES ($1,$2) ON CONFLICT (discipline) DO UPDATE SET version=EXCLUDED.version,generation=jsb_catalogue.current_release.generation+1',[discipline,version]);
-   await client.query('INSERT INTO jsb_catalogue.publications(discipline,version,previous_version,actor_id,published_at,exercise_count) VALUES ($1,$2,$3,$4,$5,$6)',[discipline,version,previous,actor.id,release.rows[0].published_at,exercises.length]);
+   const published=await insertCatalogueRelease(client,{discipline,version,exercises,expectedHash,previous,actorId:actor.id});
+   if(!published){await client.query('ROLLBACK');return fail(409);}
    const alive=await client.query("SELECT 1 FROM jsb_auth.sessions WHERE hash=$1 AND expires_at>floor(extract(epoch FROM clock_timestamp())*1000)::bigint",[sessionHash]);
    if(alive.rowCount!==1){await client.query('ROLLBACK');return fail(401);}
    await client.query('COMMIT');
-   return {ok:true,status:200,publication:{discipline,version,previousVersion:previous,hash:expectedHash,count:exercises.length}};
+   return {ok:true,status:200,publication:published};
   }catch(e){try{await client.query('ROLLBACK');}catch{}throw e;}finally{client.release();}
  }
  return Object.freeze({publish});
 }
-module.exports=Object.freeze({createCataloguePublisher});
+module.exports=Object.freeze({createCataloguePublisher,insertCatalogueRelease});
