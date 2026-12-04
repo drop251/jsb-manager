@@ -108,7 +108,7 @@ for(const [engine,launcher] of [['Chromium',chromium],['WebKit',webkit]])test('S
   await terrain.waitFor({state:'visible',timeout:20000});
   const reference=await terrain.getByLabel('Exercice réellement effectué').locator('option').nth(1).getAttribute('value');
   await terrain.getByLabel('Exercice réellement effectué').selectOption(reference);
-  for(const [label,value] of [['Public Taïso','training'],['Niveau du groupe','intermediate'],['Qualité d’exécution','acceptable'],['Difficulté','adapted'],['Sécurité','adaptation-needed'],['Correction suggérée','safety']])await terrain.getByLabel(label,{exact:true}).selectOption(value);
+  for(const [label,value] of [['Public Taïso','training'],['Niveau du groupe','intermediate'],['Qualité d’exécution','acceptable'],['Difficulté','adapted'],['Exercice globalement adapté à ce public ?','partial'],['Sécurité','adaptation-needed'],['Correction suggérée','safety']])await terrain.getByLabel(label,{exact:true}).selectOption(value);
   for(const [label,value] of [['Nombre de pratiquants','20'],['Réussites observées (facultatif)','16'],['Séries effectivement réalisées','3'],['Répétitions par série (si applicable)','8']])await terrain.getByLabel(label,{exact:true}).fill(value);
   await terrain.getByRole('button',{name:'Vérifier le retour'}).click();
   const send=terrain.getByRole('button',{name:'Transmettre à JSB Admin'});
@@ -118,11 +118,12 @@ for(const [engine,launcher] of [['Chromium',chromium],['WebKit',webkit]])test('S
   const request=page.waitForRequest(r=>r.url().endsWith('/api/terrain/submit')&&r.method()==='POST');
   await send.click();
   const payload=(await request).postDataJSON();assert.equal(payload.expectedAccount,coach);
-  assert.deepEqual(Object.keys(payload.report).sort(),['contract','confirmed','submissionId','discipline','version','reference','group','level','participants','successful','sets','effortSeconds','repetitions','quality','difficulty','safety','suggestion'].sort());
+  assert.deepEqual(Object.keys(payload.report).sort(),['contract','confirmed','submissionId','discipline','version','reference','group','level','participants','successful','sets','effortSeconds','repetitions','quality','difficulty','suitability','safety','suggestion'].sort());
+  assert.equal(payload.report.suitability,'partial');
   assert.equal(JSON.stringify(payload).includes(privateTitle),false);
   await wait(terrain.getByRole('status'),'Retour transmis et confirmé');
-  const stored=(await pool.query('SELECT reference,participants,successful FROM jsb_terrain.reports WHERE owner_id=$1',[coach])).rows;
-  assert.deepEqual(stored,[{reference,participants:20,successful:16}]);
+  const stored=(await pool.query('SELECT reference,participants,successful,suitability FROM jsb_terrain.reports WHERE owner_id=$1',[coach])).rows;
+  assert.deepEqual(stored,[{reference,participants:20,successful:16,suitability:'partial'}]);
   await dashboard.goto(adminOrigin+'/');await signIn(dashboard,adminEmail,codeForStep(secret,Math.floor(Date.now()/30000)));
   await nav(dashboard,'terrain');
   await dashboard.getByRole('button',{name:'Ouvrir le dossier pédagogique'}).waitFor({state:'visible',timeout:20000});
