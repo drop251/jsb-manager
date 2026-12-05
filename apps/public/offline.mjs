@@ -182,3 +182,16 @@ window.addEventListener('pagehide',clear);
 
 const attendanceClient=location.protocol==='https:'&&navigator.locks?createAuthClient({origin:location.origin,fetchImpl:fetch.bind(window),locks:navigator.locks,allowedRoles:['coach','individual']}):null;
 mountAttendance(document.querySelector('#attendance-offline'),{client:attendanceClient});
+const readerTabs=[['reader-taiso','reader-taiso-panel'],['reader-presences','reader-presences-panel']];
+for(const [id] of readerTabs)document.getElementById(id).addEventListener('click',()=>{
+ for(const [button,panel] of readerTabs){
+  document.getElementById(button).setAttribute('aria-pressed',String(button===id));
+  document.getElementById(panel).hidden=button!==id;
+ }
+});
+function updateReaderNetwork(){
+ document.getElementById('offline-network').textContent=navigator.onLine?'Réseau signalé disponible · session à confirmer en ligne.':'Hors connexion · seules les copies locales préparées sont disponibles.';
+}
+window.addEventListener('online',updateReaderNetwork);
+window.addEventListener('offline',updateReaderNetwork);
+updateReaderNetwork();
