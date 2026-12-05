@@ -2,6 +2,7 @@ import {mountTerrainFeedback} from './terrain-feedback.mjs';
 import {createOfflineTemplate,parseNewDraftPatch} from './taiso-offline-create.mjs';
 import {legalView} from '../shared/legal-ui.mjs';
 import {mountAttendance} from './attendance-ui.mjs';
+import {hasAttendanceVault} from './attendance-vault.mjs';
 import {hasVault,createVault,openVault,vaultPatch} from './offline-vault.mjs';
 import '../shared/edge-swipe.js';
 import {createAuthClient} from '../shared/auth-client.mjs';
@@ -192,7 +193,7 @@ function setWorkspaceView(...nodes){
  stopSwipe();workspace.replaceChildren(...nodes);
  const nav=workspace.querySelector('.jsb-nav');
  const current=nav?.querySelector('[aria-current="page"]')?.dataset.navPage;
- const titles={home:'JSB Manager',judo:'Judo',taiso:'Taïso',club:'Présences',personal:'Suivi personnel',settings:'Réglages'};
+ const titles={home:'JSB Manager',judo:'Judo',taiso:'Taïso',club:'Gestion du club',personal:'Suivi personnel',settings:'Réglages'};
  document.querySelector('#shell-title').textContent=titles[current]||'JSB Manager';
  document.querySelector('#shell-subtitle').textContent='Judo Sans Barrière · Préproduction';
  shellBack.hidden=!current||current==='home';
@@ -300,7 +301,7 @@ function renderWorkspace(){
    else if(section==='version')nodes.push(versionSettings());
    else if(section==='general'){const panel=element('section');panel.append(element('p','Application V36 · préproduction privée.'),element('p','Interface à échelle fixe, navigation tactile et réglages d’affichage propres à cet appareil.'));nodes.push(panel);}
    else if(section==='application'){const panel=element('section');panel.append(element('p',"Les préférences de séance se règlent dans chaque discipline. Les fonctions métier disponibles dépendent du référentiel publié."));nodes.push(panel);}
-   else if(section==='offline'){const panel=element('section'),link=element('a','Ouvrir le lecteur hors connexion');link.href='/public/offline.html';panel.append(element('p',hasVault()?'Un coffre chiffré est présent sur cet appareil.':'Aucun coffre chiffré enregistré.'),element('p','Pour préparer une séance hors ligne, utilisez la commande de la séance Taïso enregistrée. Le lecteur ne valide pas les droits de session.'),link);nodes.push(panel);}
+   else if(section==='offline'){const panel=element('section'),link=element('a','Ouvrir le lecteur hors connexion');link.href='/public/offline.html';link.className='offline-reader-link';panel.append(element('h3','Séances Taïso'),element('p',hasVault()?'Coffre Taïso présent sur cet appareil.':'Aucun coffre Taïso préparé.'),element('h3','Présences'),element('p',hasAttendanceVault()?'Coffre Présences présent sur cet appareil.':'Aucun coffre Présences préparé.'),element('p','Préparez chaque coffre depuis son espace. Le lecteur local ne valide pas les droits de session.'),link);nodes.push(panel);}
    else if(section==='legal'){const panel=legalView({client,account,admin:false,live:()=>!busy&&workspaceIdentity===identity});nodes.push(panel);}
    setWorkspaceView(...nodes);
   }
@@ -352,10 +353,11 @@ function renderWorkspace(){
     const back=element('button','Retour à l’accueil');back.type='button';back.id='workspace-back';back.className='workspace-return';back.prepend(navIcon('retour'));back.addEventListener('click',()=>home(true));detail.append(back);
     setWorkspaceView(navigation(key),detail);window.scrollTo(0,0);h.focus({preventScroll:true});
     if(key==='club'&&account.role==='coach'){
+     list.remove();
      const section=element('section');section.className='workspace-detail';section.setAttribute('aria-label','Présences');protectSwipeEditor(section);
      section.append(element('h3','Présences'),element('p','Registre privé du compte Coach. Préproduction : utilisez uniquement des données fictives.'));
-     detail.insertBefore(section,list);
-     const offline=element('a','Ouvrir le lecteur hors connexion');offline.href='/public/offline.html';section.append(offline);
+     detail.insertBefore(section,back);
+     const offline=element('a','Ouvrir le lecteur hors connexion');offline.href='/public/offline.html';offline.className='offline-reader-link';section.append(offline);
      mountAttendance(section,{client,account,live:()=>!busy&&workspaceIdentity===identity&&section.isConnected,prepareOffline:ensureOfflineReader});
     }
     if(key==='judo'||key==='taiso'){
