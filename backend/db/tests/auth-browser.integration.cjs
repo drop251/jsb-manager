@@ -637,8 +637,9 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
     page.once('dialog',dialog=>dialog.accept());
     await page.locator('#workspace-back').click();
     await page.locator('[data-workspace-page="club"]').click();
-    assert.match(await page.locator('#workspace').textContent(),/Licenciés/);
+    assert.equal(await page.locator('#shell-title').textContent(),'Gestion du club');
     const presence=page.getByRole('region',{name:'Présences',exact:true});
+    assert.equal(await page.locator('#workspace > .workspace-detail > ul').count(),0);
     const group='1'.repeat(32),member='2'.repeat(32),slot='3'.repeat(32),attendanceDate='2026-11-27';
     const emptyRegister={groups:[{id:group,name:'Groupe recette'}],members:[{id:member,name:'Licencié recette',groupId:group,active:true}],slots:[{id:slot,groupId:group,label:'18h'}],calls:[]};
     // A real server register, seeded with synthetic data only. Clear between engines.
@@ -646,7 +647,12 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
     await pool.query('INSERT INTO jsb_private.attendance_registers(owner_id,revision,snapshot,updated_at) VALUES($1,1,$2,$3)',[ids.coach,JSON.stringify(emptyRegister),Date.now()]);
     await presence.getByRole('button',{name:'Ouvrir le registre en ligne'}).click();
     await presence.getByText('Révision 1 · aucune modification en attente',{exact:true}).waitFor();
+    await presence.getByRole('button',{name:'Bilans',exact:true}).click();
+    await presence.getByText('Aucune présence enregistrée. Les compteurs ci-dessous sont à zéro.',{exact:true}).waitFor();
+    await presence.getByRole('button',{name:'Appel',exact:true}).click();
+    assert.equal(await presence.locator('.attendance-vault-tools').evaluate(el=>el.open),false);
     await captureManagerPage(page,name,'presences');
+    await presence.locator('.attendance-vault-tools > summary').click();
     const presencePhrase='Phrase de recette Présences seulement';
     await presence.getByLabel('Phrase secrète du coffre Présences').fill(presencePhrase);
     await presence.getByRole('button',{name:'Préparer les présences hors connexion'}).click();
@@ -688,6 +694,7 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
     await localPresence.getByRole('status').filter({hasText:'Synchronisation confirmée · révision 5'}).waitFor();
     const mergedAttendance=(await pool.query('SELECT revision,snapshot FROM jsb_private.attendance_registers WHERE owner_id=$1',[ids.coach])).rows[0];
     assert.equal(mergedAttendance.revision,5);assert.deepEqual(mergedAttendance.snapshot.calls.map(c=>[c.date,c.marks[0].status]),[[attendanceDate,'excused'],[anotherDay,'absent']]);
+    if(!await localPresence.locator('.attendance-vault-tools').evaluate(el=>el.open))await localPresence.locator('.attendance-vault-tools > summary').click();
     page.once('dialog',dialog=>dialog.accept());
     await localPresence.getByRole('button',{name:'Effacer la copie locale'}).click();
     await localPresence.getByRole('status').filter({hasText:'Copie locale effacée'}).waitFor();
