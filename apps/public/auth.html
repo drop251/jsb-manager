@@ -322,6 +322,18 @@ body:has(main.has-session)>header{padding-top:calc(6px + env(safe-area-inset-top
 #taiso-candidate-result{scroll-margin-top:calc(138px + env(safe-area-inset-top,0px))}
 @media(max-width:350px){.taiso-history-filters,.taiso-history-actions{grid-template-columns:1fr}}
 :root[data-texte-grand] .taiso-history-filters,:root[data-texte-grand] .taiso-history-actions{grid-template-columns:1fr}
+
+/* Recette iPhone du 5 décembre : gestion du club et accès local. */
+.offline-reader-link{display:block;min-height:44px;padding:10px 12px;margin:8px 0;border:1px solid var(--line);border-radius:12px;background:var(--selected);color:var(--accent);font-weight:650;text-align:center;text-decoration:none;overflow-wrap:anywhere}
+.offline-reader-link:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.workspace-detail[aria-label="Présences"] .attendance-controls{margin:8px 0;padding:10px;border-radius:12px}
+.attendance-revision{margin:0 0 4px;font-size:.875rem;overflow-wrap:anywhere}
+.attendance-vault-tools>summary{min-height:44px;padding:10px 0;cursor:pointer;font-weight:650;overflow-wrap:anywhere}
+.attendance-vault-tools>summary:focus-visible{outline:2px solid var(--accent)}
+.attendance-vault-tools>p{font-size:.875rem;line-height:1.45}
+.attendance-body{min-width:0}
+@media(max-width:759px){.workspace>.workspace-detail:has(>[aria-label="Présences"]){padding-bottom:calc(86px + env(safe-area-inset-bottom,0px))}}
+:root[data-texte-grand] .workspace>.workspace-detail:has(>[aria-label="Présences"]){padding-bottom:0}
 </style></head>
 <body><header><div class="shell-leading"><button type="button" id="shell-back" class="shell-icon-button" aria-label="Retour" hidden></button><span id="shell-section-icon" class="shell-section-icon" hidden></span><div class="shell-brand"><strong id="shell-title">JSB Manager</strong><small id="shell-subtitle">V36 · Préproduction</small></div></div><button type="button" id="shell-profile" class="shell-profile" aria-label="Ouvrir les réglages du profil" hidden></button></header><main><section><h1>Connexion</h1><p class="login-intro">Accédez à votre espace Coach ou Particulier.</p><p id="status" role="status" aria-live="polite">Vérification de la disponibilité du serveur…</p><section id="workspace" class="workspace" hidden aria-label="Espace authentifié"></section><section class="account-tools" aria-label="Compte et sécurité"><h2 class="account-heading">Compte et sécurité</h2><form id="login" autocomplete="on"><fieldset id="fields" disabled style="border:0;padding:0;margin:0;min-width:0"><label for="email">Adresse e-mail</label><input type="email" id="email" name="email" autocomplete="username" required maxlength="254"><label for="password">Mot de passe</label><input type="password" id="password" name="password" autocomplete="current-password" required maxlength="1024"><button type="submit">Se connecter / Changer de compte</button></fieldset></form><button type="button" id="logout" hidden disabled>Se déconnecter</button><p class="note"><a href="/switch-workspace" target="_blank" rel="noopener noreferrer" style="color:var(--accent);display:inline-flex;align-items:center;min-height:44px;font-weight:650">Ouvrir JSB Admin (accès réservé) ↗</a><br>Ouverture dans un autre onglet, sans déconnecter ce compte. La connexion de l’autre espace reste indépendante.</p><nav class="account-actions" aria-label="Gestion du compte" id="account-actions" hidden>
 <button type="button" data-panel="register-panel" disabled>Créer un compte</button>
