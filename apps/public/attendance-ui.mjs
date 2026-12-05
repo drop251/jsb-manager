@@ -89,6 +89,7 @@ export function mountAttendance(root,{client=null,account=null,live=()=>root.isC
  }
  function render(){
   if(!active())return;
+  const previousTools=controls.querySelector('.attendance-vault-tools');if(previousTools)toolsExpanded=previousTools.open;
   controls.replaceChildren();body.replaceChildren();
   const [pl,p]=field('Phrase secrète du coffre Présences','password');
   if(!ready){
