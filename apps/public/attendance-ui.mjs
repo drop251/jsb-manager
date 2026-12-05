@@ -8,9 +8,9 @@ const labels={present:'Présent',absent:'Absent',excused:'Excusé'};
 export function mountAttendance(root,{client=null,account=null,live=()=>root.isConnected,prepareOffline=null}={}){
  const online=!!client&&account?.role==='coach';
  const canSync=()=>!!client&&!!vault&&(!account||account.role==='coach'&&account.id===vault.value.owner);
- let vault=null,base=empty(),working=empty(),revision=0,ready=false,busy=false,tab='appel',selectedSlot='',selectedDate=day(),conflict=null,closed=false,autoPending=false,autoTimer=null,manualReview=false;
+ let vault=null,base=empty(),working=empty(),revision=0,ready=false,busy=false,tab='appel',selectedSlot='',selectedDate=day(),conflict=null,closed=false,autoPending=false,autoTimer=null,manualReview=false,toolsExpanded=false;
  const status=el('p');status.setAttribute('role','status');
- const controls=el('section'),body=el('div');root.append(controls,status,body);
+ const controls=el('section'),body=el('div');controls.className='attendance-controls';body.className='attendance-body';root.append(controls,status,body);
  const active=()=>!closed&&live()&&root.isConnected;
  const notify=msg=>{if(active())status.textContent=msg;};
  function close(){if(closed)return;closed=true;stopAuto();window.removeEventListener('online',reconnected);root.removeEventListener('focusout',focusExited);vault?.close();vault=null;working=base=empty();conflict=null;root.replaceChildren();window.removeEventListener('storage',storageChanged);window.removeEventListener('pagehide',close);observer.disconnect();}
@@ -97,18 +97,19 @@ export function mountAttendance(root,{client=null,account=null,live=()=>root.isC
    else if(!online)controls.append(el('p','Aucun registre Présences préparé sur cet appareil. Préparez-le en ligne depuis votre compte Coach.'));
    return;
   }
-  if(canSync())controls.append(button('Synchroniser avec le serveur',()=>synchronize(false),!!conflict));
+  const summary=el('p','Révision '+revision+(same(base,working)?' · aucune modification en attente':' · modifications à synchroniser'));summary.className='attendance-revision';controls.append(summary);
+  const tools=el('details');tools.className='attendance-vault-tools';tools.open=toolsExpanded||!!conflict||manualReview;tools.append(el('summary',vault?'Coffre Présences · déverrouillé':'Coffre Présences · lecture seule'));tools.addEventListener('toggle',()=>{if(tools.isConnected)toolsExpanded=tools.open;});controls.append(tools);
+  if(canSync())tools.append(button('Synchroniser avec le serveur',()=>synchronize(false),!!conflict));
   if(online){
-   if(!vault)controls.append(pl,button('Préparer les présences hors connexion',()=>{const phrase=p.value;p.value='';return task(async()=>{if(phrase.length<12)throw Error('Phrase secrète de 12 caractères minimum.');await prepareOffline();const session=await client.session();if(!active()||session.state!=='signed-in'||session.account.id!==account.id||session.account.role!=='coach')throw Error('Compte modifié.');await createAttendanceVault(phrase,{owner:account.id,revision,base,working},active);const opened=await openAttendanceVault(phrase);if(!active()){opened.close();return;}vault=opened;notify('Registre chiffré disponible dans le lecteur hors connexion.');});}));
+   if(!vault)tools.append(pl,button('Préparer les présences hors connexion',()=>{const phrase=p.value;p.value='';return task(async()=>{if(phrase.length<12)throw Error('Phrase secrète de 12 caractères minimum.');await prepareOffline();const session=await client.session();if(!active()||session.state!=='signed-in'||session.account.id!==account.id||session.account.role!=='coach')throw Error('Compte modifié.');await createAttendanceVault(phrase,{owner:account.id,revision,base,working},active);const opened=await openAttendanceVault(phrase);if(!active()){opened.close();return;}vault=opened;notify('Registre chiffré disponible dans le lecteur hors connexion.');});}));
   }
   if(vault){
-   controls.append(button('Verrouiller le registre',()=>{stopAuto();vault.close();vault=null;ready=false;base=working=empty();conflict=null;manualReview=false;render();notify('Registre verrouillé.');}));
-   controls.append(button('Effacer la copie locale',()=>{if(!confirm('Effacer le registre local et ses modifications non synchronisées ?'))return;return task(async()=>{stopAuto();await vault.remove();vault=null;ready=false;working=base=empty();conflict=null;manualReview=false;notify('Copie locale effacée.');});}));
+   tools.append(button('Verrouiller le registre',()=>{stopAuto();vault.close();vault=null;ready=false;base=working=empty();conflict=null;manualReview=false;render();notify('Registre verrouillé.');}));
+   tools.append(button('Effacer la copie locale',()=>{if(!confirm('Effacer le registre local et ses modifications non synchronisées ?'))return;return task(async()=>{stopAuto();await vault.remove();vault=null;ready=false;working=base=empty();conflict=null;manualReview=false;notify('Copie locale effacée.');});}));
   }
-  controls.append(el('p','Révision '+revision+(same(base,working)?' · aucune modification en attente':' · modifications à synchroniser')));
   if(vault&&manualReview)controls.append(el('p','Une revue de synchronisation reste à confirmer manuellement.'));
-  if(vault&&client)controls.append(el('p','Synchronisation automatique au retour du réseau si le coffre est déverrouillé et le compte propriétaire connecté. Les conflits exigent votre confirmation.'));
-  if(!vault)controls.append(el('p','Lecture seule. Préparez le coffre local avant de modifier les présences afin de conserver chaque modification. Utilisez une phrase secrète distincte de celle du compte.'));
+  if(vault&&client)tools.append(el('p','Synchronisation automatique au retour du réseau si le coffre est déverrouillé et le compte propriétaire connecté. Les conflits exigent votre confirmation.'));
+  if(!vault)tools.append(el('p','Lecture seule. Préparez le coffre local avant de modifier les présences afin de conserver chaque modification. Utilisez une phrase secrète distincte de celle du compte.'));
   if(conflict){
    const {remote,result,choices}=conflict;
    body.append(el('h3','Conflits de synchronisation'),el('p','Les données locales et serveur sont conservées. Choisissez chaque version avant de confirmer.'));
@@ -137,7 +138,7 @@ export function mountAttendance(root,{client=null,account=null,live=()=>root.isC
    else{const [l,t]=field('Intitulé du créneau (jour et horaire)'),[g,s]=select('Groupe',groups);body.append(l,g,button('Ajouter le créneau',()=>change(v=>v.slots.push({id:id(),groupId:s.value,label:t.value.trim()}))));}
    for(const t of working.slots)body.append(el('p',groupName(t.groupId)+' · '+t.label));
   }else if(tab==='reports'){
-   body.append(el('h3','Bilans'));for(const m of working.members){const counts={present:0,absent:0,excused:0};for(const c of working.calls){const mark=c.marks.find(x=>x.memberId===m.id);if(mark)counts[mark.status]++;}body.append(el('p',m.name+' · '+counts.present+' présent(s) · '+counts.absent+' absent(s) · '+counts.excused+' excusé(s)'));}
+   body.append(el('h3','Bilans'));if(!working.members.length)body.append(el('p','Aucun bilan disponible. Ajoutez un licencié et enregistrez des présences pour consulter les statistiques.'));else if(!working.calls.length)body.append(el('p','Aucune présence enregistrée. Les compteurs ci-dessous sont à zéro.'));for(const m of working.members){const counts={present:0,absent:0,excused:0};for(const c of working.calls){const mark=c.marks.find(x=>x.memberId===m.id);if(mark)counts[mark.status]++;}body.append(el('p',m.name+' · '+counts.present+' présent(s) · '+counts.absent+' absent(s) · '+counts.excused+' excusé(s)'));}
   }else{
    body.append(el('h3','Appel'));if(!working.slots.length){body.append(el('p','Créez un groupe, des licenciés et un créneau.'));return;}
    const [dl,d]=field('Date','date');d.value=selectedDate;d.addEventListener('change',()=>{selectedDate=d.value;render();});
