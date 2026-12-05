@@ -40,6 +40,6 @@ test('Prévol des deux distributions : séparation, accès fermé, aucune public
  const {preflight}=require('../scripts/preflight-preproduction.cjs');
  const pool={query:async sql=>({rows:sql.includes('current_database')?[{name:'jsb_preprod'}]:[]}),connect:async()=>{throw Error('Unexpected SQL');}};
  const result=await preflight({config:readConfig(env),pool});
- assert.deepEqual(result,{readyForPrivatePreview:true,excelReader:false,checks:23,externalHttpsVerified:false,productionReady:false});
+ assert.deepEqual(result,{readyForPrivatePreview:true,excelReader:false,checks:53,externalHttpsVerified:false,productionReady:false});
  await assert.rejects(preflight({config:readConfig(env),pool:{...pool,query:async()=>({rows:[{name:'wrong'}]})}}),/Base dédiée/);
 });

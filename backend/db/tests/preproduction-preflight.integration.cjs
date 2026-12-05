@@ -18,7 +18,7 @@ test('Prévol réel sur base de préproduction éphémère, sans ouverture exter
   const result=await preflight({config,pool});
   assert.equal(result.readyForPrivatePreview,true);
   assert.equal(result.excelReader,true);
-  assert.equal(result.checks,23);
+  assert.equal(result.checks,53);
   assert.equal(result.externalHttpsVerified,false);
   assert.equal(result.productionReady,false);
   for(const name of ['accounts','sessions'])assert.equal((await pool.query('SELECT count(*) AS n FROM jsb_auth.'+name)).rows[0].n,'0');
