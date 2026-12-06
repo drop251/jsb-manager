@@ -681,6 +681,7 @@ test('Navigateurs HTTPS : connexion réelle des deux applications, sessions et c
     assert.equal(savedAttendance.revision,3);assert.equal(savedAttendance.snapshot.calls[0].marks[0].status,'present');
     // Reopen the real offline reader; authenticate through its transport only.
     await page.goto(publicOrigin+'/public/offline.html');
+    await page.locator('#reader-presences').click();
     const localPresence=page.locator('#attendance-offline');
     await localPresence.getByLabel('Phrase secrète du coffre Présences').fill(presencePhrase);
     await localPresence.getByRole('button',{name:'Déverrouiller le registre local'}).click();
