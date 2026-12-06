@@ -19,7 +19,10 @@ function fixture(rows,sheetName='Exercices'){
    reduireImage(){throw Error('Aucune image attendue');}
  };
  ctx.window.XLSX=ctx.XLSX;
- vm.createContext(ctx);vm.runInContext(fonction('lireFichierExercices'),ctx);
+ vm.createContext(ctx);
+ const start=html.indexOf('  var ENTETES_TAISO_V1 = '),end=html.indexOf('  function lireFichierExercices(',start);
+ assert.ok(start>=0&&end>start,'Adaptateur du contrat Excel absent');
+ vm.runInContext(html.slice(start,end)+fonction('lireFichierExercices'),ctx);
  return ctx;
 }
 test('Le parcours ajout/correction lit un fichier XLSX sans traiter index comme ID',async()=>{
