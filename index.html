@@ -2017,7 +2017,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
         interrupteur('contraste', 'Contraste renforcé', 'Textes secondaires et contours plus foncés.'),
         interrupteur('animations', 'Réduire les animations', 'Supprime les glissements et les effets de chargement.')),
       h('fieldset', null, h('legend', null, 'Version et mises à jour'),
-        h('p', { id:'jsb-maj-etat', role:'status' }, 'Version : '+(document.documentElement.getAttribute('data-jsb-version')||'20261206-v35-beta-import-v1')),
+        h('p', { id:'jsb-maj-etat', role:'status' }, 'Version : '+(document.documentElement.getAttribute('data-jsb-version')||'20261206-v35-beta-judo-v1')),
         h('button', { type:'button', className:'cs-btn', onClick:function(e){ window.jsbVerifierMiseAJour(e.currentTarget); } }, 'Vérifier les mises à jour')),
       h('p', { className: 'rg-note' }, 'Ces réglages restent sur cet appareil.'));
   }
@@ -3984,6 +3984,39 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
       return l;
     });
   }
+  var ENTETES_JUDO_V1 = ENTETES_TAISO_V1.slice(0,13).concat(ENTETES_TAISO_V1.slice(14,23),['Catégories d’âge','Grade','Compétence ciblée','Rôle pédagogique','Prérequis','Niveau d’opposition','Organisation','dureeBlocMin','modeDosageJudo','Durée d’effort (s)','Répétitions','repetitionsMax','Restrictions d’utilisation']);
+  function adapterContratJudoBeta(lignes) {
+    if(!lignes.length)return lignes;
+    var keys=Object.keys(lignes[0]);
+    if(keys.length!==ENTETES_JUDO_V1.length||!ENTETES_JUDO_V1.every(function(k,i){return keys[i]===k;})){
+      if(lignes[0].Discipline==='Judo'&&keys.indexOf('Référence')>=0&&keys.indexOf('modeDosageJudo')>=0)throw new Error('Contrat Judo JSB-EXCEL-1 : les 35 colonnes doivent être présentes dans l’ordre prévu.');
+      return lignes;
+    }
+    var vus=Object.create(null),agesAutorises=['Éveils','Pré-poussins','Poussins','Benjamins','Minimes','Cadets','Juniors','Adultes'];
+    return lignes.map(function(l,i){
+      var num=(typeof l.__rowNum__==='number'?l.__rowNum__:i+1)+1;
+      function fail(m){throw new Error('Fiche '+num+' : '+m);}
+      var str=function(k){return String(l[k]==null?'':l[k]).trim();};
+      var optional=['Tags','Durée d’effort (s)','Répétitions','repetitionsMax','Restrictions d’utilisation'];
+      ENTETES_JUDO_V1.forEach(function(k){var v=str(k);if(optional.indexOf(k)<0&&!v)fail(k+' obligatoire');if(v.length>(k==='Référence'?80:k==='Nom (exercice)'?250:k==='Famille principale'?120:1800))fail(k+' trop long');});
+      var ref=str('Référence'),mode=str('modeDosageJudo'),sec=str('Durée d’effort (s)'),reps=str('Répétitions'),max=str('repetitionsMax'),restrictions=str('Restrictions d’utilisation'),ages=str('Catégories d’âge').split(';').map(function(a){return a.trim();}),opposition=str('Niveau d’opposition');
+      if(l.Discipline!=='Judo'||l['Type de fiche']!=='Exercice'||!/^JSB-JUDO-[A-Z0-9][A-Z0-9_-]{0,59}$/.test(ref))fail('Discipline, type ou référence pérenne invalide');
+      if(vus[ref])fail('Référence en double : '+ref);vus[ref]=true;
+      if(ages.some(function(a){return agesAutorises.indexOf(a)<0;})||new Set(ages).size!==ages.length)fail('Catégories d’âge invalides ou répétées');
+      if(['Préparation','Découverte','Acquisition','Consolidation','Réinvestissement','Application','Opposition','Retour au calme'].indexOf(str('Rôle pédagogique'))<0)fail('Rôle pédagogique invalide');
+      if(['Sans opposition','Coopération','Opposition dirigée','Opposition libre'].indexOf(opposition)<0)fail('Niveau d’opposition invalide');
+      if((ages.indexOf('Éveils')>=0&&['Sans opposition','Coopération'].indexOf(opposition)<0)||(ages.indexOf('Pré-poussins')>=0&&opposition==='Opposition libre'))fail('Opposition inadaptée à la catégorie d’âge');
+      var entier=function(v,limite){return /^[1-9][0-9]*$/.test(v)&&Number(v)<=limite;};
+      if(!entier(str('dureeBlocMin'),120))fail('Durée du bloc : entier de 1 à 120 minutes requis');
+      if(!((mode==='Répétitions'&&!sec&&!max&&entier(reps,10000))||(mode==='Durée'&&entier(sec,7200)&&!reps&&!max)||(mode==='Durée + répétitions max'&&entier(sec,7200)&&entier(max,10000)&&!reps)))fail('Mode de dosage ou valeurs d’effort/répétitions incompatibles');
+      if(mode==='Durée + répétitions max'&&ages.some(function(a){return agesAutorises.indexOf(a)<3;}))fail('Mode combiné réservé aux Benjamins et plus');
+      l.ref=ref;l.inspiration=str('Inspiration');l.famille=str('Famille principale');l.categorieAge=ages.join('; ');l.sousGroupes=ages.map(function(a){return a==='Éveils'?'Éveils (4-5 ans)':a;});
+      l.vigilance=str('Point de sécurité')+(restrictions?' · Restrictions : '+restrictions:'');
+      l.duree_s=sec?Number(sec):0;
+      l._jsbJudoContract={version:'JSB-EXCEL-1',ageCategories:ages,mode:mode,effortSeconds:sec?Number(sec):null,repetitions:reps?Number(reps):null,repetitionsMax:max?Number(max):null,restrictions:restrictions};
+      return l;
+    });
+  }
   function lireFichierExercices(fichier) {
     if (/non[\s._-]*import/i.test(fichier.name || '')) return Promise.reject(new Error('Fichier de contrôle NON IMPORT : utilisation interdite. Choisissez exclusivement un lot validé de fiches.'));
     if (/\.json$/i.test(fichier.name)) return fichier.text().then(function (t) {
@@ -4001,7 +4034,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
       var wb = XLSX.read(buf, { type: 'array' });
       if (/^00[_\s-]*pilotage$/i.test(wb.SheetNames[0] || '')) throw new Error('Classeur de pilotage : import des exercices interdit.');
       var lignes = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
-      lignes=adapterContratTaisoBeta(lignes);
+      lignes=adapterContratJudoBeta(adapterContratTaisoBeta(lignes));
       if (!/\.xlsx$/i.test(fichier.name)) return lignes;
       var parLigne = {}; try { parLigne = imagesDuClasseur(buf); } catch (e) { parLigne = {}; }
       var rangs = Object.keys(parLigne); if (!rangs.length) return lignes;
@@ -4423,7 +4456,9 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
       e.supervisionRequise = /^(oui|true|1)$/i.test(String(x.supervisionRequise || '')) || /supervision obligatoire|encadrement obligatoire|encadrant requis|supervision requise/.test(sansAcc(marqueurSupervision));
     }
     if (pub === 'Judo') {
-      var ages = agesDe(x); e.sousGroupes = ages; e.categorieAge = AGE_TXT[ages[0]];
+      var contratJudo=brut._jsbJudoContract&&brut._jsbJudoContract.version==='JSB-EXCEL-1';
+      var ages = contratJudo ? brut._jsbJudoContract.ageCategories.map(function(a){return a==='Éveils'?'Éveils (4-5 ans)':a;}) : agesDe(x); e.sousGroupes = ages; e.categorieAge = contratJudo ? brut._jsbJudoContract.ageCategories.join('; ') : AGE_TXT[ages[0]];
+      if(contratJudo)e._jsbJudoContract=Object.assign({},brut._jsbJudoContract);
       e.grade = gradeDe(x); e.niveau = /^(debutant|intermediaire|expert|confirme)$/.test(sansAcc(x.niveau || '')) ? niveauDe(x) : ''; e.technique = x.technique || (FAMILLES[x.famille] ? x.famille : familleDe(e.nom, texte));
       e.precisionPublic = /adaptable/.test(sansAcc(x.categorieAge || '')) ? String(x.categorieAge) : '';
     } else {
@@ -4558,7 +4593,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
       if (il.image) e.image = il.image;
       if (il.svg) e.illustration = il.svg;
       deja[k] = 1; e.id = suivant(); r.ajouts.push(e);
-      var fe = e.typeFiche === 'Technique' ? {} : formeEnfants(e);
+      var fe = e.typeFiche === 'Technique' || e._jsbJudoContract ? {} : formeEnfants(e);
       if (fe.forme && !deja[cleFiche(fe.forme)]) { fe.forme.id = suivant(); deja[cleFiche(fe.forme)] = 1; r.ajouts.push(fe.forme); r.formes++; }
       else if (fe.exclu) r.exclus[fe.exclu] = (r.exclus[fe.exclu] || 0) + 1;
     });
@@ -7020,7 +7055,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
 (function () {
   if (!('serviceWorker' in navigator) || !(location.protocol === 'https:' || location.hostname === 'localhost')) return;
   var dejaControle = !!navigator.serviceWorker.controller, propose = false;
-  document.documentElement.setAttribute('data-jsb-version', '20261206-v35-beta-import-v1');
+  document.documentElement.setAttribute('data-jsb-version', '20261206-v35-beta-judo-v1');
   function proposer() {
     if (propose || !dejaControle) return; propose = true;
     var d = document.createElement('div'); d.id = 'maj-dispo'; d.setAttribute('role', 'status');
