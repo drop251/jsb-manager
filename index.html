@@ -3960,7 +3960,10 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
   function adapterContratTaisoBeta(lignes) {
     if (!lignes.length) return lignes;
     var keys=Object.keys(lignes[0]);
-    if (keys.length!==ENTETES_TAISO_V1.length || !ENTETES_TAISO_V1.every(function(k,i){return keys[i]===k;})) return lignes;
+    if (keys.length!==ENTETES_TAISO_V1.length || !ENTETES_TAISO_V1.every(function(k,i){return keys[i]===k;})) {
+      if(lignes[0].Discipline==='Taïso'&&keys.indexOf('Mode de dosage')>=0&&keys.indexOf('Référence')>=0)throw new Error('Contrat Taïso JSB-EXCEL-1 : les 27 colonnes doivent être présentes dans l’ordre prévu.');
+      return lignes;
+    }
     var vus=Object.create(null);
     return lignes.map(function(l,i){
       var num=(typeof l.__rowNum__==='number'?l.__rowNum__:i+1)+1;
