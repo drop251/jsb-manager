@@ -3954,6 +3954,33 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
       .forEach(function (c) { if (o[c] != null) r[c] = o[c]; });
     return r;
   }
+  // JSB-EXCEL-1 : distinguer la référence pérenne de la source documentaire.
+  // Le classeur de contrôle NON IMPORT reste interdit, y compris dans la bêta.
+  var ENTETES_TAISO_V1 = ['Référence','Nom (exercice)','Exécution','Discipline','Type de fiche','Point de sécurité','Dosage de base','Critère de réussite','Famille principale','Sous-famille','Niveau','Sous-groupe','Matériel','Muscles cibles','Moment de la séance','Variante plus facile','Variante plus difficile','Accessibilité','Inspiration','Format','Catégorie','Tags','Objectif','Mode de dosage','Durée d’effort (s)','Répétitions','Restrictions d’utilisation'];
+  function adapterContratTaisoBeta(lignes) {
+    if (!lignes.length) return lignes;
+    var keys=Object.keys(lignes[0]);
+    if (keys.length!==ENTETES_TAISO_V1.length || !ENTETES_TAISO_V1.every(function(k,i){return keys[i]===k;})) return lignes;
+    var vus=Object.create(null);
+    return lignes.map(function(l,i){
+      var num=(typeof l.__rowNum__==='number'?l.__rowNum__:i+1)+1;
+      function fail(m){throw new Error('Fiche '+num+' : '+m);}
+      var str=function(k){return String(l[k]==null?'':l[k]).trim();};
+      var optional=['Tags','Durée d’effort (s)','Répétitions','Restrictions d’utilisation'];
+      ENTETES_TAISO_V1.forEach(function(k){if(optional.indexOf(k)<0&&!str(k))fail(k+' obligatoire');});
+      var ref=str('Référence'),mode=str('Mode de dosage'),sec=str('Durée d’effort (s)'),reps=str('Répétitions'),restrictions=str('Restrictions d’utilisation');
+      if(l.Discipline!=='Taïso'||l['Type de fiche']!=='Exercice'||!/^JSB-TAISO-[A-Z0-9][A-Z0-9_-]{0,59}$/.test(ref))fail('Discipline, type ou référence pérenne invalide');
+      if(vus[ref])fail('Référence en double : '+ref);vus[ref]=true;
+      if(['Débutant','Intermédiaire','Expert'].indexOf(str('Niveau'))<0)fail('Niveau invalide');
+      if(['Gym douce','Training','Gym douce, Training'].indexOf(str('Sous-groupe'))<0)fail('Sous-groupe invalide');
+      var entier=function(v,max){return /^[1-9][0-9]*$/.test(v)&&Number(v)<=max;};
+      if(!((mode==='Répétitions'&&!sec&&entier(reps,10000))||(mode==='Durée'&&entier(sec,7200)&&!reps)||(mode==='Durée et répétitions'&&entier(sec,7200)&&entier(reps,10000))))fail('Mode de dosage ou valeurs d’effort/répétitions incompatibles');
+      // Modifier l'objet existant préserve __rowNum__ utilisé par les illustrations Excel.
+      l.ref=ref;l.inspiration=str('Inspiration');l.vigilance=str('Point de sécurité')+(restrictions?' · Restrictions : '+restrictions:'');
+      l._jsbTaisoContract={version:'JSB-EXCEL-1',mode:mode,effortSeconds:sec?Number(sec):null,repetitions:reps?Number(reps):null,restrictions:restrictions};
+      return l;
+    });
+  }
   function lireFichierExercices(fichier) {
     if (/non[\s._-]*import/i.test(fichier.name || '')) return Promise.reject(new Error('Fichier de contrôle NON IMPORT : utilisation interdite. Choisissez exclusivement un lot validé de fiches.'));
     if (/\.json$/i.test(fichier.name)) return fichier.text().then(function (t) {
@@ -3971,6 +3998,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
       var wb = XLSX.read(buf, { type: 'array' });
       if (/^00[_\s-]*pilotage$/i.test(wb.SheetNames[0] || '')) throw new Error('Classeur de pilotage : import des exercices interdit.');
       var lignes = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
+      lignes=adapterContratTaisoBeta(lignes);
       if (!/\.xlsx$/i.test(fichier.name)) return lignes;
       var parLigne = {}; try { parLigne = imagesDuClasseur(buf); } catch (e) { parLigne = {}; }
       var rangs = Object.keys(parLigne); if (!rangs.length) return lignes;
@@ -4387,6 +4415,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     if (typeof brut.illustration === 'string' && brut.illustration.indexOf('<svg') >= 0) { try { e.illustration = nettoyerSvg(brut.illustration); } catch (err) {} }
     e.moment = momentDe(pub, cat, x, texte);
     if (pub === 'Taïso') {
+      if(brut._jsbTaisoContract && brut._jsbTaisoContract.version==='JSB-EXCEL-1')e._jsbTaisoContract=Object.assign({},brut._jsbTaisoContract);
       var marqueurSupervision = Array.isArray(e.tags) ? e.tags.join(' ') : String(e.tags || '');
       e.supervisionRequise = /^(oui|true|1)$/i.test(String(x.supervisionRequise || '')) || /supervision obligatoire|encadrement obligatoire|encadrant requis|supervision requise/.test(sansAcc(marqueurSupervision));
     }
@@ -4637,7 +4666,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
           }
           setMsg(''); setRapport(r);
         });
-      }).catch(function () { if (jetonLecture !== lectureImport.current) return; setMsg('Ce fichier n\'a pas pu être lu. Utilisez un fichier .json, .xlsx, .csv ou un export .zip, avec une colonne « Nom », ou des images nommées comme les exercices.'); });
+      }).catch(function (err) { if (jetonLecture !== lectureImport.current) return; setMsg('Import interrompu : '+(err && err.message && err.message!=='outil' && err.message!=='format' ? err.message : 'Vérifiez le fichier et le chargement du lecteur Excel.')+' Aucune fiche enregistrée.'); });
     }
     function enregistrer() {
       if (verrouImport.current || !rapport) return;
@@ -4698,7 +4727,8 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
       return Object.keys(c).map(function (k) { return k + ' : ' + c[k]; }).join(' · ');
     };
     return h('section', { className: 'gestion' },
-      h('h2', null, 'Ajouter des exercices'),
+      h('h2', null, 'Ajouter des exercices — Bêta'),
+      h('p', null, 'Recette locale sur cet appareil, sans publication sur Render. Utilisez uniquement des fiches de test explicitement autorisées à l’import. Les modes de dosage du contrat sont conservés ; le générateur historique ne les interprète pas tous.'),
       h('p', null, 'Choisissez un fichier d\'exercices (.json, .xlsx, .csv), avec ou sans images et vidéos : l\'app les range toute seule en Judo ou Taïso.'),
       h('div', { className: 'gestion-actions gestion-principal' },
         h('label', { className: 'btn plein pr-restaurer' }, h('input', { type: 'file', multiple: true, accept: '.json,.xlsx,.xls,.csv,.zip,image/*,.svg,video/*,.mp4,.mov,.m4v,.webm', onChange: choisir, disabled: enCours, 'aria-label': 'Choisir un fichier d\'exercices, des images ou des vidéos' }), 'Choisir un fichier, des images ou des vidéos')),
@@ -6987,7 +7017,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
 (function () {
   if (!('serviceWorker' in navigator) || !(location.protocol === 'https:' || location.hostname === 'localhost')) return;
   var dejaControle = !!navigator.serviceWorker.controller, propose = false;
-  document.documentElement.setAttribute('data-jsb-version', '20261125-v35');
+  document.documentElement.setAttribute('data-jsb-version', '20261206-v35-beta-import-v1');
   function proposer() {
     if (propose || !dejaControle) return; propose = true;
     var d = document.createElement('div'); d.id = 'maj-dispo'; d.setAttribute('role', 'status');
