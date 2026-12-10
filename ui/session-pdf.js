@@ -75,7 +75,7 @@ function judo(J,logo,info,phases,items,durations,plan,blank,mode){
  function dose(e){const p=plan[e.id]||{};return [field('Dosage',p.dosage||e.dosage),field('Temps indicatif',durations[e.id]?durations[e.id]+' min':'')].filter(Boolean).join(' · ');}
  function height(e){return L.headingHeight(e.nom)+L.measure(dose(e))+detailsHeight(L,e,plan[e.id]||{},true,mode)+12;}
  phases.forEach((name,i)=>{const list=items[i]||[];L.room(55+(list.length?height(list[0]):20)+L.measure(info.reperesPhases&&info.reperesPhases[i]));L.phase(name,i+1,minutes(list,durations,info.tempsPhases&&info.tempsPhases[i]));if(info.reperesPhases)L.paragraph(info.reperesPhases[i]);if(!list.length){if(blank)L.blankLines(i===2?4:2);else L.paragraph('Aucun exercice enregistré');}
- list.forEach(e=>{const p=plan[e.id]||{};L.room(height(e));L.heading(e.nom);L.paragraph(dose(e));details(L,e,p,true,mode);});});
+ let bloc='';list.forEach(e=>{const p=plan[e.id]||{};if(p.bloc&&p.bloc!==bloc){bloc=p.bloc;L.room(L.headingHeight(bloc)+L.measure(p.situation||'',9)+20);L.heading(bloc);if(p.situation)L.paragraph(p.situation,{size:9});}L.room(height(e));L.heading(e.nom);L.paragraph(dose(e));details(L,e,p,true,mode);});});
  if(info.vigilance)L.notes('Points de vigilance',info.vigilance);L.notes('Bilan pédagogique',info.note);return L.finish();
 }
 function taiso(J,logo,info,phases,items,durations,plan,blank,mode){
@@ -86,7 +86,7 @@ function taiso(J,logo,info,phases,items,durations,plan,blank,mode){
  L.bar([{name:'Échauffement',minutes:combine([0,1])},{name:'Travail',minutes:sums[2]},{name:'Retour au calme',minutes:combine([3,4])}]);
  if(info.intensite)L.paragraph(field('Intensité',info.intensite));
  phases.forEach((name,i)=>{const list=items[i]||[];L.room(blank?(i===2?141:50):110);L.phase(name,null,sums[i]);if(i===2&&info.format)L.paragraph(field('Format',info.format),{bold:true});if(!list.length){if(blank){if(i===2)L.blankTable(4);else L.blankLines(1);}else L.paragraph('Aucun exercice enregistré');return;}
- let bloc=null;list.forEach((e,index)=>{const p=plan[e.id]||{},next=p.bloc||'';if(next!==bloc||index===0){bloc=next;if(bloc)L.heading(bloc);L.tableHeader();}L.row(e.nom,p.dosage||e.dosage,p.recuperation||e.recuperation||'');});
+ let bloc=null;list.forEach((e,index)=>{const p=plan[e.id]||{},next=p.bloc||'';if(next!==bloc||index===0){bloc=next;if(bloc)L.heading(bloc);if(bloc&&p.situation){L.room(L.measure(p.situation,9));L.paragraph(p.situation,{size:9});}L.tableHeader();}L.row(e.nom,p.dosage||e.dosage,p.recuperation||e.recuperation||'');});
  if(mode==='synthetique'){
   list.forEach(e=>{const p=plan[e.id]||{};L.room(55);L.paragraph(e.nom+' - '+[field('Point de sécurité',e.vigilance),field('Critère',e.critere),field('Adaptation',e.varianteFacile),field('Travail',p.travail),field('Tours',p.tours)].filter(Boolean).join(' · '),{size:9});});
  }else list.forEach(e=>{const p=plan[e.id]||{};L.room(L.headingHeight(e.nom)+detailsHeight(L,e,p,false,mode)+12);L.heading(e.nom);details(L,e,p,false,mode);});});

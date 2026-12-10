@@ -777,3 +777,27 @@
  .gn-v22 .gn-entete-prepa h2 { font-size:1.125rem; }
 }
 :root[data-texte-grand] .gn-v22 .gn-entete-prepa h2 { font-size:var(--t-xl); }
+
+/* Situations pédagogiques combinées (niveau 2) — 10/12/2026 */
+.gn-situation { border-left: 4px solid var(--jsb-accent, var(--ct)); }
+.gn-sit-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.gn-sit-tags span { padding: 2px 9px; border-radius: 99px; background: var(--chip); color: var(--ink); font-size: .8125rem; line-height: 1.5; }
+.gn-sit-tags span:first-child { background: var(--jsb-accent-soft, var(--chip)); color: var(--jsb-accent-ink, var(--ink)); font-weight: 600; }
+.gn-sit-consigne { margin: 6px 0 8px; font-size: .9375rem; line-height: 1.45; color: var(--ink); }
+.gn-sit-sources { margin: 8px 0 2px; font-size: .75rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.gn-sit-details { margin-top: 8px; font-size: .875rem; }
+.gn-sit-details summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; color: var(--jsb-accent-ink, var(--ink)); }
+.gn-sit-details p { margin: 4px 0; line-height: 1.4; }
+.gn-sit-securite { margin: 6px 0 0; padding-left: 18px; color: var(--muted); line-height: 1.4; }
+.gn-sit-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.gn-sit-actions small { color: var(--muted); }
+.gn-trois-niveaux { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 8px 0 10px; padding: 0; list-style: none; }
+.gn-trois-niveaux li { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--jsb-ui-control, 8px); background: var(--surface); }
+.gn-trois-niveaux li:nth-child(2) { border-color: var(--jsb-accent, var(--line)); }
+.gn-trois-niveaux b { font-size: .8125rem; }
+.gn-trois-niveaux small { font-size: .75rem; color: var(--muted); line-height: 1.3; }
+@media (max-width: 520px) { .gn-trois-niveaux { grid-template-columns: 1fr; } }
+.gn-fiches-liste { list-style: none; margin: 8px 0 0; padding: 0; }
+.gn-fiches-liste li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
+.gn-fiches-liste li span { display: flex; flex-direction: column; }
+.gn-fiches-liste small { color: var(--muted); font-size: .75rem; }

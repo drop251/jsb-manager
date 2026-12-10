@@ -1561,6 +1561,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
 <script src="./core/stockage-web.js"></script>
 <script src="./modules/judo.js"></script>
 <script src="./modules/taiso.js"></script>
+<script src="./modules/situations.js"></script>
 <script id="base" type="application/json">[]</script>
 <script id="exemples" type="application/json">[]</script>
 <script>
@@ -2017,7 +2018,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
         interrupteur('contraste', 'Contraste renforcé', 'Textes secondaires et contours plus foncés.'),
         interrupteur('animations', 'Réduire les animations', 'Supprime les glissements et les effets de chargement.')),
       h('fieldset', null, h('legend', null, 'Version et mises à jour'),
-        h('p', { id:'jsb-maj-etat', role:'status' }, 'Version : '+(document.documentElement.getAttribute('data-jsb-version')||'20261206-v35-beta-judo-v1')),
+        h('p', { id:'jsb-maj-etat', role:'status' }, 'Version : '+(document.documentElement.getAttribute('data-jsb-version')||'20261210-v36-situations-v1')),
         h('button', { type:'button', className:'cs-btn', onClick:function(e){ window.jsbVerifierMiseAJour(e.currentTarget); } }, 'Vérifier les mises à jour')),
       h('p', { className: 'rg-note' }, 'Ces réglages restent sur cet appareil.'));
   }
@@ -2533,7 +2534,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     if (s && s.espace === 'Judo' && s.trame && s.trame < 3) return PHASES_SEANCE;
     return phasesDe(s && s.espace, s && s.infos && s.infos.groupe, s && s.infos && s.infos.intitulesPhases);
   }
-  var FORMATS_TAISO = ['Circuit', 'EMOM', 'Tabata', 'AMRAP', 'Pilates / yoga', 'Séries classiques', 'Mixte'];
+  var FORMATS_TAISO = ['Circuit', 'EMOM', 'Tabata', 'AMRAP', 'Pilates / yoga', 'Séries classiques', 'Mixte', 'Situations pédagogiques'];
   function lireSel() { try { return JSON.parse(localStorage.getItem(CLE_SEL)) || {}; } catch (err) { return {}; } }
   function useSelection(espace) {
     var s = React.useState(lireSel), tout = s[0], setTout = s[1];
@@ -2975,7 +2976,9 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
   function sauvegardeAncienne(d) { return d.judokas.length > 0 && (!d.sauvegardeLe || Date.now() - d.sauvegardeLe > JOURS_RAPPEL * 86400000); }
   function contenuSauvegarde(d) { return { format: 'jsb-presences', version: 1, exporteLe: new Date().toISOString(), judokas: d.judokas, seances: d.seances, planning: d.planning || [], favoris: lireFavoris(), historique: lireHisto() }; }
   // Sauvegarde complète : données du profil actif et médias personnels de cet appareil.
-  function clesSauvegardeLocales() { return [CLE_SEL, cleFavoris(), cleHisto(), cleRoutine('Judo'), cleRoutine('Taïso'), 'jsb-affichage', 'jsb-vue-liste', 'jsb-voix', 'jsb-gen-taiso' + suffixeProfil(), 'jsb-gen-judo' + suffixeProfil(), 'jsb-modeles-taiso' + suffixeProfil(), 'jsb-modeles-judo' + suffixeProfil(), 'jsb-brouillon-judo' + suffixeProfil(), 'jsb-brouillon-taiso' + suffixeProfil()]; }
+  // Ajouter les nouvelles clés en fin de liste : les anciennes sauvegardes sont indexées par position.
+  function clesSauvegardeLocales() { return [CLE_SEL, cleFavoris(), cleHisto(), cleRoutine('Judo'), cleRoutine('Taïso'), 'jsb-affichage', 'jsb-vue-liste', 'jsb-voix', 'jsb-gen-taiso' + suffixeProfil(), 'jsb-gen-judo' + suffixeProfil(), 'jsb-modeles-taiso' + suffixeProfil(), 'jsb-modeles-judo' + suffixeProfil(), 'jsb-brouillon-judo' + suffixeProfil(), 'jsb-brouillon-taiso' + suffixeProfil(), cleSituationsLocales()]; }
+  function cleSituationsLocales() { return 'jsb-situations' + suffixeProfil(); }
   function contenuSauvegardeComplete(d) {
     var objet = contenuSauvegarde(d), ids = Object.keys(VIDEOS);
     objet.version = 2;
@@ -5161,7 +5164,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     return window.JSBMoteurJudo.creerPedagogie({ sa: sa, sg: sg, techniqueDe: techniqueDe, FAMILLE_DE: FAMILLE_DE, momentsDe: momentsDe, estEveilJudo: estEveilJudo, estJeuneJudo: estJeuneJudo }).scoreObjectifJeune(e, objectif);
   }
   function genererSeanceJeunes(rep, tous, tout, graine) {
-    return window.JSBMoteurJudo.creerMoteur({ hasard: hasard, melanger: melanger, MATERIEL_JUDO: MATERIEL_JUDO, sg: sg, estMobilite: estMobilite, scoreObjectifJudo: scoreObjectifJudo, momentsDe: momentsDe, sa: sa, techniqueDe: techniqueDe, bonusPedagogiqueJudo: bonusPedagogiqueJudo, modeDosageJudoDe: modeDosageJudoDe, illustre: illustre, compatibleDosageJudo: compatibleDosageJudo, roleCompatibleJudo: roleCompatibleJudo, MOTS_CALME: MOTS_CALME, MOTS_RANDORI: MOTS_RANDORI, repartirDurees: repartirDurees, phasesDe: phasesDe, estEveilJudo: estEveilJudo, estJeuneJudo: estJeuneJudo, estExerciceJeuneAdapte: estExerciceJeuneAdapte, convientPhaseJeune: convientPhaseJeune, scoreObjectifJeune: scoreObjectifJeune }).genererSeanceJeunes(rep, tous, tout, graine);
+    return window.JSBMoteurJudo.creerMoteur({ hasard: hasard, melanger: melanger, MATERIEL_JUDO: MATERIEL_JUDO, sg: sg, estMobilite: estMobilite, scoreObjectifJudo: scoreObjectifJudo, momentsDe: momentsDe, sa: sa, techniqueDe: techniqueDe, bonusPedagogiqueJudo: bonusPedagogiqueJudo, modeDosageJudoDe: modeDosageJudoDe, illustre: illustre, compatibleDosageJudo: compatibleDosageJudo, roleCompatibleJudo: roleCompatibleJudo, MOTS_CALME: MOTS_CALME, MOTS_RANDORI: MOTS_RANDORI, repartirDurees: repartirDurees, phasesDe: phasesDe, estEveilJudo: estEveilJudo, estJeuneJudo: estJeuneJudo, estExerciceJeuneAdapte: estExerciceJeuneAdapte, convientPhaseJeune: convientPhaseJeune, scoreObjectifJeune: scoreObjectifJeune, situations: window.JSBSituations }).genererSeanceJeunes(rep, tous, tout, graine);
   }
 
   // Bonus de pertinence (pas un filtre bloquant) : respecte la catégorie d'âge et la technique choisies.
@@ -5199,7 +5202,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
   }
   // V27 : moteur Judo indépendant (catégorie d'âge, objectifs pédagogiques et opposition).
   function genererSeanceJudo(rep, tous, tout, graine) {
-    return window.JSBMoteurJudo.creerMoteur({ hasard: hasard, melanger: melanger, MATERIEL_JUDO: MATERIEL_JUDO, sg: sg, estMobilite: estMobilite, scoreObjectifJudo: scoreObjectifJudo, momentsDe: momentsDe, sa: sa, techniqueDe: techniqueDe, bonusPedagogiqueJudo: bonusPedagogiqueJudo, modeDosageJudoDe: modeDosageJudoDe, illustre: illustre, compatibleDosageJudo: compatibleDosageJudo, roleCompatibleJudo: roleCompatibleJudo, MOTS_CALME: MOTS_CALME, MOTS_RANDORI: MOTS_RANDORI, repartirDurees: repartirDurees, phasesDe: phasesDe, estEveilJudo: estEveilJudo, estJeuneJudo: estJeuneJudo, estExerciceJeuneAdapte: estExerciceJeuneAdapte, convientPhaseJeune: convientPhaseJeune, scoreObjectifJeune: scoreObjectifJeune }).genererSeanceJudo(rep, tous, tout, graine);
+    return window.JSBMoteurJudo.creerMoteur({ hasard: hasard, melanger: melanger, MATERIEL_JUDO: MATERIEL_JUDO, sg: sg, estMobilite: estMobilite, scoreObjectifJudo: scoreObjectifJudo, momentsDe: momentsDe, sa: sa, techniqueDe: techniqueDe, bonusPedagogiqueJudo: bonusPedagogiqueJudo, modeDosageJudoDe: modeDosageJudoDe, illustre: illustre, compatibleDosageJudo: compatibleDosageJudo, roleCompatibleJudo: roleCompatibleJudo, MOTS_CALME: MOTS_CALME, MOTS_RANDORI: MOTS_RANDORI, repartirDurees: repartirDurees, phasesDe: phasesDe, estEveilJudo: estEveilJudo, estJeuneJudo: estJeuneJudo, estExerciceJeuneAdapte: estExerciceJeuneAdapte, convientPhaseJeune: convientPhaseJeune, scoreObjectifJeune: scoreObjectifJeune, situations: window.JSBSituations }).genererSeanceJudo(rep, tous, tout, graine);
   }
 
   // Routeur conservé pour les appels existants, sans logique métier partagée.
@@ -5219,6 +5222,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
           var items = b.items || [];
           if (!items.length) { alertes.push(nom + ' : bloc vide à compléter ou retirer.'); return; }
           occupe += n(b.minutes);
+          if (b.situation) return;   // situation pédagogique : le temps est celui de la situation (rotations comprises)
           var secondes = 0, estimatif = false, amrap = 0;
           items.forEach(function (x) {
             var t = x.travail || {}, tours = Math.max(1, n(b.tours) || n(x.tours) || 1), series = Math.max(1, n(t.series) || 1);
@@ -5270,6 +5274,17 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     var s12 = React.useState(null), precedentRes = s12[0], setPrecedentRes = s12[1];
     var s13 = React.useState(null), choixRemplacement = s13[0], setChoixRemplacement = s13[1];
     var s14 = React.useState(''), erreurGeneration = s14[0], setErreurGeneration = s14[1];
+    // Situations pédagogiques (niveau 2) : fiches écrites ou gardées après un essai, combinaisons écartées, situations récentes
+    var SIT = window.JSBSituations, cleSituations = cleSituationsLocales();
+    var s15 = React.useState(function () { return SIT.normaliserStore(lireJSON(cleSituations, null)); }), sitStore = s15[0], setSitStore = s15[1];
+    var s16 = React.useState(''), msgFiches = s16[0], setMsgFiches = s16[1];
+    function ecrireSituations(n) {
+      n = SIT.normaliserStore(n);
+      if (!ecrireJSON(cleSituations, n)) { setMsgFiches('Non enregistré : stockage indisponible.'); return false; }
+      setSitStore(n); return true;
+    }
+    function contexteSituations() { var st = SIT.normaliserStore(lireJSON(cleSituations, null)); return { fiches: st.fiches, retours: st.retours, recentes: st.recentes }; }
+    function enSituations(r) { return judo ? !!r.situations : r.format === FORMAT_SITUATIONS; }
     var usages = React.useMemo(function () { return derniersUsages(lireHisto()); }, []);
     function ecrireModeles(l) { if (!ecrireJSON(cleModeles, l)) { try { annoncer('Modèle non enregistré : stockage indisponible.'); } catch (err) {} return false; } setModeles(l); return true; }
     function sansCles(o, cles) { var n = {}; Object.keys(o).forEach(function (k) { if (cles.indexOf(k) < 0) n[k] = o[k]; }); return n; }
@@ -5333,7 +5348,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     function generer(n, nouvelleGraine) {
       var r = n || rep;
       try {
-        var resultat = genererSeance(Object.assign({}, r, { eviter: eviter }), judo, p.donnees, p.tout, nouvelleGraine || graine);
+        var resultat = genererSeance(Object.assign({}, r, { eviter: eviter, situationsCtx: contexteSituations() }), judo, p.donnees, p.tout, nouvelleGraine || graine);
         setPrecedentRes(null); setChoixRemplacement(null); setErreurGeneration(''); setRes(resultat);
       } catch (err) {
         setErreurGeneration('Impossible de générer cette séance avec les réglages actuels. Modifiez la durée ou les critères, puis réessayez.');
@@ -5400,6 +5415,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
             return option((i >= 0 ? (i + 1) + '. ' : '') + e.nom, i >= 0, function () { maj('routine', i >= 0 ? rep.routine.filter(function (x) { return x !== e.id; }) : rep.routine.concat([e.id])); }, e.id);
           })) : null)),
         section('gq-objectif', 'Objectif', chips('objectif', objectifs)),
+        section('gq-construction', 'Construction de la séance', h('div', null, choixConstruction(false), enSituations(rep) ? panneauFiches() : null)),
         section('gq-niveau', 'Niveau du groupe', h('div', { className: 'gn-choix gn-chips' }, (rep.groupe === 'Gym douce' ? ['Débutant'] : NIVEAUX_TAISO).map(function (n) {
           return option(n, niveauEffectifTaiso(rep) === n, function () { maj('niveau', n); }, 'niveau-' + n);
         }))),
@@ -5460,6 +5476,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
         techniques.length ? h('div', { className: 'gn-choix multi gn-sous' }, [option('Toutes', !rep.technique, function () { maj('technique', ''); }, '__toutes')].concat(techniques.map(function (t) { return option(t, rep.technique === t, function () { maj('technique', t); }); }))) : null, pedagogiePanneau());
       if (estEveilJudo(rep.groupe)) { titre = 'Quel type de jeux souhaitez-vous ?'; aide = 'Le jeu et l’exploration motrice guident le choix ; aucune technique formelle à imposer.'; corps = h('p', { className: 'gn-aide' }, 'Le générateur choisit des jeux de déplacement, un parcours moteur et des situations coopératives en fonction de l’objectif retenu.'); }
       if (rep.groupe === 'Pré-poussins') aide = 'La famille technique est facultative : privilégier les fondamentaux et les jeux pédagogiques.';
+      corps = h('div', null, corps, h('section', { className: 'gn-q', 'aria-labelledby': 'gq-construction-j' }, h('h3', { id: 'gq-construction-j' }, 'Construction de la séance'), choixConstruction(false)));
       peutSuivre = estJeuneJudo(rep.groupe) || !!rep.famille;
     } else if (etape === 3) {
       titre = 'Quel matériel utilisez-vous ?'; aide = 'Le poids du corps est toujours compté. Sans choix, tout le matériel est possible.';
@@ -5480,8 +5497,10 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
       else if (ph.nom === 'Corps de séance' && ph.format) l = base.filter(function (e) { return m('Corps de séance')(e) && convient(e, ph.format) && niveauOk(e, ph.niveau) && (!doux || !estImpact(e)); });
       else if (ph.nom === 'Corps de séance' || ph.nom === 'Randori') l = base.filter(function (e) { return m('Corps de séance')(e) && (judo || niveauOk(e, niveauEffectifTaiso(rep))); });
       else if (ph.nom === 'Retour au calme') l = base.filter(function (e) { return m('Fin de séance')(e) && calme(e); });
+      else if (x.typeSituation) l = base.filter(function (e) { return (m('Échauffement')(e) || m('Corps de séance')(e)) && !estMobilite(e) && (!judo || estExerciceJeuneAdapte(e, rep.groupe)); });
       else l = base.filter(m('Fin de séance'));
              if (judo) l = l.filter(function (e) { return compatibleDosageJudo(e,rep) && (!e.rolePedagogique || roleCompatibleJudo(e, ph.nom, rep)); });
+      if (x.typeSituation) { var prof = window.JSBSituations.profilDe(p.espace, rep.groupe); l = l.filter(function (e) { return window.JSBSituations.admis(x.typeSituation, e, prof, { estImpact: estImpact }); }); }
     var meme = l.filter(function (e) { return ph.format ? zoneDe(e) === zoneDe(x.e) : (e.rolePedagogique && x.e.rolePedagogique ? e.rolePedagogique === x.e.rolePedagogique : e.categorie === x.e.categorie); });
       return meme.length ? meme : l;
     }
@@ -5539,7 +5558,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
         alternatives ? h('div', { className: 'gn-alternatives' }, h('strong', null, 'Choisir un exercice compatible'),
           h('ul', null, alternatives.map(function (e) {
             return h('li', { key: e.id }, h('button', { type: 'button', className: 'gn-option gn-alt',
-              onClick: function () { var ph = res.phases[i]; retoucher(i, x, x.travail ? itemRemplacant(x, e, ph.format, rep.groupe === 'Gym douce') : { e: e, duree: x.duree }); try { annoncer('Remplacé par ' + e.nom); } catch (err) {} } },
+              onClick: function () { var ph = res.phases[i]; retoucher(i, x, x.travail || x.typeSituation ? itemRemplacant(x, e, ph.format, rep.groupe === 'Gym douce') : { e: e, duree: x.duree }); try { annoncer('Remplacé par ' + e.nom); } catch (err) {} } },
               h('b', null, e.nom), h('small', null, [court(e.categorie), e.equipement].filter(Boolean).join(' · '))));
           })),
           h('button', { type: 'button', className: 'cs-btn mini', onClick: function () { setChoixRemplacement(null); } }, 'Annuler le choix')) : null,
@@ -5548,14 +5567,102 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
           x.e.vigilance ? h('p', { className: 'gn-exo-vig' }, '⚠ ' + sansCesure(x.e.vigilance)) : null,
           h('p', { className: 'gn-exo-usage' }, u ? 'Déjà fait : ' + texteUsage(u).replace(/^Fait /, '') : 'Pas encore fait dans une séance enregistrée')) : null);
     }
+    // ===== Niveau 2 : affichage d'une situation pédagogique combinée et retours terrain =====
+    function garderSituation(b) {
+      var st = SIT.normaliserStore(lireJSON(cleSituations, null)), f = SIT.ficheDepuisSituation(b.situation, b.items);
+      if (st.fiches.some(function (x) { return SIT.signature(x.type, SIT._interne.resoudreSources(x, p.tout) || []) === SIT.signature(f.type, b.items.map(function (it) { return it.e; })); })) { setMsgFiches('Cette situation est déjà dans vos fiches.'); try { annoncer('Situation déjà gardée'); } catch (err) {} return; }
+      if (ecrireSituations(Object.assign({}, st, { fiches: [f].concat(st.fiches).slice(0, 200) }))) { setMsgFiches('Situation « ' + f.nom + ' » gardée : elle sera proposée en priorité pour ' + (rep.groupe || p.espace) + '.'); try { annoncer('Situation gardée dans vos fiches'); } catch (err) {} }
+    }
+    function ecarterSituation(b) {
+      var st = SIT.normaliserStore(lireJSON(cleSituations, null)), d = SIT.decrire(b.situation, b.items), r2 = Object.assign({}, st.retours);
+      r2[d.signature] = -1; if (b.situation.fiche) r2[b.situation.fiche.ref] = -1;
+      if (ecrireSituations(Object.assign({}, st, { retours: r2 }))) { setMsgFiches('« ' + d.titre + ' » ne sera plus proposée. Utilisez « Autre proposition » pour en obtenir une nouvelle.'); try { annoncer('Situation écartée des prochaines propositions'); } catch (err) {} }
+    }
+    function vueSituation(i, b, k) {
+      var d = SIT.decrire(b.situation, b.items), ecartee = sitStore.retours[d.signature] === -1;
+      return h('div', { key: k, className: 'gn-bloc gn-situation' },
+        h('div', { className: 'gn-bloc-tete' }, h('b', null, b.nom), h('small', null, b.minutes + ' min')),
+        h('p', { className: 'gn-sit-tags' }, [d.type, d.organisation + ' · ' + d.effectif, d.origine].map(function (t, j) { return h('span', { key: j }, t); })),
+        h('p', { className: 'gn-sit-consigne' }, d.consigne),
+        h('p', { className: 'gn-sit-sources' }, 'Exercices sources (niveau 1)'),
+        h('ul', null, b.items.map(function (x) { return ligneExo(i, x, x.dosage + ' · ' + court(judo ? (x.e.rolePedagogique || x.e.categorie) : x.e.categorie) + (x.e.ref ? ' · ' + x.e.ref : '')); })),
+        h('details', { className: 'gn-sit-details' }, h('summary', null, 'Progression et sécurité'),
+          h('p', null, h('b', null, 'Plus facile : '), d.progression.facile),
+          h('p', null, h('b', null, 'Plus difficile : '), d.progression.avancee),
+          h('ul', { className: 'gn-sit-securite' }, d.securite.map(function (t, j) { return h('li', { key: j }, t); }))),
+        h('div', { className: 'gn-sit-actions' },
+          b.situation.fiche ? h('small', null, 'Fiche ' + b.situation.fiche.ref) : h('button', { type: 'button', className: 'cs-btn mini', onClick: function () { garderSituation(b); } }, '☆ Garder cette situation'),
+          ecartee ? h('small', null, 'Écartée des prochaines propositions') : h('button', { type: 'button', className: 'cs-btn mini', onClick: function () { ecarterSituation(b); } }, 'Ne plus proposer')));
+    }
+    function choixConstruction(regenerer) {
+      var on = enSituations(rep);
+      function poser(v) {
+        var n = judo ? maj('situations', v) : maj('format', v ? FORMAT_SITUATIONS : (rep.format && rep.format !== FORMAT_SITUATIONS ? rep.format : 'Circuit'));
+        if (regenerer) generer(n);
+      }
+      return h('div', null,
+        h('div', { className: 'gn-choix gn-chips', role: 'group', 'aria-label': 'Construction de la séance' },
+          option(judo ? 'Exercices un par un' : 'Blocs d\'entraînement', !on, function () { poser(false); }, 'cons-ex'),
+          option('Situations pédagogiques combinées', on, function () { poser(true); }, 'cons-sit')),
+        h('p', { className: 'gn-aide' }, on ? (judo ? 'Échauffement en jeux, parcours, relais ou défis selon l\'âge, corps de séance en ateliers tournants ; l\'opposition reste à part.' : 'Le corps de séance associe les exercices du catalogue en circuits combinés, relais, ateliers, parcours ou coopération, selon le groupe.') + ' Chaque situation cite ses exercices sources.'
+          : 'Niveau 1 : chaque exercice du catalogue est proposé seul.'));
+    }
+    function importerFiches(ev) {
+      var f = ev.target.files && ev.target.files[0]; ev.target.value = ''; if (!f) return;
+      setMsgFiches('Lecture du classeur…');
+      f.arrayBuffer().then(function (buf) {
+        if (!window.XLSX) throw new Error('outil');
+        var wb = XLSX.read(buf, { type: 'array' }), nomF = wb.SheetNames.filter(function (n) { return /situation/i.test(n); })[0] || wb.SheetNames[0];
+        var r = SIT.lireLignesFiches(XLSX.utils.sheet_to_json(wb.Sheets[nomF], { defval: '' }));
+        var st = SIT.normaliserStore(lireJSON(cleSituations, null)), refs = r.fiches.map(function (x) { return x.ref.toLowerCase(); });
+        var absentes = r.fiches.filter(function (x) { return !SIT._interne.resoudreSources(x, p.tout); });
+        if (r.fiches.length && !ecrireSituations(Object.assign({}, st, { fiches: r.fiches.concat(st.fiches.filter(function (x) { return refs.indexOf(String(x.ref).toLowerCase()) < 0; })).slice(0, 200) }))) return;
+        setMsgFiches(r.fiches.length + ' fiche' + (r.fiches.length > 1 ? 's' : '') + ' situation' + (r.fiches.length > 1 ? 's' : '') + ' importée' + (r.fiches.length > 1 ? 's' : '') + '.'
+          + (absentes.length ? ' ' + absentes.length + ' cite' + (absentes.length > 1 ? 'nt' : '') + ' des références absentes du catalogue (' + absentes.slice(0, 3).map(function (x) { return x.ref; }).join(', ') + ').' : '')
+          + (r.refus.length ? ' Refusées : ' + r.refus.slice(0, 4).map(function (x) { return 'ligne ' + x.ligne + ' (' + x.raisons.join(', ') + ')'; }).join(' ; ') + (r.refus.length > 4 ? '…' : '') + '.' : ''));
+      }).catch(function () { setMsgFiches('Lecture impossible : utilisez le classeur modèle au format Excel (.xlsx).'); });
+    }
+    function telechargerModeleFiches() {
+      try {
+        var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(SIT.modeleLignes()), 'Situations');
+        enregistrerFichier('Modele fiches situations JSB.xlsx', new Blob([XLSX.write(wb, { bookType: 'xlsx', type: 'array' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), setMsgFiches);
+      } catch (err) { setMsgFiches('Modèle indisponible sur cet appareil.'); }
+    }
+    function panneauFiches() {
+      var nb = sitStore.fiches.length;
+      return h('details', { className: 'gn-avances gn-fiches-sit' },
+        h('summary', null, 'Mes fiches situations', h('small', null, nb ? nb + ' fiche' + (nb > 1 ? 's' : '') : 'Aucune fiche pour l\'instant')),
+        h('p', { className: 'gn-aide' }, 'Vos situations écrites dans le classeur, ou gardées après un essai, passent en priorité quand le public et les exercices sources correspondent. L\'application complète avec ses propres associations. Colonne « Exercices sources » : les références des fiches, séparées par +.'),
+        h('div', { className: 'gn-sit-actions' },
+          h('label', { className: 'pr-import pr-action' }, h('input', { type: 'file', accept: '.xlsx,.xls,.csv', 'aria-label': 'Importer un classeur de fiches situations', onChange: importerFiches }), 'Importer un classeur'),
+          h('button', { type: 'button', className: 'cs-btn mini', onClick: telechargerModeleFiches }, 'Télécharger le modèle'),
+          Object.keys(sitStore.retours).length ? h('button', { type: 'button', className: 'cs-btn mini', onClick: function () { if (ecrireSituations(Object.assign({}, sitStore, { retours: {} }))) setMsgFiches('Les situations écartées pourront de nouveau être proposées.'); } }, 'Réautoriser les situations écartées') : null),
+        nb ? h('ul', { className: 'gn-fiches-liste' }, sitStore.fiches.slice(0, 60).map(function (f) {
+          return h('li', { key: f.ref }, h('span', null, h('b', null, f.nom), h('small', null, [f.ref, f.type, f.organisation, (f.publics || []).join(', '), f.origine === 'Terrain' ? 'gardée après essai' : ''].filter(Boolean).join(' · '))),
+            h('button', { type: 'button', className: 'gn-exo-btn', 'aria-label': 'Supprimer la fiche ' + f.nom, title: 'Supprimer', onClick: function () { if (ecrireSituations(Object.assign({}, sitStore, { fiches: sitStore.fiches.filter(function (x) { return x.ref !== f.ref; }) }))) setMsgFiches('Fiche « ' + f.nom + ' » supprimée.'); } }, '✕'));
+        })) : null,
+        msgFiches ? h('p', { className: 'gn-aide', role: 'status' }, msgFiches) : null);
+    }
+    // Situation pédagogique de chaque exercice (texte complet : organisation, consigne, sécurité, sources)
+    function textesSituations() {
+      var t = {};
+      res.phases.forEach(function (ph) { (ph.blocs || []).forEach(function (b) { if (!b.situation || !b.items.length) return; var x = SIT.texteSituation(b.situation, b.items); b.items.forEach(function (it) { t[it.e.id] = x; }); }); });
+      return t;
+    }
     function exosSeance() {
-      var exos = [];
-      res.phases.forEach(function (ph, i) { ph.exercices.forEach(function (x) { var o = { id: x.e.id, nom: x.e.nom, phase: i, duree: String(x.duree) }; ['bloc', 'dosage', 'travail', 'tours'].forEach(function (k) { if (x[k]) o[k] = x[k]; }); exos.push(o); }); });
+      var exos = [], ts = textesSituations();
+      res.phases.forEach(function (ph, i) { ph.exercices.forEach(function (x) { var o = { id: x.e.id, nom: x.e.nom, phase: i, duree: String(x.duree) }; ['bloc', 'dosage', 'travail', 'tours'].forEach(function (k) { if (x[k]) o[k] = x[k]; }); if (ts[x.e.id]) o.situation = ts[x.e.id]; exos.push(o); }); });
       return exos;
+    }
+    function noterSituationsUtilisees() {
+      var sigs = [];
+      res.phases.forEach(function (ph) { (ph.blocs || []).forEach(function (b) { if (b.situation && b.items.length) sigs.push(SIT.decrire(b.situation, b.items).signature); }); });
+      if (sigs.length) ecrireSituations(SIT.noterUtilisees(SIT.normaliserStore(lireJSON(cleSituations, null)), sigs, Date.now()));
     }
     function valider() {
       var ids = [], plan = {};
-      res.phases.forEach(function (ph, i) { ph.exercices.forEach(function (x) { if (ids.indexOf(x.e.id) < 0) { ids.push(x.e.id); plan[x.e.id] = { phase: i, duree: String(x.duree) }; ['bloc', 'dosage', 'travail', 'tours'].forEach(function (k) { if (x[k]) plan[x.e.id][k] = x[k]; }); } }); });
+      var ts = textesSituations();
+      res.phases.forEach(function (ph, i) { ph.exercices.forEach(function (x) { if (ids.indexOf(x.e.id) < 0) { ids.push(x.e.id); plan[x.e.id] = { phase: i, duree: String(x.duree) }; ['bloc', 'dosage', 'travail', 'tours'].forEach(function (k) { if (x[k]) plan[x.e.id][k] = x[k]; }); if (ts[x.e.id]) plan[x.e.id].situation = ts[x.e.id]; } }); });
       var tech = rep.technique || (rep.famille && rep.famille !== 'Variée' ? rep.famille : '');
       var infos = { groupe: rep.groupe, duree: rep.duree, intensite: estJeuneJudo(rep.groupe) ? 'Faible' : 'Modérée', thematique: judo ? (rep.famille && rep.famille !== 'Variée' ? rep.famille : '') : (rep.objectif && rep.objectif !== 'Varié' ? rep.objectif : ''),
         objectif: [rep.objectif && rep.objectif !== 'Varié' ? 'Objectif : ' + rep.objectif : '', tech ? 'Technique : ' + tech : '', rep.calme ? 'Retour au calme : ' + rep.calme.toLowerCase() : ''].filter(Boolean).join(' · ') };
@@ -5572,7 +5679,9 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
         infos.intensite = [rep.groupe === 'Gym douce' ? 'Faible (effort 3-4 sur 10)' : 'Modérée (5-6 sur 10)', 'Modérée (5-6 sur 10)', 'Soutenue (7-8 sur 10)'][(rep.intensite || 0) + 1] || infos.intensite;
       }
       var ex = res.phases[1] && res.phases[1].exercices[0]; if (judo && ex) infos.public = ex.e.categorieAge;
+      if (Object.keys(ts).length) { infos.construction = 'Séance construite en situations pédagogiques combinées (niveau 3), à partir des exercices du catalogue (niveau 1).'; }
       if (!p.valider(ids, plan, infos)) return;
+      noterSituationsUtilisees();
       if (rep.routine.length && !(judo && estJeuneJudo(rep.groupe))) ecrireRoutine(p.espace, rep.routine);
       if (!judo) ecrireJSON(cleReponses, { groupe: rep.groupe, objectif: rep.objectif, materiel: rep.materiel, calme: rep.calme, format: rep.format, niveau: rep.niveau, duree: rep.duree, illustres: !!rep.illustres, participants: rep.participants || 0, intensite: rep.intensite || 0, contraintes: rep.contraintes || [], binome: !!rep.binome, sansMateriel: !!rep.sansMateriel });
     }
@@ -5613,11 +5722,17 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
           h('div', { className: 'gn-durees gn-intensites', role: 'group', 'aria-labelledby': 'gn-int-l' }, INTENSITES.map(function (t, k) {
             return option(t, (rep.intensite || 0) === k - 1, function () { var n = maj('intensite', k - 1); generer(n); }, 'i-' + k);
           })))),
-        (function () { var c = res.phases.filter(function (x) { return x.blocs; })[0]; if (!c) return null; var ch = chargeSeance(c.blocs);
+        h('details', { className: 'gn-avances gn-construction', open: enSituations(rep) }, h('summary', null, 'Construction de la séance', h('small', null, enSituations(rep) ? 'Situations pédagogiques combinées' : judo ? 'Exercices un par un' : 'Blocs d\'entraînement')),
+          choixConstruction(true), panneauFiches()),
+        res.phases.some(function (ph) { return (ph.blocs || []).some(function (b) { return b.situation; }); }) ? h('ol', { className: 'gn-trois-niveaux', 'aria-label': 'Trois niveaux de construction' },
+          [['Exercice élémentaire', 'une fiche du catalogue'], ['Situation pédagogique', 'plusieurs exercices associés'], ['Séance complète', 'les situations organisées selon l\'objectif, le public et la durée']].map(function (t, j) {
+            return h('li', { key: j }, h('b', null, (j + 1) + ' · ' + t[0]), h('small', null, t[1]));
+          })) : null,
+        (function () { var c = res.phases.filter(function (x) { return x.blocs; })[0]; if (!c || judo || c.format === FORMAT_SITUATIONS) return null; var ch = chargeSeance(c.blocs);
           return h('p', { className: 'gn-charge' }, h('b', null, 'Charge : '), 'environ ' + ch.minutes + ' min d\'effort · ' + ch.zones.join(' · '));
         })(),
         h('div', { className: 'gn-choix gn-chips gn-illus' }, option('▶ Privilégier les exercices illustrés', !!rep.illustres, function () { var n = maj('illustres', !rep.illustres); generer(n); }, 'illus')),
-        (function () { var c = res.phases.filter(function (x) { return x.blocs; })[0]; if (!c) return null;
+        (function () { var c = res.phases.filter(function (x) { return x.blocs; })[0]; if (!c || judo) return null;
           var lignes = c.blocs.filter(function (b) { return b.materiel.length; }).map(function (b) { return b.nom.replace(/ · .*/, '') + ' : ' + texteMateriel(b, c.format, rep.participants || 0); });
           return h('p', { className: 'gn-materiel' }, h('b', null, 'Matériel à installer : '), lignes.length ? lignes.join(' · ') + (rep.participants ? ' (pour ' + rep.participants + ' participants)' : ' (indiquez le nombre de participants pour les quantités)') : 'aucun, poids du corps uniquement');
         })(),
@@ -5627,6 +5742,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
         h('ol', { className: 'gn-phases' }, res.phases.map(function (ph, i) {
           return h('li', { key: i }, h('div', { className: 'gn-ph-tete' }, h('strong', null, ph.libelle || ph.nom), h('small', null, ph.minutes + ' min' + (ph.transitions ? ' dont ' + ph.transitions + ' min de transitions et d\'hydratation' : ''))),
             ph.blocs ? ph.blocs.map(function (b, k) {
+              if (b.situation) return vueSituation(i, b, k);
               return h('div', { key: k, className: 'gn-bloc' }, h('div', { className: 'gn-bloc-tete' }, h('b', null, b.nom), h('small', null, b.minutes + ' min')), h('p', { className: 'gn-bloc-detail' }, b.detail),
                 h('ul', null, b.items.map(function (x) { return ligneExo(i, x, x.dosage + ' · ' + court(x.e.categorie)); })));
             }) : ph.exercices.length ? h('ul', null, ph.exercices.map(function (x) { return ligneExo(i, x, (x.dosage ? x.dosage + ' · ' : '') + x.duree + ' min · ' + court(judo ? (x.e.rolePedagogique || x.e.categorie) : x.e.categorie) + (judo && x.e.niveauOpposition ? ' · ' + x.e.niveauOpposition : '') + (judo && x.e.organisation ? ' · Organisation : ' + x.e.organisation : '')); }))
@@ -5652,7 +5768,8 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
   // Chaque format ne prend que des exercices qui s'y prêtent (pas de posture de 5 s dans un intervalle de 40 s, pas de
   // déplacement sur distance au chrono), au plus un exercice d'impact par bloc et placé en tête, les exercices « par côté »
   // faits des deux côtés dans le même passage, et des durées ajustées pour tomber juste.
-  var FORMATS_DOUX = ['Circuit', 'EMOM', 'Pilates / yoga', 'Séries classiques', 'Mixte'];
+  var FORMAT_SITUATIONS = 'Situations pédagogiques';
+  var FORMATS_DOUX = ['Circuit', 'EMOM', 'Pilates / yoga', 'Séries classiques', 'Mixte', 'Situations pédagogiques'];
   // Contraintes du groupe (« À éviter ») : un exercice est écarté si sa fiche signale un risque pour la zone, ou s'il la sollicite directement
   var CONTRAINTES = ['Genoux', 'Dos', 'Épaules', 'Poignets', 'Sauts', 'Passage au sol'];
   function evite(e, liste) {
@@ -5691,6 +5808,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     if (/^Mobilit/.test(c)) return false;
     var deplacement = /aller-retour|aller retour|\d+\s*m\b|traversee|parcours/.test(dos), postures = /respiration/.test(dos);
     var tenueCourte = d && d.mode === 'temps' && d.sec < 20, iso = !!e.isometrique || (d && d.mode === 'temps' && !/\d+\s*[x×]\s*\d+\s*$/.test(dos) && /tenu|maintien|gainage|planche|chaise/.test(sansA(e.nom)));
+    if (format === 'Situations pédagogiques') return !postures;   // situations : déplacements bienvenus, la sécurité des combinaisons est vérifiée par le moteur
     if (format === 'Pilates / yoga') return !estImpact(e) && !/^Cardio/.test(c) && !deplacement;
     if (format === 'Séries classiques') return !deplacement && !postures;
     if (deplacement || postures || tenueCourte) return false;
@@ -5726,6 +5844,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
   }
   // Remplacer un exercice d'un bloc par un autre, avec le même déroulé (même effort, mêmes tours)
   function itemRemplacant(old, e, format, doux) {
+    if (old.typeSituation) return Object.assign({}, old, { e: e, dosage: window.JSBSituations.dosageItem(e, old.role || 'Exercice', old.typeSituation, !!old.jeune) });
     var t = old.travail || {}, it, c = chargeDe(e, t.sec || 30);
     if (format === 'Tabata') it = { e: e, travail: { sec: 20, recupApres: 10 }, dosage: old.dosage, duree: old.duree };
     else if (format === 'EMOM') { var rE = repsPour(e, doux ? 25 : 35); it = { e: e, travail: { sec: 60, reps: rE, emom: true }, dosage: 'EMOM : ' + rE + ' au début de chaque minute', duree: old.duree }; }
@@ -5786,6 +5905,14 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     function bloc(nom, detail, mins, items, extra) {
       var b = Object.assign({ nom: 'Bloc ' + lettres[blocs.length] + ' · ' + nom, detail: detail, minutes: Math.round(mins * 10) / 10, items: items }, extra || {});
       b.materiel = materielBlocs(items); blocs.push(b); return b;
+    }
+    if (format === 'Situations pédagogiques') {   // niveau 2 : exercices du catalogue associés en ateliers, relais, jeux, parcours, coopération
+      var ctxS = opts.situations || {}, compo = window.JSBSituations.composer({ espace: 'Taïso', groupe: doux ? 'Gym douce' : 'Training', pool: pool, minutes: M,
+        choisirUn: function (l) { return choisir(l, 1, false)[0] || null; }, participants: nbPers, graine: opts.graine, fiches: ctxS.fiches, retours: ctxS.retours, recentes: ctxS.recentes,
+        aides: { zoneDe: zoneDe, estImpact: estImpact } });
+      compo.blocs.forEach(function (b) { b.materiel = materielBlocs(b.items); blocs.push(b); });
+      blocs.manques = compo.manques;
+      return blocs;
     }
     if (format === 'Mixte') {   // un circuit cardio-renfo, puis un bloc Pilates / yoga de gainage et de contrôle
       var mA = Math.round(M * 0.6), bA = construireBlocs('Circuit', poolBrut, mA, doux, choisir, niveau, opts), bB = construireBlocs('Pilates / yoga', poolBrut, M - mA, doux, choisir, niveau, opts);
@@ -7055,7 +7182,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
 (function () {
   if (!('serviceWorker' in navigator) || !(location.protocol === 'https:' || location.hostname === 'localhost')) return;
   var dejaControle = !!navigator.serviceWorker.controller, propose = false;
-  document.documentElement.setAttribute('data-jsb-version', '20261206-v35-beta-judo-v1');
+  document.documentElement.setAttribute('data-jsb-version', '20261210-v36-situations-v1');
   function proposer() {
     if (propose || !dejaControle) return; propose = true;
     var d = document.createElement('div'); d.id = 'maj-dispo'; d.setAttribute('role', 'status');
@@ -7078,6 +7205,6 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
 
 
 
-<link rel="stylesheet" href="./ui/interface.css?v=20261125-v35">
+<link rel="stylesheet" href="./ui/interface.css?v=20261210-v36">
 </body>
 </html>
