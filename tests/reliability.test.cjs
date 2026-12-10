@@ -31,7 +31,7 @@ function environnement() {
   };
   ctx.window = ctx;
   vm.createContext(ctx);
-  for (const name of ['valides','nettoyer','contenuSauvegarde','suffixeProfil','clesSauvegardeLocales','contenuSauvegardeComplete','validerEspace','restaurerEspaceComplet','versB64','depuisB64','cleChiffrement','chiffrer','dechiffrer','cleMdp','lireMdp','ecrireMdp','enregistrerFichier','partagerFichier','sauvegarderChiffre','lireSauvegarde']) vm.runInContext(fonction(name),ctx);
+  for (const name of ['valides','nettoyer','contenuSauvegarde','suffixeProfil','clesSauvegardeLocales','cleSituationsLocales','contenuSauvegardeComplete','validerEspace','restaurerEspaceComplet','versB64','depuisB64','cleChiffrement','chiffrer','dechiffrer','cleMdp','lireMdp','ecrireMdp','enregistrerFichier','partagerFichier','sauvegarderChiffre','lireSauvegarde']) vm.runInContext(fonction(name),ctx);
   donnees.set('jsb-exercices',[{id:1,nom:'Exercice importé',public:['Judo']}]);
   donnees.set('ajouts-test',[{id:5010,nom:'Personnel',public:['Taïso']}]);
   donnees.set('video-5010',{type:'video/mp4',buf:Uint8Array.from([0,255,1,2,200]).buffer});

@@ -120,7 +120,11 @@
         estJeuneJudo = deps.estJeuneJudo,
         estExerciceJeuneAdapte = deps.estExerciceJeuneAdapte,
         convientPhaseJeune = deps.convientPhaseJeune,
-        scoreObjectifJeune = deps.scoreObjectifJeune;
+        scoreObjectifJeune = deps.scoreObjectifJeune,
+        situations = deps.situations || null;   // moteur des situations pédagogiques combinées (niveau 2), facultatif
+  function ctxSituations(rep) { var c = rep.situationsCtx || {}; return { fiches: c.fiches || [], retours: c.retours || {}, recentes: c.recentes || [] }; }
+  function aplatir(blocs) { return [].concat.apply([], blocs.map(function (b) { return b.items; })); }
+  function minutesBlocs(blocs) { return blocs.reduce(function (t, b) { return t + (Number(b.minutes) || 0); }, 0); }
   function genererSeanceJeunes(rep, tous, tout, graine) {
     tous = tous.filter(function (e) { return e.typeFiche !== 'Technique'; });
     tout = tout.filter(function (e) { return e.typeFiche !== 'Technique'; });
@@ -154,12 +158,30 @@
       var equip = (e.equipement || '').split(' + ').filter(Boolean);
       return equip.every(function (m) { return ['Tatami','Judogi','Partenaire','Poids du corps'].concat(MATERIEL_JUDO).indexOf(m)>=0; });
     });
-    var r = hasard(graine || 1), pris = {}, resultat=[], manques=[];
+    var r = hasard(graine || 1), pris = {}, resultat=[], manques=[], lettres = 0;
+    // Situations combinées par phase : Éveil = jeu, parcours, coopération ; Pré-poussins = jeu, parcours (l'opposition reste à part)
+    var typesPhase = situations && rep.situations ? (eveil ? ['', 'Jeu', 'Parcours', 'Coopération', ''] : ['', 'Jeu', 'Parcours', '', '']) : ['', '', '', '', ''];
     if (eveil && minutes > 45) manques.push('Éveil Judo : prévoir plusieurs changements de jeu et pauses si la durée dépasse 45 min');
     if (!candidats.length) manques.push('Aucun exercice ludique compatible trouvé pour ' + groupe + ' : enrichir le catalogue');
     ph.forEach(function (nom,i) {
       var nb = portions[i], pause = (i===2 || i===3) && minutes>=35 ? 1 : 0;
       var reserve = i===0 ? nb : i===4 ? Math.min(3,nb) : 1 + pause;
+      if (typesPhase[i]) {
+        var poolS = candidats.filter(function (e) { var m = momentsDe(e); return !pris[e.id] && !(m.length === 1 && m[0] === 'Fin de séance'); });
+        var compo = situations.composer(Object.assign({ espace: 'Judo', groupe: groupe, pool: poolS, minutes: Math.max(0, nb - reserve), types: [typesPhase[i]], max: 2,
+          graine: (graine || 1) + i * 31, lettre: lettres, participants: Number(rep.participants) || 0,
+          choisirUn: function (l) {
+            var tri = l.filter(function (e) { return !pris[e.id]; }).map(function (e) { return [scoreObjectifJeune(e, rep.objectif) + (convientPhaseJeune(e, nom, groupe) ? 5 : 0) - ((rep.eviter || {})[e.id] ? 6 : 0) + r() * 2, e]; })
+              .sort(function (a, b) { return b[0] - a[0]; });
+            if (!tri.length) return null; pris[tri[0][1].id] = 1; return tri[0][1];
+          } }, ctxSituations(rep)));
+        if (compo.blocs.length) {
+          lettres += compo.blocs.length;
+          resultat.push({ nom: nom, minutes: nb, transitions: nb - minutesBlocs(compo.blocs), repere: repl[i], blocs: compo.blocs, exercices: aplatir(compo.blocs) });
+          return;
+        }
+        manques.push(nom + ' : situation combinée impossible avec le catalogue, exercices proposés séparément');
+      }
       var pool = candidats.filter(function (e) { return !pris[e.id] && convientPhaseJeune(e,nom,groupe); });
       pool.sort(function (a,b) {
         var sc = function (e) { return scoreObjectifJeune(e,rep.objectif) + (e.rolePedagogique ? 3 : 0) + (e.dureeBlocMin ? 2 : 0) - ((rep.eviter||{})[e.id] ? 6:0); };
@@ -207,7 +229,7 @@
     var ecartMinutes = phases.reduce(function (a, p) { return a + p[1]; }, 0) - minutes;
     if (ecartMinutes) phases[2][1] -= ecartMinutes;
     if (phases[2][1] < 1) throw new Error('Durée insuffisante pour les phases choisies');
-    var pris = {}, resultat = [], manques = [];
+    var pris = {}, resultat = [], manques = [], lettres = 0;
     if (routine.length < routineIDs.length) manques.push('routine de mobilité : exercices manquants ou incompatibles');
     routine.forEach(function (e) { pris[e.id] = 1; });
     var obj = rep.objectif && rep.objectif.indexOf('Vari') !== 0 ? rep.objectif : '';
@@ -248,6 +270,19 @@
     phases.forEach(function (ph, i) {
       phasePedagogique = ph[0];
       var min = ph[1], ex;
+      // Niveau 2 : échauffement en situations adaptées à l'âge, corps de séance en ateliers tournants autour de la technique
+      if (situations && rep.situations && (i === 1 || i === 2)) {
+        var poolSit = i === 1 ? base.filter(function (e) { return (mom('Échauffement')(e) || mom('Corps de séance')(e)) && !estMobilite(e); }) : base.filter(mom('Corps de séance'));
+        var compo = situations.composer(Object.assign({ espace: 'Judo', groupe: rep.groupe, pool: poolSit, minutes: min, types: i === 2 ? ['Atelier'] : null, max: 2,
+          theme: rep.technique || (rep.famille && rep.famille !== 'Variée' ? rep.famille : ''), participants: Number(rep.participants) || 0, graine: (graine || 1) + i * 31, lettre: lettres,
+          choisirUn: function (l) { return choisir(l, 1, false)[0] || null; } }, ctxSituations(rep)));
+        if (compo.blocs.length) {
+          lettres += compo.blocs.length;
+          resultat.push({ nom: ph[0], minutes: min, transitions: Math.max(0, min - minutesBlocs(compo.blocs)), blocs: compo.blocs, exercices: aplatir(compo.blocs) });
+          return;
+        }
+        manques.push(ph[0] + ' : situation combinée impossible avec le catalogue, exercices proposés séparément');
+      }
       if (i === 0) { ex = routine; if (!ex.length) manques.push('routine de mobilité (non choisie)'); }
       else {
         var dernier = i === phases.length - 1, n = Math.max(dernier && rep.calme === 'Les deux' ? 2 : 1, Math.round(min / ph[2])), pool;

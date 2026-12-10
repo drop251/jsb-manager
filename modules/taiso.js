@@ -99,7 +99,8 @@
     }
     var mom = function (m) { return function (e) { return momentsDe(e).indexOf(m) >= 0; }; };
     var formatT = rep.format && formatsDe(rep.groupe).indexOf(rep.format) >= 0 ? rep.format : formatParDefaut(rep.groupe);
-    var blocsCorps = construireBlocs(formatT, base.filter(mom('Corps de séance')), phases[2][1], doux, choisir, niveauT, { intensite: rep.intensite || 0, participants: rep.participants || 0 });
+    var blocsCorps = construireBlocs(formatT, base.filter(mom('Corps de séance')), phases[2][1], doux, choisir, niveauT, { intensite: rep.intensite || 0, participants: rep.participants || 0, situations: rep.situationsCtx || null, graine: graine });
+    if (blocsCorps.manques) manques.push.apply(manques, blocsCorps.manques);
     var zones = zonesTravaillees(blocsCorps);
     function cible(pool, n) {
       var top = pool.filter(function (e) { return cibleZones(e, zones) > 0; }).sort(function (a, b) { return cibleZones(b, zones) - cibleZones(a, zones); });

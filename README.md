@@ -333,3 +333,17 @@ Les listes triées par famille affichent le nombre de fiches correspondant à ch
 ## Navigation clavier du panneau de filtres (18 novembre 2026)
 
 À l’ouverture du panneau, le focus reste dans la fenêtre pendant le parcours avec Tab ou Maj+Tab. Échap ferme le panneau et le focus revient au bouton « Filtres » qui l’a ouvert.
+
+## Situations pédagogiques combinées (10 décembre 2026)
+
+Le générateur distingue trois niveaux de construction : **1. Exercice élémentaire** (une fiche du catalogue), **2. Situation pédagogique combinée** (plusieurs exercices associés dans un atelier, un circuit, un relais, un jeu, un parcours ou une situation de coopération), **3. Séance complète**.
+
+- Activation : « Construction de la séance › Situations pédagogiques combinées », à la préparation ou dans la séance proposée. Taïso : le corps de séance. Judo : l’échauffement (jeux, parcours, relais ou défis selon l’âge) et le corps de séance (ateliers tournants autour de la technique). L’opposition et le randori restent des phases à part.
+- Forme privilégiée selon le public : Éveil → jeu ; Pré-poussins → jeu, parcours ; Poussins → parcours ; Benjamins → relais ; Minimes, Cadets → défi collectif ; Juniors, Adultes → ateliers avec contrainte spécifique ; Gym douce → coopération par trois ; Training → circuit combiné avec déplacements. Les formes varient d’une situation à l’autre.
+- Organisation : Solo, Binôme, Trio ou **Équipe** (nouveau, pour les relais, jeux et défis), avec l’effectif calculé à partir du nombre de participants.
+- Sécurité des combinaisons : jamais d’opposition, d’exercice sous supervision obligatoire ni d’exercice de mobilité dans une situation ; au plus un exercice d’impact, aucun en Gym douce et en Éveil ; ni chute, ni projection, ni charge dans un relais ; zones musculaires variées. Les remplacements respectent les mêmes règles.
+- Traçabilité : chaque situation cite ses exercices sources (référence et rôle), sa consigne, sa progression (plus facile, plus difficile) et ses points de sécurité. Ces informations passent dans « Ma séance » et le PDF.
+- Fiches situations écrites : **Mes fiches situations › Télécharger le modèle**, remplir le classeur (colonne « Exercices sources » : références séparées par +), puis **Importer un classeur**. Une fiche est proposée en priorité quand son public correspond et que toutes ses sources sont présentes et compatibles ; l’application complète avec ses propres associations.
+- Retours terrain : **☆ Garder cette situation** l’ajoute aux fiches (prioritaire ensuite) ; **Ne plus proposer** l’écarte des prochaines générations. Les situations des séances validées ne sont pas reproposées pendant 30 jours si une autre combinaison existe.
+- Données locales au profil, incluses dans les nouvelles sauvegardes complètes chiffrées.
+- Tests : `node --test tests/situations.test.cjs`.

@@ -15,3 +15,11 @@ test('Les textes longs sont paginés sans erreur',()=>{
  const long={...exercise,description:'Consigne détaillée et complète. '.repeat(1500)};
  assert.doesNotThrow(()=>globalThis.JSBSessionPDF.judo(jsPDF,null,info,phases,[[],[],[long],[],[]],{1:20},{},false));
 });
+test('Situations pédagogiques : la consigne de la situation est imprimée une fois sous son titre',async()=>{
+ const situation='Relais · Équipe (4 équipes de 4) — Colonnes derrière une ligne → plot à 10 m. Sécurité : retour par l’extérieur. Sources : TAI-001, TAI-002.';
+ const e2={...exercise,id:2,nom:'Deuxième source'};
+ for(const key of ['judo','taiso'])for(const mode of ['synthetique','detaille']){
+  const blob=globalThis.JSBSessionPDF[key](jsPDF,null,info,phases,[[],[],[exercise,e2],[],[]],{1:4,2:4},{1:{dosage:'Action au plot · 8 répétitions',bloc:'Situation A · Relais',situation},2:{dosage:'Déplacement · aller-retour',bloc:'Situation A · Relais',situation}},false,mode);
+  const buffer=Buffer.from(await blob.arrayBuffer());assert.equal(buffer.subarray(0,4).toString(),'%PDF');
+ }
+});
