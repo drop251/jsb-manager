@@ -45,6 +45,7 @@ function appFixture(espace='judo'){
  const c=init(),states=[],refs=[];let index=0,refIndex=0;
  c.useState=initial=>{const i=index++;if(!(i in states))states[i]=typeof initial==='function'?initial():initial;return [states[i],value=>states[i]=typeof value==='function'?value(states[i]):value];};
  c.React={Fragment:'fragment',useState:c.useState,useEffect(){},useMemo:f=>f(),useRef:value=>{const i=refIndex++;return refs[i]||(refs[i]={current:value});}};
+ c.JSBInteractions={useGestes:()=>null,toast(){},deplacer:l=>l.slice()}; // gestes tactiles : sans effet dans le bac à sable
  c.h=(type,props,...children)=>({type,props:props||{},children:children.flat(Infinity).filter(x=>x!=null&&x!==false)});
  c.ReactDOM={createPortal:x=>x};
  c.window={innerWidth:390,scrollTo(){}};c.document={body:{}};c.location={pathname:'/'};c.history={replaceState(){}};

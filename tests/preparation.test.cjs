@@ -8,6 +8,7 @@ function fixture({fail=false,failSelection=false,intention=null,exosHistorique=n
  const states=[];let index=0;const saved=[],exported=[],effects=[],stockage=new Map([['jsb-brouillon-judo-test',JSON.stringify({infos:infosBrouillon,plan:{1:{phase:2,duree:'8'}}})]]);
  const c={JSON,Date,Math,Object,console};vm.createContext(c);
  c.React={Fragment:'fragment',useState(initial){const i=index++;if(!(i in states))states[i]=typeof initial==='function'?initial():initial;return [states[i],x=>states[i]=typeof x==='function'?x(states[i]):x];},useEffect(fn){effects.push(fn);}};
+ c.JSBInteractions={useGestes:()=>null,toast(){},deplacer:l=>l.slice()}; // gestes tactiles : sans effet dans le bac à sable
  c.h=(type,props,...children)=>({type,props:props||{},children:children.flat(Infinity).filter(x=>x!=null&&x!==false)});
  stockage.set('selection-test',JSON.stringify({judo:idsSelection}));
  c.localStorage={getItem:k=>stockage.get(k)??null,setItem:(k,v)=>stockage.set(k,String(v)),removeItem:k=>stockage.delete(k)};

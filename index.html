@@ -1562,6 +1562,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
 <script src="./modules/judo.js"></script>
 <script src="./modules/taiso.js"></script>
 <script src="./modules/situations.js"></script>
+<script src="./ui/interactions.js"></script>
 <script id="base" type="application/json">[]</script>
 <script id="exemples" type="application/json">[]</script>
 <script>
@@ -1868,9 +1869,12 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     var sc = React.useState(null), cren = sc[0], setCren = sc[1];
     var sv = React.useState({ n: null, inscrits: 0, liste: [], actifs: null }), suivi = sv[0], setSuivi = sv[1];
     var sd = React.useState(null), direct = sd[0], setDirect = sd[1];
+    var sp = React.useState([]), planning = sp[0], setPlanning = sp[1];
+    var sj = React.useState(dateIsoLocale(new Date())), jourChoisi = sj[0], setJourChoisi = sj[1];
     React.useEffect(function () {
       var actif = true;
       chargerPres().then(function (d) {
+        if (actif) setPlanning(d.planning || []);
         var l = (d.seances || []).filter(function (x) { return Object.keys(x.statuts || {}).length; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; })[0];
         if (actif) setAppel(l ? { date: l.date, groupe: l.groupe, n: Object.keys(l.statuts).filter(function (k) { return l.statuts[k] === 'P'; }).length } : false);
         if (actif) {
@@ -1903,9 +1907,48 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     var alerte = suivi.n ? h('button', { type: 'button', className: 'alerte-suivi', onClick: function () { try { sessionStorage.setItem('jsb-pr-vue', 'bilan'); } catch (e) {} p.aller('presences'); } },
       h('b', null, suivi.n + (suivi.n > 1 ? ' licenciés à surveiller' : ' licencié à surveiller')), h('span', null, '3 absences de suite ou plus : ' + suivi.liste.join(', ') + (suivi.n > 3 ? '…' : ''))) : null;
     var historiqueAccueil = useHisto();
+    // Actions rapides : un toucher pour générer, reprendre la préparation ou faire l'appel
+    function genererDepuisAccueil(esp) { poserIntention({ type: 'generer' }); p.aller(esp); }
+    var actions = h('div', { className: 'accueil-actions', role: 'group', 'aria-label': 'Actions rapides' },
+      [['judo', 'judo', 'Générer', 'une séance de judo', function () { genererDepuisAccueil('judo'); }], ['taiso', 'taiso', 'Générer', 'une séance de taïso', function () { genererDepuisAccueil('taiso'); }],
+        ['seance', 'seance', 'Ma séance', nj + nt ? (nj + nt) + ' exercice' + (nj + nt > 1 ? 's' : '') + ' en préparation' : 'préparation vide', function () { p.aller(nj || !nt ? 'judo' : 'taiso', true); }],
+        ['presences', 'presences', "L'appel", 'présences du jour', function () { p.aller('presences'); }]].map(function (a) {
+        return h('button', { key: a[0] + a[2], type: 'button', className: 'accueil-action', style: teinte(a[0] === 'presences' ? 'pres' : 'seance'), onClick: a[4] },
+          h(Icone, { nom: a[1], taille: 22 }), h('b', null, a[2]), h('small', null, a[3]));
+      }));
+    // Semaine en cours : cours prévus (points) et séances enregistrées ; un jour touché affiche son détail
+    var lundi = new Date(); lundi.setHours(0, 0, 0, 0); lundi.setDate(lundi.getDate() - ((lundi.getDay() + 6) % 7));
+    var jours = [0, 1, 2, 3, 4, 5, 6].map(function (k) {
+      var d = new Date(lundi); d.setDate(lundi.getDate() + k);
+      var iso = dateIsoLocale(d), crs = creneauxDuJour(planning, d), seances = historiqueAccueil.filter(function (x) { return x.date === iso; });
+      return { iso: iso, d: d, crs: crs, seances: seances, prets: crs.filter(function (c) { return seancePrevue(historiqueAccueil, iso, c.cours, c.debut, true); }).length };
+    });
+    var choisi = jours.filter(function (j) { return j.iso === jourChoisi; })[0] || jours[0];
+    var semaine = h('section', { className: 'accueil-semaine', 'aria-label': 'Cette semaine' },
+      h('div', { className: 'accueil-activite-tete' }, h('h2', null, 'Cette semaine'),
+        h('small', null, jours.reduce(function (t, j) { return t + j.crs.length; }, 0) + ' cours · ' + jours.reduce(function (t, j) { return t + j.prets; }, 0) + ' séance(s) prête(s)')),
+      h('div', { className: 'semaine-jours', role: 'tablist', 'aria-label': 'Jours de la semaine' }, jours.map(function (j) {
+        var auj = j.iso === dateIsoLocale(new Date()), sel0 = j.iso === choisi.iso;
+        return h('button', { key: j.iso, type: 'button', role: 'tab', 'aria-selected': sel0, className: 'semaine-jour' + (auj ? ' aujourdhui-jour' : '') + (sel0 ? ' choisi' : ''),
+          'aria-label': JOURS[j.d.getDay()] + ' ' + j.d.getDate() + ' : ' + j.crs.length + ' cours, ' + j.prets + ' séance(s) prête(s)', onClick: function () { setJourChoisi(j.iso); } },
+          h('span', { className: 'semaine-lettre' }, JOURS[j.d.getDay()].slice(0, 3)), h('b', null, j.d.getDate()),
+          h('span', { className: 'semaine-points', 'aria-hidden': 'true' }, j.crs.slice(0, 4).map(function (c, k) { return h('i', { key: k, className: k < j.prets ? 'pret' : '' }); })));
+      })),
+      h('div', { className: 'semaine-detail', role: 'tabpanel', key: choisi.iso },
+        choisi.crs.length ? choisi.crs.map(function (c) {
+          var sp0 = seancePrevue(historiqueAccueil, choisi.iso, c.cours, c.debut, true);
+          return h('div', { key: c.id || c.debut, className: 'semaine-cours' + (sp0 ? ' pret' : '') },
+            h('span', null, h('b', null, heureFr(c.debut) + ' · ' + c.cours.join(', ')), h('small', null, sp0 ? 'Séance prête : ' + sp0.titre + ' (' + sp0.exos.length + ' exercices)' : 'Pas encore de séance')),
+            sp0 ? h('button', { type: 'button', className: 'cs-btn mini', onClick: function () { setDirect(sp0); } }, '▶ Lancer')
+              : h('button', { type: 'button', className: 'cs-btn mini', onClick: function () { genererDepuisAccueil(/ta[iï]so/i.test(c.cours.join(' ')) ? 'taiso' : 'judo'); } }, 'Préparer'));
+        }) : h('p', null, 'Aucun cours prévu ce jour-là.'),
+        choisi.seances.filter(function (x) { return !choisi.crs.some(function (c) { return seancePrevue([x], choisi.iso, c.cours, c.debut, true); }); }).map(function (x) {
+          return h('div', { key: x.id, className: 'semaine-cours pret' }, h('span', null, h('b', null, x.titre || 'Séance enregistrée'), h('small', null, (x.espace || '') + ' · ' + (x.exos || []).length + ' exercices')),
+            h('button', { type: 'button', className: 'cs-btn mini', onClick: function () { setDirect(x); } }, '▶ Lancer'));
+        })));
     return h('section', { className: 'aujourdhui', 'aria-label': "Tableau de bord" },
       h('div', { className: 'accueil-section-titre' }, h('h2', null, 'Tableau de bord')),
-      carteCours, alerte,
+      actions, carteCours, alerte, semaine,
       direct ? h(SeanceDirecte, { seance: direct, fermer: function () { setDirect(null); } }) : null,
       tuile('presences', 'presences', 'Licenciés', suivi.actifs == null ? '—' : suivi.actifs, 'Licenciés actifs', 'pres'),
       tuile('presences', 'suivi', 'Attention', suivi.n == null ? '—' : suivi.n, 'Licenciés à surveiller', 'suivi', function () { try { sessionStorage.setItem('jsb-pr-vue', 'bilan'); } catch (e) {} p.aller('presences'); }),
@@ -1955,6 +1998,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
   }
 
   var MOTIFS = { selection: 6, leger: 12, succes: [14, 70, 14], erreur: [40, 60, 40] };
+  if (window.JSBInteractions) window.JSBInteractions.vibreur = function (t) { vibrer(t); };
   var interrupteurIOS = null;
   function vibrer(type) {
     if (!AFFICHAGE.vibrations) return;
@@ -2018,7 +2062,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
         interrupteur('contraste', 'Contraste renforcé', 'Textes secondaires et contours plus foncés.'),
         interrupteur('animations', 'Réduire les animations', 'Supprime les glissements et les effets de chargement.')),
       h('fieldset', null, h('legend', null, 'Version et mises à jour'),
-        h('p', { id:'jsb-maj-etat', role:'status' }, 'Version : '+(document.documentElement.getAttribute('data-jsb-version')||'20261210-v36-situations-v1')),
+        h('p', { id:'jsb-maj-etat', role:'status' }, 'Version : '+(document.documentElement.getAttribute('data-jsb-version')||'20261211-v37-interactions-v1')),
         h('button', { type:'button', className:'cs-btn', onClick:function(e){ window.jsbVerifierMiseAJour(e.currentTarget); } }, 'Vérifier les mises à jour')),
       h('p', { className: 'rg-note' }, 'Ces réglages restent sur cet appareil.'));
   }
@@ -2285,6 +2329,10 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     var x = exos[i], e = x ? parId[x.id] : null, plan = React.useMemo(function () { return planDe(i); }, [i]), bloc = plan[bi] || plan[0] || { type: 'effort', sec: 0, serie: 1, series: 1 };
     var total = bloc.sec;
     function finSeance() { parler('Séance terminée. Bravo !'); setTermine(true); setFinA(null); bip(660, 220); setTimeout(function () { bip(990, 380); }, 240); try { vibrer('succes'); annoncer('Séance terminée.'); } catch (err) {} }
+    // Balayer l'exercice en cours : vers la gauche pour le suivant, vers la droite pour le précédent
+    var gestesDirect = JSBInteractions.useGestes({ balayage: function () {
+      return { page: true, gauche: i < exos.length - 1 ? { libelle: 'Suivant', action: function () { aller(i + 1); } } : null, droite: i > 0 ? { libelle: 'Précédent', action: function () { aller(i - 1); } } : null };
+    } });
     function aller(n, auto) {
       if (n >= exos.length) { finSeance(); return; }
       if (n < 0) return;
@@ -2331,7 +2379,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
           h('button', { type: 'button', className: 'sd-btn principal', onClick: p.fermer }, 'Fermer'))
       : !x ? h('div', { className: 'sd-fin' }, h('strong', null, 'Aucun exercice dans cette séance'), h('button', { type: 'button', className: 'sd-btn principal', onClick: p.fermer }, 'Fermer'))
       : h(React.Fragment, null,
-          h('div', { className: 'sd-centre', tabIndex: 0, role: 'region', 'aria-label': 'Exercice en cours' },
+          h('div', { className: 'sd-centre', tabIndex: 0, role: 'region', 'aria-label': 'Exercice en cours', ref: gestesDirect, 'data-balayage': 'page' },
             h('p', { className: 'sd-phase' }, [PH[x.phase] || '', x.bloc ? x.bloc.replace(/^Bloc ([A-H]) · /, 'Bloc $1 · ') : '', x.tour ? 'Tour ' + x.tour + ' / ' + x.toursMax : '', (i + 1) + ' / ' + exos.length].filter(Boolean).join(' · ')),
             h('h2', { className: 'sd-nom', 'aria-live': 'polite' }, x.nom),
             x.liste ? h('ol', { className: 'sd-liste' }, x.liste.map(function (l, k) { return h('li', { key: k }, l); })) : null,
@@ -2727,6 +2775,24 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
       var grp = parPhase[phaseDe(e)], i = grp.indexOf(e), autre = grp[i + sens]; if (!autre) return;
       var ids = sel.ids.slice(), a = ids.indexOf(e.id), b = ids.indexOf(autre.id); ids[a] = autre.id; ids[b] = e.id; sel.set(ids);
     }
+    // Gestes : glisser pour réordonner dans une phase, balayer vers la gauche pour retirer (annulable)
+    function deplacerDansPhase(groupe, de, vers) {
+      var i = parseInt(String(groupe).slice(3), 10), grp = parPhase[i] || [], e = grp[de], cible = grp[vers];
+      if (!e || !cible || de === vers) return;
+      var ids = sel.ids.filter(function (id) { return id !== e.id; }), k = ids.indexOf(cible.id);
+      ids.splice(vers > de ? k + 1 : k, 0, e.id); sel.set(ids);
+      try { annoncer(e.nom + ' déplacé en position ' + (vers + 1)); } catch (err) {}
+    }
+    var gestesSeance = JSBInteractions.useGestes({
+      reordonner: deplacerDansPhase,
+      balayage: function (cle) {
+        var e = items.filter(function (x) { return String(x.id) === cle; })[0]; if (!e) return null;
+        return { gauche: { libelle: 'Retirer', ton: 'danger', action: function () {
+          var avant = sel.ids.slice(); sel.toggle(e.id);
+          JSBInteractions.toast('« ' + e.nom + ' » retiré de la séance', { action: 'Annuler', onAction: function () { sel.set(avant); } });
+        } } };
+      }
+    });
     var total = 0; items.forEach(function (e) { total += parseFloat(dureeDe(e)) || 0; });
     var tempsJeunePlanifie = estJeuneJudo(infos.groupe || p.sous) && Array.isArray(infos.tempsPhases) ? infos.tempsPhases.reduce(function (a,b) { return a + Number(b || 0); },0) : 0;
     // Cours auquel la séance est rattachée (créneaux des 8 prochains jours du planning)
@@ -2859,7 +2925,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
               judoEsp ? null : menu('format', 'Format du corps de séance')),
             h('div', { className: 'cs-champs' }, champ('vigilance', 'Points de vigilance transversaux', 2), judoEsp ? null : champ('adaptations', 'Adaptations (variantes douces, limitations)', 2), champ('note', 'Note pédagogique', 2))) : null,
           n ? h('h3', { className: 'cs-etape' }, '2 · Ajuster les activités') : null,
-          n ? PH.map(function (nom, i) {
+          n ? h('div', { className: 'cs-phases-gestes', ref: gestesSeance }, PH.map(function (nom, i) {
             var grp = parPhase[i], t = 0; grp.forEach(function (e) { t += parseFloat(dureeDe(e)) || 0; });
             return h('section', { key: nom, className: 'cs-phase' },
                              h('h3', null, h('span', null, (i + 1) + ' • ' + nom), h('small', null, grp.length + (grp.length > 1 ? ' activités' : ' activité') + ((infos.tempsPhases && infos.tempsPhases[i]) ? ' · ' + infos.tempsPhases[i] + ' min' : t ? ' · ' + t + ' min' : ''))),
@@ -2867,17 +2933,18 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
                estJeuneJudo(infos.groupe || p.sous) ? h('label', { className: 'cs-champ' }, 'Durée de la phase (minutes, à titre indicatif)', h('input', { type: 'number', min: 0, max: 120, value: infos.tempsPhases && infos.tempsPhases[i] !== undefined ? infos.tempsPhases[i] : t, onChange: function (ev) { var temps = (infos.tempsPhases || []).slice(); temps[i] = Math.max(0,Number(ev.target.value)||0); majInfo('tempsPhases',temps); } })) : null,
                infos.reperesPhases && infos.reperesPhases[i] ? h('p', { className: 'gn-aide' }, infos.reperesPhases[i]) : null,
               grp.length ? h('ul', null, grp.map(function (e, k) {
-                return h('li', { key: e.id },
+                return h('li', { key: e.id, 'data-ordre': 'ph-' + i, 'data-balayage': String(e.id) },
+                  h('button', { type: 'button', className: 'geste-poignee', 'data-poignee': 'cs-' + e.id, 'aria-label': 'Déplacer ' + e.nom + ' : flèches haut et bas', title: 'Glisser pour déplacer' }, h('span', { 'aria-hidden': 'true' })),
                   h('div', { className: 'cs-nom' }, h('b', null, e.nom), h('span', null, (plan[e.id] && plan[e.id].bloc ? plan[e.id].bloc + ' · ' + (plan[e.id].dosage || '') : e.categorie + ((plan[e.id] && plan[e.id].dosage) || e.dosage ? ' · ' + ((plan[e.id] && plan[e.id].dosage) || e.dosage) : '')))),
                   h('div', { className: 'cs-reglages' },
                     h('label', { className: 'cs-mini cs-duree' }, 'Min', h('input', { type: 'number', min: 0, inputMode: 'numeric', value: dureeDe(e), onChange: function (ev) { majPlan(e.id, 'duree', ev.target.value); } })),
                     h('label', { className: 'cs-mini' }, 'Phase', h('select', { value: i, onChange: function (ev) { majPlan(e.id, 'phase', parseInt(ev.target.value, 10)); } },
                       PH.map(function (x, j) { return h('option', { key: x, value: j }, (j + 1) + ' • ' + x); }))),
-                    h('button', { type: 'button', className: 'cs-btn mini cs-ico', disabled: k === 0, 'aria-label': 'Monter ' + e.nom, onClick: function () { bouger(e, -1); } }, '↑'),
-                    h('button', { type: 'button', className: 'cs-btn mini cs-ico', disabled: k === grp.length - 1, 'aria-label': 'Descendre ' + e.nom, onClick: function () { bouger(e, 1); } }, '↓'),
+                    h('button', { type: 'button', className: 'cs-btn mini cs-ico cs-fleche', disabled: k === 0, 'aria-label': 'Monter ' + e.nom, onClick: function () { bouger(e, -1); } }, '↑'),
+                    h('button', { type: 'button', className: 'cs-btn mini cs-ico cs-fleche', disabled: k === grp.length - 1, 'aria-label': 'Descendre ' + e.nom, onClick: function () { bouger(e, 1); } }, '↓'),
                     h('button', { type: 'button', className: 'cs-btn mini cs-ico', 'aria-label': 'Retirer ' + e.nom, onClick: function () { sel.toggle(e.id); } }, '✕')));
               })) : h('p', { className: 'cs-rien' }, 'Aucun exercice dans cette phase.'));
-          }) : null,
+          })) : null,
           histoEsp.length ? h('details', { className: 'cs-histo' },
             h('summary', null, 'Séances enregistrées (' + histoEsp.length + ')'),
             erreurSuppressionHisto ? h('p', { role: 'alert', className: 'cs-msg' }, erreurSuppressionHisto) : null,
@@ -5388,6 +5455,19 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
         h('p', { className: 'gn-aide' }, 'Une fiche en répétitions ne demande pas de durée de bloc. Dès Benjamins, il est possible de combiner une durée et un maximum de répétitions par judoka. Les minutes de séance restent indicatives.'));
     }
     var titre, aide = null, corps, peutSuivre = true;
+    // Hook appelé avant tout retour anticipé (écran de préparation) : ordre des hooks constant
+    var gestesGen = JSBInteractions.useGestes({
+      reordonner: deplacerGen,
+      balayage: function (cle) {
+        if (!res) return null;
+        var m = /^(\d+)-(.+)$/.exec(cle || ''), i = m ? +m[1] : -1, ph = res.phases[i], x = ph && ph.exercices.filter(function (y) { return String(y.e.id) === m[2]; })[0];
+        if (!x) return null;
+        return {
+          gauche: { libelle: 'Retirer', ton: 'danger', action: function () { var avant = res; retoucher(i, x, null); JSBInteractions.toast('« ' + x.e.nom + ' » retiré', { action: 'Annuler', onAction: function () { setRes(avant); setPrecedentRes(null); setChoixRemplacement(null); } }); } },
+          droite: { libelle: 'Remplacer', ton: 'info', action: function () { remplacer(i, x); } }
+        };
+      }
+    });
     if (!judo && !res) {
       // Taïso : toutes les questions sur un seul écran, réponses de la dernière fois déjà cochées
       var complete0 = routineParDefaut(p.tout), express0 = complete0.filter(function (x, i) { return i % 2 === 0; });
@@ -5511,6 +5591,19 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
       var j2 = ph.exercices.indexOf(x); if (j2 >= 0) { if (nouveau) ph.exercices[j2] = nouveau; else ph.exercices.splice(j2, 1); }
       setPrecedentRes(res); setChoixRemplacement(null); setRes(r2);
     }
+    // Gestes : glisser pour réordonner (dans une phase ou un bloc), balayer à gauche pour retirer, à droite pour remplacer
+    function deplacerGen(groupe, de, vers) {
+      var m = /^g([pb])-(\d+)(?:-(\d+))?$/.exec(groupe); if (!m || !res) return;
+      var i = +m[2], r2 = copieRes(), ph = r2.phases[i]; if (!ph) return;
+      if (m[1] === 'b') {
+        var b = ph.blocs && ph.blocs[+m[3]]; if (!b) return;
+        var dansBlocs = ph.blocs.reduce(function (t, bb) { return t + bb.items.length; }, 0) === ph.exercices.length;
+        b.items = JSBInteractions.deplacer(b.items, de, vers);
+        if (dansBlocs) ph.exercices = [].concat.apply([], ph.blocs.map(function (bb) { return bb.items; }));
+      } else ph.exercices = JSBInteractions.deplacer(ph.exercices, de, vers);
+      setPrecedentRes(res); setChoixRemplacement(null); setRes(r2);
+      try { annoncer('Exercice déplacé en position ' + (vers + 1)); } catch (err) {}
+    }
     function annulerRetouche() {
       if (!precedentRes) return;
       setRes(precedentRes); setPrecedentRes(null); setChoixRemplacement(null);
@@ -5540,11 +5633,12 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
       }
       retoucher(i, x, Object.assign({}, x, { dosage: texte, travail: d ? t : x.travail }));
     }
-    function ligneExo(i, x, detail) {
+    function ligneExo(i, x, detail, groupe) {
       var cle = i + '-' + x.e.id, ouvert = !!ouverts[cle], u = usages[x.e.id], edite = edition && edition.cle === cle;
       var alternatives = choixRemplacement && choixRemplacement.cle === cle ? choixRemplacement.candidats : null;
-      return h('li', { key: x.e.id, className: 'gn-exo' },
+      return h('li', { key: x.e.id, className: 'gn-exo', 'data-ordre': groupe || ('gp-' + i), 'data-balayage': cle },
         h('div', { className: 'gn-exo-l' },
+          edite ? null : h('button', { type: 'button', className: 'geste-poignee', 'data-poignee': 'gn-' + cle, 'aria-label': 'Déplacer ' + x.e.nom + ' : flèches haut et bas', title: 'Glisser pour déplacer' }, h('span', { 'aria-hidden': 'true' })),
           edite ? h('form', { className: 'gn-dosage', onSubmit: function (ev) { ev.preventDefault(); changerDosage(i, x, edition.texte); } },
               h('label', { htmlFor: 'gd-' + cle }, x.e.nom),
               h('input', { id: 'gd-' + cle, type: 'text', value: edition.texte, autoFocus: true, placeholder: 'ex. 40 s, 3 × 12 répétitions, 30 s par côté',
@@ -5585,7 +5679,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
         h('p', { className: 'gn-sit-tags' }, [d.type, d.organisation + ' · ' + d.effectif, d.origine].map(function (t, j) { return h('span', { key: j }, t); })),
         h('p', { className: 'gn-sit-consigne' }, d.consigne),
         h('p', { className: 'gn-sit-sources' }, 'Exercices sources (niveau 1)'),
-        h('ul', null, b.items.map(function (x) { return ligneExo(i, x, x.dosage + ' · ' + court(judo ? (x.e.rolePedagogique || x.e.categorie) : x.e.categorie) + (x.e.ref ? ' · ' + x.e.ref : '')); })),
+        h('ul', null, b.items.map(function (x) { return ligneExo(i, x, x.dosage + ' · ' + court(judo ? (x.e.rolePedagogique || x.e.categorie) : x.e.categorie) + (x.e.ref ? ' · ' + x.e.ref : ''), 'gb-' + i + '-' + k); })),
         h('details', { className: 'gn-sit-details' }, h('summary', null, 'Progression et sécurité'),
           h('p', null, h('b', null, 'Plus facile : '), d.progression.facile),
           h('p', null, h('b', null, 'Plus difficile : '), d.progression.avancee),
@@ -5739,12 +5833,12 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
         res.manques.length ? h('p', { className: 'gn-aide', role: 'status' }, 'Points pédagogiques à compléter ou vérifier : ' + res.manques.join(' · ') + '. Contrôlez avant utilisation.') : null,
         alertesTemps.length ? h('details', { className: 'gn-avances', open: true }, h('summary', null, 'Durées et dosages à vérifier (' + alertesTemps.length + ')'), h('ul', null, alertesTemps.map(function (a, k) { return h('li', { key: k }, a); }))) : null,
         precedentRes ? h('button', { type: 'button', className: 'cs-btn mini', onClick: annulerRetouche }, '↶ Annuler la dernière retouche') : null,
-        h('ol', { className: 'gn-phases' }, res.phases.map(function (ph, i) {
+        h('ol', { className: 'gn-phases', ref: gestesGen }, res.phases.map(function (ph, i) {
           return h('li', { key: i }, h('div', { className: 'gn-ph-tete' }, h('strong', null, ph.libelle || ph.nom), h('small', null, ph.minutes + ' min' + (ph.transitions ? ' dont ' + ph.transitions + ' min de transitions et d\'hydratation' : ''))),
             ph.blocs ? ph.blocs.map(function (b, k) {
               if (b.situation) return vueSituation(i, b, k);
               return h('div', { key: k, className: 'gn-bloc' }, h('div', { className: 'gn-bloc-tete' }, h('b', null, b.nom), h('small', null, b.minutes + ' min')), h('p', { className: 'gn-bloc-detail' }, b.detail),
-                h('ul', null, b.items.map(function (x) { return ligneExo(i, x, x.dosage + ' · ' + court(x.e.categorie)); })));
+                h('ul', null, b.items.map(function (x) { return ligneExo(i, x, x.dosage + ' · ' + court(x.e.categorie), 'gb-' + i + '-' + k); })));
             }) : ph.exercices.length ? h('ul', null, ph.exercices.map(function (x) { return ligneExo(i, x, (x.dosage ? x.dosage + ' · ' : '') + x.duree + ' min · ' + court(judo ? (x.e.rolePedagogique || x.e.categorie) : x.e.categorie) + (judo && x.e.niveauOpposition ? ' · ' + x.e.niveauOpposition : '') + (judo && x.e.organisation ? ' · Organisation : ' + x.e.organisation : '')); }))
               : h('p', { className: 'gn-aide' }, 'Aucun exercice disponible.'));
         })),
@@ -6868,6 +6962,17 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
       io.observe(n); return function () { io.disconnect(); };
     });
     var sel = useSelection(cle || 'accueil');
+    // Bibliothèque : balayer une fiche vers la droite pour l'ajouter à « Ma séance » (ou l'en retirer), vers la gauche pour les favoris
+    var gestesBiblio = JSBInteractions.useGestes({ balayage: function (cle0) {
+      var e = donnees.filter(function (x) { return String(x.id) === cle0; })[0]; if (!e) return null;
+      var dansSeance = (cle === 'taiso' || cle === 'judo') && e.typeFiche !== 'Technique', estFav = fav.has(e.id), deja = dansSeance && sel.has(e.id);
+      return {
+        droite: dansSeance ? { libelle: deja ? 'Retirer de la séance' : 'Ajouter à la séance', ton: deja ? 'danger' : 'succes', action: function () {
+          sel.toggle(e.id); JSBInteractions.toast(deja ? '« ' + e.nom + ' » retiré de Ma séance' : '« ' + e.nom + ' » ajouté à Ma séance', { action: 'Annuler', onAction: function () { sel.toggle(e.id); } });
+        } } : null,
+        gauche: { libelle: estFav ? 'Retirer des favoris' : 'Favori', ton: 'favori', action: function () { fav.toggle(e.id); JSBInteractions.toast(estFav ? 'Retiré des favoris' : '« ' + e.nom + ' » ajouté aux favoris'); } }
+      };
+    } });
     React.useEffect(function () { if ((cle === 'judo' || cle === 'taiso') && prendreIntention(['generer'])) setGenOuvert(true); }, [cle]);
     // Glissement entre écrans : vers la gauche quand on avance (accueil > espace > catégorie), vers la droite quand on revient
     var profondeur = !cle ? 0 : f.sous ? 2 : 1, ecran = (cle || 'accueil') + '|' + (f.sous || '');
@@ -7141,11 +7246,11 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
           h('div', { className: 'sheet-pied filtres-pied' },
             nbFiltres ? h('button', { type: 'button', className: 'btn', onClick: toutEffacer }, 'Tout effacer') : null,
             h('button', { type: 'button', className: 'sheet-ajout filtres-voir', onClick: function () { setPanneauF(false); } }, 'Voir ' + liste.length + (liste.length > 1 ? ' fiches' : ' fiche'))))), document.body) : null,
-      liste.length ? h('div', { className: 'grille' + (vueListe === 'liste' ? ' mode-liste' : '') }, liste.slice(0, nbVisibles).map(function (e, i) {
+      liste.length ? h('div', { className: 'grille' + (vueListe === 'liste' ? ' mode-liste' : ''), ref: gestesBiblio }, liste.slice(0, nbVisibles).map(function (e, i) {
         var nv = niveauTexte(e, judo), u = usages[e.id], estFav = fav.has(e.id);
         var famille = familleCatalogue(e, esp.label), debutFamille = tri === 'cat' && (i === 0 || familleCatalogue(liste[i-1], esp.label) !== famille);
         return h(React.Fragment, { key: e.id }, debutFamille ? h('h2', { className: 'catalogue-groupe' }, famille, h('span', { className: 'catalogue-groupe-nombre' }, ' · ' + effectifsFamille[famille])) : null,
-          h('div', { className: 'carte-w' }, h('button', { type: 'button', className: 'carte', onClick: function (ev) { declencheurFiche.current = ev.currentTarget; setOuverte(e.id); } },
+          h('div', { className: 'carte-w', 'data-balayage': String(e.id) }, h('button', { type: 'button', className: 'carte', onClick: function (ev) { declencheurFiche.current = ev.currentTarget; setOuverte(e.id); } },
           h(Illustration, { e: e, petit: true }),
           (estFav || tri !== 'cat' || court(e.categorie) !== famille) ? h('span', { className: 'carte-cat' }, estFav ? h('span', { className: 'fav-mini', 'aria-label': 'Favori' }, '★ ') : null, (tri !== 'cat' || court(e.categorie) !== famille) ? court(e.categorie) : null) : null,
           e.typeFiche === 'Technique' ? h('span', { className: 'tag' }, 'Fiche technique') : null,
@@ -7214,7 +7319,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
 (function () {
   if (!('serviceWorker' in navigator) || !(location.protocol === 'https:' || location.hostname === 'localhost')) return;
   var dejaControle = !!navigator.serviceWorker.controller, propose = false;
-  document.documentElement.setAttribute('data-jsb-version', '20261210-v36-situations-v1');
+  document.documentElement.setAttribute('data-jsb-version', '20261211-v37-interactions-v1');
   function proposer() {
     if (propose || !dejaControle) return; propose = true;
     var d = document.createElement('div'); d.id = 'maj-dispo'; d.setAttribute('role', 'status');
@@ -7237,6 +7342,6 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
 
 
 
-<link rel="stylesheet" href="./ui/interface.css?v=20261210-v36">
+<link rel="stylesheet" href="./ui/interface.css?v=20261211-v37">
 </body>
 </html>
