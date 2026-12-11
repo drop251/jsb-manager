@@ -5803,8 +5803,26 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     return window.JSBMoteurTaiso.creerSelection({ sansA: sansA, NIVEAUX_TAISO: NIVEAUX_TAISO }).niveauOk(e, niveau);
   }
   // Un exercice convient-il à ce format ?
+  // Contrat Excel JSB-EXCEL-1 (Taïso) : le mode de dosage structuré prime sur le texte « Dosage de base ».
+  // Répétitions → un nombre ; Durée → un temps d'effort ; Durée et répétitions → un nombre à réaliser dans un temps donné.
+  // Les séries, la récupération et le « par côté » restent lus dans le texte de la fiche.
+  function dosageTaiso(e) {
+    var d = lireDosage(e && e.dosage), c = e && e._jsbTaisoContract;
+    if (!c || c.version !== 'JSB-EXCEL-1') return d;
+    var b = d || { series: 1, cote: false, recup: 30 }, n = Number(c.repetitions) || 0, s = Number(c.effortSeconds) || 0;
+    var txtN = n + (n === 1 ? ' répétition' : ' répétitions'), commun = { series: b.series || 1, cote: !!b.cote, recup: b.recup || 30, contrat: c.mode };
+    if (c.mode === 'Répétitions' && n) return Object.assign(commun, { mode: 'reps', reps: txtN, n: n });
+    if (c.mode === 'Durée' && s) return Object.assign(commun, { mode: 'temps', sec: s });
+    if (c.mode === 'Durée et répétitions' && n && s) return Object.assign(commun, { mode: 'reps', reps: txtN + ' en ' + s + ' s', n: n, sec: s });
+    return d;
+  }
+  // Texte d'un dosage lu (séries × effort, par côté)
+  function texteDose(d) {
+    var eff = d.mode === 'temps' ? d.sec + ' s' : d.reps;
+    return ((d.series || 1) > 1 ? d.series + ' × ' : '') + eff + (d.cote && !/côté/.test(eff) ? ' par côté' : '');
+  }
   function convient(e, format) {
-    var d = lireDosage(e.dosage), dos = sansA(e.dosage), c = e.categorie || '';
+    var d = dosageTaiso(e), dos = sansA(e.dosage), c = e.categorie || '';
     if (/^Mobilit/.test(c)) return false;
     var deplacement = /aller-retour|aller retour|\d+\s*m\b|traversee|parcours/.test(dos), postures = /respiration/.test(dos);
     var tenueCourte = d && d.mode === 'temps' && d.sec < 20, iso = !!e.isometrique || (d && d.mode === 'temps' && !/\d+\s*[x×]\s*\d+\s*$/.test(dos) && /tenu|maintien|gainage|planche|chaise/.test(sansA(e.nom)));
@@ -5812,35 +5830,50 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     if (format === 'Pilates / yoga') return !estImpact(e) && !/^Cardio/.test(c) && !deplacement;
     if (format === 'Séries classiques') return !deplacement && !postures;
     if (deplacement || postures || tenueCourte) return false;
-    if (format === 'Tabata') return !iso && !estUnilateral(e) && !/^Équilibre/.test(c);
+    if (format === 'Tabata') return !iso && !estUnilateral(e) && !/^Équilibre/.test(c) && !(d && d.contrat === 'Durée et répétitions');   // un quota chronométré n'est pas un effort maximal
+    if (format === 'EMOM' && d && d.contrat && d.sec > 45) return false;   // effort de la fiche trop long pour récupérer dans la minute
     if (format === 'EMOM' || format === 'AMRAP') return !/^Équilibre/.test(c) && !iso;   // en répétitions : pas de maintien
     return !/^Équilibre/.test(c) || !iso;   // Circuit : équilibre dynamique accepté
   }
   function chargeDe(e, defautSec) {
-    var d = lireDosage(e.dosage);
-    if (d && d.mode === 'reps') return { reps: d.reps + (d.cote ? ' par côté' : '') };
-    return { sec: d && d.sec ? Math.min(d.sec, 60) : defautSec, cote: !!(d && d.cote) };
+    var d = dosageTaiso(e);
+    if (d && d.mode === 'reps') return { reps: d.reps + (d.cote ? ' par côté' : ''), contrat: d.contrat || '' };
+    return { sec: d && d.sec ? Math.min(d.sec, 60) : defautSec, cote: !!(d && d.cote), contrat: d && d.contrat || '' };
   }
   // EMOM / AMRAP : on compte des répétitions. Un exercice dynamique dosé en temps dans sa fiche (« 4 × 30 s ») reçoit
   // un nombre de répétitions équivalent, selon sa cadence : cardio ≈ 1 par seconde, sauts ≈ 1 toutes les 2 s, renforcement ≈ 1 toutes les 3 s
   function repsPour(e, cibleSec) {
-    var d = lireDosage(e.dosage);
+    var d = dosageTaiso(e);
     if (d && d.mode === 'reps') return d.reps + (d.cote ? ' par côté' : '');
+    if (d && d.contrat === 'Durée') return d.sec + ' s' + (d.cote ? ' par côté' : '');   // fiche définie en temps : on ne convertit pas en répétitions
     var c = e.categorie || '', cad = /^Cardio/.test(c) ? 1 : /^Pliom/.test(c) ? 2 : 3;
     var n = Math.max(4, Math.round((cibleSec || 30) / cad / (cad === 1 ? 5 : 1)) * (cad === 1 ? 5 : 1));
     var cote = d && d.cote;
     return (cote ? Math.max(3, Math.round(n / 2)) : n) + ' répétitions' + (cote ? ' par côté' : '');
   }
-  function enReps(e) { var d = lireDosage(e.dosage); return !!(d && d.mode === 'reps'); }
+  // Séries classiques : temps, répétitions, ou répétitions dans un temps donné (chronomètre et nombre affichés ensemble)
+  function travailSeries(d, rS) {
+    if (d.mode === 'temps') return { sec: d.sec, series: d.series, recup: rS, cote: d.cote };
+    var t = { reps: d.reps + (d.cote && !/côté/.test(d.reps) ? ' par côté' : ''), series: d.series, recup: rS };
+    if (d.sec) t.sec = d.sec;
+    return t;
+  }
+  function enReps(e) { var d = dosageTaiso(e); return !!(d && d.mode === 'reps'); }
   function materielBlocs(items) {
     var m = []; items.forEach(function (it) { (it.e.equipement || '').split(' + ').forEach(function (x) { x = x.trim(); if (x && !/^Poids du corps$|^Tatami$|^Partenaire$/.test(x) && m.indexOf(x) < 0) m.push(x); }); });
     return m;
   }
   // Exercice d'un intervalle chronométré : un exercice « par côté » fait les deux côtés dans le même passage
+  // Contrat : un temps de fiche plus court que la station est respecté, y compris un quota chronométré (le reste devient récupération, la station garde sa durée) ;
+  // un nombre de répétitions devient l'objectif affiché pendant l'intervalle.
   function intervalle(e, eff, rec, tours) {
-    var uni = estUnilateral(e), moitie = Math.max(1, Math.floor((eff - 5) / 2));
-    return { e: e, travail: uni ? { sec: moitie, cote: true, recupApres: rec } : { sec: eff, recupApres: rec },
-      dosage: (uni ? moitie + ' s par côté' : eff + ' s') + ' / ' + rec + ' s × ' + tours + (tours > 1 ? ' tours' : ' tour'), duree: Math.round(tours * (eff + rec) / 60 * 10) / 10 };
+    var uni = estUnilateral(e), moitie = Math.max(1, Math.floor((eff - 5) / 2)), d = dosageTaiso(e), sec = uni ? moitie : eff, recB = rec;
+    if (d && d.sec && (d.contrat === 'Durée' || d.contrat === 'Durée et répétitions') && d.sec < sec) { recB += (sec - d.sec) * (uni ? 2 : 1); sec = d.sec; }
+    var obj = d && d.contrat && d.n ? d.n + (d.n === 1 ? ' répétition' : ' répétitions') + (d.cote ? ' par côté' : '') : '';
+    var travail = uni ? { sec: sec, cote: true, recupApres: recB } : { sec: sec, recupApres: recB };
+    if (obj) travail.reps = obj;
+    return { e: e, travail: travail,
+      dosage: (uni ? sec + ' s par côté' : sec + ' s') + ' / ' + recB + ' s × ' + tours + (tours > 1 ? ' tours' : ' tour') + (obj ? ' · objectif ' + obj : ''), duree: Math.round(tours * (eff + rec) / 60 * 10) / 10 };
   }
   // Remplacer un exercice d'un bloc par un autre, avec le même déroulé (même effort, mêmes tours)
   function itemRemplacant(old, e, format, doux) {
@@ -5849,9 +5882,9 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     if (format === 'Tabata') it = { e: e, travail: { sec: 20, recupApres: 10 }, dosage: old.dosage, duree: old.duree };
     else if (format === 'EMOM') { var rE = repsPour(e, doux ? 25 : 35); it = { e: e, travail: { sec: 60, reps: rE, emom: true }, dosage: 'EMOM : ' + rE + ' au début de chaque minute', duree: old.duree }; }
     else if (format === 'AMRAP') { var rA = repsPour(e, 30); it = { e: e, travail: { amrap: t.amrap, reps: rA }, dosage: 'AMRAP : ' + rA + ' par tour', duree: old.duree }; }
-    else if (format === 'Pilates / yoga') { var tn = doux ? 30 : 45; it = { e: e, travail: c.reps ? { reps: c.reps, series: 3, recup: 20 } : { sec: tn, series: 3, recup: 15, cote: c.cote }, dosage: c.reps ? '3 × ' + c.reps + ', lent, récup 20 s' : '3 × ' + tn + ' s' + (c.cote ? ' par côté' : '') + ', récup 15 s', duree: old.duree }; }
-    else if (format === 'Séries classiques') { var d = lireDosage(e.dosage) || { mode: 'reps', series: 3, reps: '10 répétitions' }, rS = t.recup || 45;
-      it = { e: e, travail: d.mode === 'temps' ? { sec: d.sec, series: d.series, recup: rS, cote: d.cote } : { reps: d.reps + (d.cote ? ' par côté' : ''), series: d.series, recup: rS }, dosage: (e.dosage || '3 × 10') + ', récup ' + rS + ' s', duree: old.duree }; }
+    else if (format === 'Pilates / yoga') { var tn = c.contrat === 'Durée' ? c.sec : doux ? 30 : 45; it = { e: e, travail: c.reps ? { reps: c.reps, series: 3, recup: 20 } : { sec: tn, series: 3, recup: 15, cote: c.cote }, dosage: c.reps ? '3 × ' + c.reps + ', lent, récup 20 s' : '3 × ' + tn + ' s' + (c.cote ? ' par côté' : '') + ', récup 15 s', duree: old.duree }; }
+    else if (format === 'Séries classiques') { var d = dosageTaiso(e) || { mode: 'reps', series: 3, reps: '10 répétitions' }, rS = t.recup || 45;
+      it = { e: e, travail: travailSeries(d, rS), dosage: (d.contrat ? texteDose(d) : e.dosage || '3 × 10') + ', récup ' + rS + ' s', duree: old.duree }; }
     else { var eff = t.cote ? t.sec * 2 + 5 : (t.sec || 40); it = intervalle(e, eff, t.recupApres || 20, old.tours || 2); }
     it.bloc = old.bloc; it.tours = old.tours; it.amrap = old.amrap; return it;
   }
@@ -5861,7 +5894,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     if (t.emom) return 'EMOM : ' + t.reps + ' au début de chaque minute';
     if (t.amrap) return 'AMRAP : ' + t.reps + ' par tour';
     if (t.recupApres && t.sec === 20 && t.recupApres === 10) return '20 s / 10 s, 4 passages (alterné)';
-    if (t.recupApres) return (t.cote ? t.sec + ' s par côté' : t.sec + ' s') + ' / ' + t.recupApres + ' s × ' + (tours || 1) + ((tours || 1) > 1 ? ' tours' : ' tour');
+    if (t.recupApres) return (t.cote ? t.sec + ' s par côté' : t.sec + ' s') + ' / ' + t.recupApres + ' s × ' + (tours || 1) + ((tours || 1) > 1 ? ' tours' : ' tour') + (t.reps ? ' · objectif ' + t.reps : '');
     var eff = t.reps ? t.reps : t.sec + ' s' + (t.cote ? ' par côté' : '');
     return ((t.series || 1) > 1 ? t.series + ' × ' : '') + eff + (t.recup && (t.series || 1) > 1 ? ', récup ' + t.recup + ' s' : '');
   }
@@ -5948,13 +5981,12 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
       var tenue = (doux ? 30 : 45) + dI * 15, parEx = (3 * (tenue + 15) + 20) / 60, nP = Math.max(4, Math.round(M / parEx));
       var exP = equilibre(nP, function (e) { return /^Gainage|^Équilibre/.test(e.categorie || '') || e.isometrique || /pilates|yoga/i.test(e.inspiration || '') || /asana|\(.*(roll|swim|stretch|kick|teaser|bridge)/i.test(e.nom); });
       bloc('Pilates / yoga', 'Mouvements lents et contrôlés, respiration continue · 3 × ' + tenue + ' s, 15 s entre deux', M,
-        exP.map(function (e) { var c = chargeDe(e, tenue); return { e: e, travail: c.reps ? { reps: c.reps, series: 3, recup: 20 } : { sec: tenue, series: 3, recup: 15, cote: c.cote }, dosage: c.reps ? '3 × ' + c.reps + ', lent, récup 20 s' : '3 × ' + tenue + ' s' + (c.cote ? ' par côté' : '') + ', récup 15 s', duree: Math.round(M / exP.length * 10) / 10 }; }));
+        exP.map(function (e) { var c = chargeDe(e, tenue), tn = c.contrat === 'Durée' ? c.sec : tenue; return { e: e, travail: c.reps ? { reps: c.reps, series: 3, recup: 20 } : { sec: tn, series: 3, recup: 15, cote: c.cote }, dosage: c.reps ? '3 × ' + c.reps + ', lent, récup 20 s' : '3 × ' + tn + ' s' + (c.cote ? ' par côté' : '') + ', récup 15 s', duree: Math.round(M / exP.length * 10) / 10 }; }));
     } else if (format === 'Séries classiques') {
       var nS = Math.max(3, Math.round(M / 5)), exS = equilibre(nS), rS = (doux ? 60 : 45) - dI * 15;
       bloc('Séries', 'Toutes les séries d\'un exercice, puis le suivant · récupération ' + rS + ' s entre les séries', M,
-        exS.map(function (e) { var d = lireDosage(e.dosage) || { mode: 'reps', series: 3, reps: '10 répétitions' };
-          var tr = d.mode === 'temps' ? { sec: d.sec, series: d.series, recup: rS, cote: d.cote } : { reps: d.reps + (d.cote ? ' par côté' : ''), series: d.series, recup: rS };
-          return { e: e, travail: tr, dosage: (e.dosage || '3 × 10') + ', récup ' + rS + ' s', duree: Math.round(M / exS.length * 10) / 10 }; }));
+        exS.map(function (e) { var d = dosageTaiso(e) || { mode: 'reps', series: 3, reps: '10 répétitions' };
+          return { e: e, travail: travailSeries(d, rS), dosage: (d.contrat ? texteDose(d) : e.dosage || '3 × 10') + ', récup ' + rS + ' s', duree: Math.round(M / exS.length * 10) / 10 }; }));
     } else {   // Circuit : nombre de blocs, de stations et de tours choisis pour tomber au plus près de la durée
       // Intensité : effort / récupération (Gym douce 20/40, 30/30, 40/20 ; Training 30/30, 40/20, 45/15)
       var eff = doux ? [20, 30, 40][dI + 1] : [30, 40, 45][dI + 1], rec = doux ? [40, 30, 20][dI + 1] : [30, 20, 15][dI + 1], best = null;

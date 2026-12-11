@@ -195,3 +195,15 @@ test('Intégration : module chargé, précaché, format Taïso et sauvegarde des
   assert.match(html, /situations: window\.JSBSituations \}\)\.genererSeanceJudo/);
   assert.match(fs.readFileSync(path.join(__dirname, '../ui/session-pdf.js'), 'utf8'), /p\.situation/);
 });
+
+test('Contrat Excel Taïso : le dosage structuré passe dans les situations', () => {
+  const c = (mode, effortSeconds, repetitions) => ({ version: 'JSB-EXCEL-1', mode, effortSeconds, repetitions });
+  const reps = mk(50, { dosage: '3 × 45 s', _jsbTaisoContract: c('Répétitions', null, 15) });
+  const duree = mk(51, { dosage: '3 × 10 répétitions', _jsbTaisoContract: c('Durée', 40, null) });
+  const mixte = mk(52, { dosage: 'libre', _jsbTaisoContract: c('Durée et répétitions', 30, 8) });
+  assert.equal(S.dosageItem(reps, 'Action au plot', 'Relais', false), 'Action au plot · 8 répétitions', 'plafonné dans un relais');
+  assert.equal(S.dosageItem(duree, 'Action au plot', 'Relais', true), 'Action au plot · 10 s');
+  assert.equal(S.dosageItem(mixte, 'Atelier 1', 'Atelier', false), 'Atelier 1 · 8 répétitions en 30 s');
+  assert.equal(S.dosageItem(duree, 'Station 1', 'Circuit', false), 'Station 1 · 40 s');
+  assert.equal(S.dosageItem(mk(53, { dosage: '3 × 12 répétitions' }), 'Atelier 2', 'Atelier', false), 'Atelier 2 · 3 × 12 répétitions');
+});

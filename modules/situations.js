@@ -115,12 +115,22 @@
     var t = sa(texte), r = /(\d+)\s*(?:repetitions?|rep\b|reps?\b|fois)/.exec(t), s = /(\d+)\s*(?:s\b|sec|secondes?)/.exec(t);
     return { reps: r ? +r[1] : 0, sec: s ? +s[1] : 0, cote: /cote/.test(t) };
   }
+  // Contrat Excel Taïso (JSB-EXCEL-1) : le nombre et le temps structurés priment sur le texte de la fiche
+  function doseDe(e) {
+    var d = lireDose(e.dosage), c = e._jsbTaisoContract;
+    if (!c || c.version !== 'JSB-EXCEL-1') return d;
+    var n = Number(c.repetitions) || 0, s = Number(c.effortSeconds) || 0;
+    if (c.mode === 'Répétitions' && n) return { reps: n, sec: 0, cote: d.cote, contrat: n + (n === 1 ? ' répétition' : ' répétitions') };
+    if (c.mode === 'Durée' && s) return { reps: 0, sec: s, cote: d.cote, contrat: s + ' s' };
+    if (c.mode === 'Durée et répétitions' && n && s) return { reps: n, sec: 0, cote: d.cote, contrat: n + ' répétitions en ' + s + ' s' };
+    return d;
+  }
   function dosageItem(e, role, type, jeune) {
-    var d = lireDose(e.dosage), cote = d.cote ? ' par côté' : '', dose;
+    var d = doseDe(e), cote = d.cote ? ' par côté' : '', dose;
     if (/D[ée]placement|Liaison|Poste 2/.test(role) && estLocomotion(e)) dose = type === 'Relais' ? 'aller-retour de 8 à 10 m' : type === 'Parcours' ? 'traversée du poste' : type === 'Circuit' ? 'jusqu\'à la station suivante' : 'pendant le jeu';
     else if (type === 'Relais' || type === 'Jeu') dose = d.reps ? Math.min(d.reps, jeune ? 5 : 8) + ' répétitions' + cote : d.sec ? Math.min(d.sec, jeune ? 10 : 20) + ' s' + cote : 'une fois, exécution propre';
     else if (type === 'Parcours') dose = d.reps ? Math.min(d.reps, jeune ? 5 : 6) + ' répétitions' + cote : d.sec ? Math.min(d.sec, 15) + ' s' + cote : 'un passage';
-    else dose = String(e.dosage || '').trim() || 'selon la fiche';
+    else dose = d.contrat ? d.contrat + (d.cote && !/côté/.test(d.contrat) ? cote : '') : String(e.dosage || '').trim() || 'selon la fiche';
     return role + ' · ' + dose;
   }
 
