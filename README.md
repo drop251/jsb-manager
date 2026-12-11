@@ -347,3 +347,19 @@ Le générateur distingue trois niveaux de construction : **1. Exercice élémen
 - Retours terrain : **☆ Garder cette situation** l’ajoute aux fiches (prioritaire ensuite) ; **Ne plus proposer** l’écarte des prochaines générations. Les situations des séances validées ne sont pas reproposées pendant 30 jours si une autre combinaison existe.
 - Données locales au profil, incluses dans les nouvelles sauvegardes complètes chiffrées.
 - Tests : `node --test tests/situations.test.cjs`.
+
+## Modes de dosage du contrat Excel Taïso dans le générateur (11 décembre 2026)
+
+Pour une fiche importée avec le contrat JSB-EXCEL-1, le « Mode de dosage » et ses valeurs structurées priment sur le texte « Dosage de base » ; les séries, la récupération et le « par côté » restent lus dans le texte. Les fiches sans contrat gardent la lecture historique.
+
+| Format | Répétitions | Durée | Durée et répétitions |
+|---|---|---|---|
+| Circuit | durée de la station, objectif affiché (« objectif 12 répétitions ») | temps de la fiche s'il est plus court que la station, le reste en récupération | temps de la fiche et objectif de répétitions |
+| EMOM | nombre de la fiche | temps de la fiche (plus de conversion en répétitions) ; exclu au-delà de 45 s | « 8 répétitions en 30 s » ; exclu au-delà de 45 s |
+| AMRAP | nombre de la fiche | temps de la fiche par tour | quota chronométré par tour |
+| Tabata | accepté | accepté | exclu (un quota chronométré n'est pas un effort maximal) |
+| Séries classiques | séries × nombre | séries × temps | séries × nombre, chronomètre et nombre affichés ensemble |
+| Pilates / yoga | nombre, lent | temps de maintien de la fiche | nombre, lent |
+| Situations pédagogiques | nombre (plafonné dans les relais et jeux) | temps (plafonné dans les relais et jeux) | quota chronométré |
+
+Le générateur Judo lisait déjà ses modes (`Répétitions`, `Durée`, `Durée + répétitions max`). Tests : `node --test tests/taiso-contrat-dosage.test.cjs`.

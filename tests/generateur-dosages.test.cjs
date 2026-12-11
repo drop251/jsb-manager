@@ -11,7 +11,7 @@ function fn(n) {
 }
 const ctx={estUnilateral:e=>!!e.unilateral,formatsDe:()=>['Circuit','Tabata'],convient:()=>true,niveauOk:()=>true,estImpact:()=>false,zoneDe:()=> 'global',materielBlocs:()=>[]};
 vm.createContext(ctx);
-for(const n of ['controleTempsGeneration','intervalle','construireBlocs'])vm.runInContext(fn(n),ctx);
+for(const n of ['lireDosage','dosageTaiso','controleTempsGeneration','intervalle','construireBlocs'])vm.runInContext(fn(n),ctx);
 const ctrl=(phases,duree='30 min')=>Array.from(ctx.controleTempsGeneration(phases,duree));
 test('durée de phase, pauses à organiser, dépassements et durée totale',()=>{
  assert.deepEqual(ctrl([{nom:'Corps de séance',minutes:30,exercices:[{duree:30}]}]),[]);
