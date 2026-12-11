@@ -363,3 +363,18 @@ Pour une fiche importée avec le contrat JSB-EXCEL-1, le « Mode de dosage » et
 | Situations pédagogiques | nombre (plafonné dans les relais et jeux) | temps (plafonné dans les relais et jeux) | quota chronométré |
 
 Le générateur Judo lisait déjà ses modes (`Répétitions`, `Durée`, `Durée + répétitions max`). Tests : `node --test tests/taiso-contrat-dosage.test.cjs`.
+
+## Interface interactive (11 décembre 2026)
+
+Les gestes sont des raccourcis : tous les boutons existants restent en place.
+
+- **Glisser-déposer** : poignée ⠿ à gauche de chaque exercice (générateur : dans une phase ou un bloc ; Ma séance : dans une phase). Au doigt, un appui long sur la ligne la saisit aussi. Au clavier, flèches haut et bas sur la poignée. Défilement automatique près des bords.
+- **Balayage** :
+  - générateur : vers la gauche pour retirer, vers la droite pour remplacer ;
+  - Ma séance : vers la gauche pour retirer ;
+  - bibliothèque : vers la droite pour ajouter à « Ma séance » (ou l’en retirer), vers la gauche pour les favoris ;
+  - séance en direct : vers la gauche pour l’exercice suivant, vers la droite pour le précédent.
+  Un retrait affiche un message « Annuler » pendant 5 secondes. Le défilement vertical n’est jamais bloqué.
+- **Retours visuels** : apparition progressive des listes, fond coloré qui confirme l’action pendant le balayage, retour haptique (réglage « vibrations »). Tout est désactivé avec « réduire les animations ».
+- **Tableau de bord** : actions rapides (générer judo ou taïso, Ma séance, l’appel) et semaine en cours (cours prévus, séances prêtes ; un jour touché affiche ses cours avec « Lancer » ou « Préparer »).
+- Module commun `ui/interactions.js` (sans dépendance, précaché hors ligne). Tests : `node --test tests/interactions.test.cjs`.
