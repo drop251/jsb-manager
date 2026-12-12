@@ -56,13 +56,15 @@ test('Interface : navigation animée courte et respect de la réduction des mouv
 });
 
 test('Interface : tableau de bord et commande principale reliés aux données et actions locales',()=>{
- const html=read('index.html'), css=read('ui/interface.css');
- assert.ok(html.includes("className: 'accueil-preparer'"));
- assert.ok(html.includes("poserIntention({ type: 'generer' }); aller(label === 'Judo' ? 'judo' : 'taiso')"));
+ const html=read('index.html'), css=read('ui/interface.css'), fj=read('ui/naturel.css');
+ // Accueil « esprit France Judo » (12/12/2026) : prochain cours du planning, chiffres du club, derniers appels, séances
+ assert.ok(html.includes("prochainsCreneaux(d.planning, 8)"));
+ assert.ok(html.includes("poserIntention({ type: 'preparer', cle: prochain.cle }); p.aller(espaceDuCours(prochain.cours))"));
+ assert.ok(html.includes("poserIntention({ type: 'generer' }); p.aller(label === 'Judo' ? 'judo' : 'taiso')"));
  assert.ok(html.includes("suivi.actifs == null ? '—' : suivi.actifs"));
- assert.ok(html.includes("historiqueAccueil.filter(function (x) { return x.espace === 'Judo'; }).length"));
- assert.ok(html.includes("historiqueAccueil.filter(function (x) { return x.espace === 'Taïso'; }).length"));
  assert.ok(html.includes("historiqueAccueil.slice(0, 3)"));
+ assert.match(fj,/--fj-bleu:\s*#1F2839/);
+ assert.match(fj,/--fj-or:\s*#DAB174/);
  assert.match(css,/--jsb-brand-ivory:\s*#f4f5ef/);
  assert.match(css,/--bg:\s*#151c29/);
  assert.match(css,/--jsb-brand-gold:\s*#dab174/);

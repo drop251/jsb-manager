@@ -1868,11 +1868,23 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     var sc = React.useState(null), cren = sc[0], setCren = sc[1];
     var sv = React.useState({ n: null, inscrits: 0, liste: [], actifs: null }), suivi = sv[0], setSuivi = sv[1];
     var sd = React.useState(null), direct = sd[0], setDirect = sd[1];
+    var sa = React.useState([]), appels = sa[0], setAppels = sa[1];
+    var sp = React.useState(null), prochain = sp[0], setProchain = sp[1];
     React.useEffect(function () {
       var actif = true;
       chargerPres().then(function (d) {
         var l = (d.seances || []).filter(function (x) { return Object.keys(x.statuts || {}).length; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; })[0];
         if (actif) setAppel(l ? { date: l.date, groupe: l.groupe, n: Object.keys(l.statuts).filter(function (k) { return l.statuts[k] === 'P'; }).length } : false);
+        if (actif) setAppels((d.seances || []).filter(function (x) { return Object.keys(x.statuts || {}).length; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; }).slice(0, 3).map(function (x) {
+          var v = Object.keys(x.statuts).map(function (k) { return x.statuts[k]; });
+          return { date: x.date, groupe: x.groupe, p: v.filter(function (st) { return st === 'P'; }).length, a: v.filter(function (st) { return st === 'A'; }).length };
+        }));
+        if (actif) {
+          var maintenant = new Date(), act0 = d.judokas.filter(function (j) { return !j.archive; });
+          var pc = prochainsCreneaux(d.planning, 8).filter(function (c) { var f = new Date(c.date + 'T' + (c.fin || c.heure || '00:00')); if (!c.fin) f.setMinutes(f.getMinutes() + 60); return f > maintenant; })[0] || null;
+          if (pc) pc.inscrits = act0.filter(function (j) { return coursListe(j).some(function (x) { return pc.cours.indexOf(x) >= 0; }); }).length;
+          setProchain(pc || false);
+        }
         if (actif) {
           var c = creneauActuel(d.planning); setCren(c);
           var act = d.judokas.filter(function (j) { return !j.archive; }), surv = aSurveiller(d);
@@ -1883,44 +1895,72 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
       return function () { actif = false; };
     }, []);
     var t = lireSel(), nj = (t.judo || []).length, nt = (t.taiso || []).length;
-    function tuile(cle, ico, titre, valeur, detail, coul, action) {
-      return h('button', { type: 'button', className: 'tuile', style: teinte(coul), onClick: action || function () { p.aller(cle); } },
-        h('span', { className: 'tuile-tete' }, h(Icone, { nom: ico, taille: 18 }), titre), h('strong', null, valeur), h('small', null, detail));
-    }
-    // Carte « Cours » : à l'heure du cours, l'appel et la séance prévue en un seul endroit
-    var auj = dateIsoLocale(new Date()), etat = cren ? etatCreneau(cren) : '';
-    var prevue = cren ? seancePrevue(lireHisto(), auj, cren.cours, cren.debut, true) : null;
-    var carteCours = cren ? h('div', { className: 'cours-jour', role: 'region', 'aria-label': 'Cours de ' + heureFr(cren.debut) },
-      h('div', { className: 'cours-jour-tete' },
-        h('span', { className: 'cours-jour-etat ' + (etat === 'En cours' ? 'encours' : 'avenir') }, etat === 'En cours' ? 'En cours' : "Aujourd'hui"),
-        h('strong', null, heureFr(cren.debut) + (cren.fin ? ' – ' + heureFr(cren.fin) : '') + ' · ' + cren.cours.join(', ')),
-        h('small', null, suivi.inscrits + (suivi.inscrits > 1 ? ' licenciés' : ' licencié') + (prevue ? ' · séance prévue : ' + prevue.titre + ' (' + prevue.exos.length + ' exercices)' : ' · pas de séance prévue'))),
-      prevue ? h('details', { className: 'cours-jour-seance' }, h('summary', null, 'Voir la séance'),
-        h('ol', null, prevue.exos.map(function (x, i) { return h('li', { key: x.id + i }, x.nom + (x.duree ? ' · ' + x.duree + ' min' : '')); }))) : null,
-      h('div', { className: 'cours-jour-actions' },
-        h('button', { type: 'button', className: 'cs-btn plein', onClick: function () { p.aller('presences'); } }, 'Commencer : faire l\'appel'),
-        prevue ? h('button', { type: 'button', className: 'cs-btn', onClick: function () { setDirect(prevue); } }, 'Lancer la séance') : h('button', { type: 'button', className: 'cs-btn', onClick: function () { var c0 = prochainsCreneaux([cren], 1)[0]; if (c0) poserIntention({ type: 'preparer', cle: c0.cle }); p.aller(espaceDuCours(cren.cours)); } }, 'Préparer la séance'))) : null;
-    var alerte = suivi.n ? h('button', { type: 'button', className: 'alerte-suivi', onClick: function () { try { sessionStorage.setItem('jsb-pr-vue', 'bilan'); } catch (e) {} p.aller('presences'); } },
-      h('b', null, suivi.n + (suivi.n > 1 ? ' licenciés à surveiller' : ' licencié à surveiller')), h('span', null, '3 absences de suite ou plus : ' + suivi.liste.join(', ') + (suivi.n > 3 ? '…' : ''))) : null;
     var historiqueAccueil = useHisto();
-    return h('section', { className: 'aujourdhui', 'aria-label': "Tableau de bord" },
-      h('div', { className: 'accueil-section-titre' }, h('h2', null, 'Tableau de bord')),
+    var MOIS_C = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+    function blocDate(iso) { var x = (iso || '').split('-'); return h('span', { className: 'fj-date', 'aria-hidden': 'true' }, h('b', null, +x[2] || '—'), h('span', null, MOIS_C[(+x[1] || 1) - 1])); }
+    function versBilan() { try { sessionStorage.setItem('jsb-pr-vue', 'bilan'); } catch (e) {} p.aller('presences'); }
+    // Bloc « prochain cours » : compte à rebours, inscrits, appel et séance
+    var carteCours = null;
+    if (prochain) {
+      var debutC = new Date(prochain.date + 'T' + (prochain.heure || '00:00')), ecart = Math.max(0, debutC - new Date());
+      var auj = dateIsoLocale(new Date()), estAuj = prochain.date === auj;
+      var etat = estAuj && cren ? etatCreneau(cren) : '', enCours = etat === 'En cours';
+      var prevue = seancePrevue(lireHisto(), prochain.date, prochain.cours, prochain.heure, true);
+      var jours = Math.floor(ecart / 864e5), heures = Math.floor(ecart % 864e5 / 36e5), mins = Math.floor(ecart % 36e5 / 6e4);
+      var jourTxt = new Date(prochain.date + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+      carteCours = h('div', { className: 'fj-prochain', role: 'region', 'aria-label': 'Prochain cours' },
+        h('span', { className: 'fj-etiq' }, enCours ? 'En cours' : estAuj ? "Aujourd'hui" : 'Prochain cours'),
+        h('h2', { className: 'fj-cap' }, prochain.cours.join(' · ')),
+        h('p', null, jourTxt.charAt(0).toUpperCase() + jourTxt.slice(1) + ' · ' + heureFr(prochain.heure) + (prochain.fin ? ' – ' + heureFr(prochain.fin) : '')),
+        h('div', { className: 'fj-compte' },
+          enCours ? h('div', null, h('b', null, '—'), h('span', null, 'Le cours a commencé'))
+            : jours ? h('div', null, h('b', null, jours), h('span', null, jours > 1 ? 'Jours' : 'Jour')) : h('div', null, h('b', null, heures), h('span', null, heures > 1 ? 'Heures' : 'Heure')),
+          enCours ? null : jours ? h('div', null, h('b', null, heures), h('span', null, heures > 1 ? 'Heures' : 'Heure')) : h('div', null, h('b', null, mins), h('span', null, 'Minutes')),
+          h('div', null, h('b', null, prochain.inscrits), h('span', null, prochain.inscrits > 1 ? 'Inscrits' : 'Inscrit'))),
+        prevue ? h('details', { className: 'fj-seance' }, h('summary', null, 'Séance prévue : ' + prevue.titre + ' (' + prevue.exos.length + ' exercices)'),
+          h('ol', null, prevue.exos.map(function (x, i) { return h('li', { key: x.id + i }, x.nom + (x.duree ? ' · ' + x.duree + ' min' : '')); }))) : null,
+        h('div', { className: 'fj-boutons' },
+          h('button', { type: 'button', className: 'fj-pil blanc', onClick: function () { p.aller('presences'); } }, "Faire l'appel"),
+          prevue ? h('button', { type: 'button', className: 'fj-pil contour', onClick: function () { setDirect(prevue); } }, 'Lancer la séance')
+            : h('button', { type: 'button', className: 'fj-pil contour', onClick: function () { poserIntention({ type: 'preparer', cle: prochain.cle }); p.aller(espaceDuCours(prochain.cours)); } }, 'Préparer la séance')));
+    } else if (prochain === false) {
+      carteCours = h('div', { className: 'fj-prochain fj-sans', role: 'region', 'aria-label': 'Prochain cours' },
+        h('span', { className: 'fj-etiq' }, 'Planning'),
+        h('h2', { className: 'fj-cap' }, 'Aucun cours prévu'),
+        h('p', null, 'Rien dans les 8 prochains jours. Ajoute tes créneaux dans Présences, ou prépare une séance libre.'),
+        h('div', { className: 'fj-boutons' }, ['Judo', 'Taïso'].map(function (label) {
+          return h('button', { key: label, type: 'button', className: 'fj-pil ' + (label === 'Judo' ? 'blanc' : 'contour'), onClick: function () { poserIntention({ type: 'generer' }); p.aller(label === 'Judo' ? 'judo' : 'taiso'); } }, 'Séance de ' + label.toLowerCase());
+        })));
+    }
+    var alerte = suivi.n ? h('button', { type: 'button', className: 'alerte-suivi', onClick: versBilan },
+      h('b', null, suivi.n + (suivi.n > 1 ? ' licenciés à surveiller' : ' licencié à surveiller')), h('span', null, '3 absences de suite ou plus : ' + suivi.liste.join(', ') + (suivi.n > 3 ? '…' : ''))) : null;
+    function chiffre(valeur, libelle, action) { return h('button', { type: 'button', className: 'fj-chiffre', onClick: action }, h('b', null, valeur), h('span', null, libelle)); }
+    function titre(t, lien, action) { return h('div', { className: 'fj-titre' }, h('h2', { className: 'fj-cap' }, t), lien ? h('button', { type: 'button', className: 'fj-lien', onClick: action }, lien + ' ›') : null); }
+    function ligne(cle, date, disc, nom, detail, action) {
+      return h('button', { key: cle, type: 'button', className: 'fj-ligne', onClick: action }, blocDate(date),
+        h('span', { className: 'fj-ligne-txt' }, h('small', null, disc), h('b', null, nom), detail ? h('span', null, detail) : null), h('span', { className: 'fj-fl', 'aria-hidden': 'true' }, '›'));
+    }
+    var nbSeances = historiqueAccueil.length;
+    return h('section', { className: 'aujourdhui fj-accueil', 'aria-label': 'Tableau de bord' },
       carteCours, alerte,
       direct ? h(SeanceDirecte, { seance: direct, fermer: function () { setDirect(null); } }) : null,
-      tuile('presences', 'presences', 'Licenciés', suivi.actifs == null ? '—' : suivi.actifs, 'actifs cette saison', 'pres'),
-      tuile('presences', 'suivi', 'À surveiller', suivi.n == null ? '—' : suivi.n, '3 absences de suite ou plus', 'suivi', function () { try { sessionStorage.setItem('jsb-pr-vue', 'bilan'); } catch (e) {} p.aller('presences'); }),
-      tuile('judo', 'judo', 'Judo', historiqueAccueil.filter(function (x) { return x.espace === 'Judo'; }).length, 'séances enregistrées', 'seance', function () { p.aller('judo', true); }),
-      tuile('taiso', 'taiso', 'Taïso', historiqueAccueil.filter(function (x) { return x.espace === 'Taïso'; }).length, 'séances enregistrées', 'seance', function () { p.aller('taiso', true); }),
-      tuile(nj || !nt ? 'judo' : 'taiso', 'seance', 'En préparation', nj + nt ? (nj + nt) + ' exercice' + (nj + nt > 1 ? 's' : '') : 'Rien',
-        nj + nt ? [nj ? nj + ' judo' : '', nt ? nt + ' taïso' : ''].filter(Boolean).join(' · ') : 'Génère ou compose une séance', 'seance', function () { p.aller(nj || !nt ? 'judo' : 'taiso', true); }),
-      tuile('presences', 'presences', 'Dernier appel', appel ? appel.n + ' présent' + (appel.n > 1 ? 's' : '') : appel === false ? 'Aucun' : '…',
-        appel ? dateFr(appel.date) + ' · ' + appel.groupe : 'Fais l\'appel depuis Présences', 'pres'),
-      h('div', { className: 'accueil-activite' }, h('div', { className: 'accueil-activite-tete' }, h('h2', null, 'Activité récente')),
-        historiqueAccueil.length ? historiqueAccueil.slice(0, 3).map(function (x, i) {
-          return h('button', { key: x.id || i, type: 'button', className: 'accueil-activite-ligne', onClick: function () { p.aller(x.espace === 'Taïso' ? 'taiso' : 'judo', true); } },
-            h(Icone, { nom: x.espace === 'Judo' ? 'judo' : x.espace === 'Taïso' ? 'taiso' : 'seance', taille: 20 }),
-            h('span', null, h('b', null, x.titre || 'Séance enregistrée'), h('small', null, x.espace || 'Séance')), h('time', { dateTime: x.date }, dateFr(x.date)));
-        }) : h('p', null, 'Pas encore de séance enregistrée.')));
+      h('div', { className: 'fj-sec' }, titre('Le club en chiffres'),
+        h('div', { className: 'fj-chiffres' },
+          chiffre(suivi.actifs == null ? '—' : suivi.actifs, suivi.actifs === 1 ? 'Licencié' : 'Licenciés', function () { p.aller('presences'); }),
+          chiffre(suivi.n == null ? '—' : suivi.n, 'À surveiller', versBilan),
+          chiffre(nbSeances, nbSeances > 1 ? 'Séances' : 'Séance', function () { p.aller(nj || !nt ? 'judo' : 'taiso', true); }))),
+      h('div', { className: 'fj-sec' }, titre('Derniers appels', appels.length ? 'Tout voir' : null, versBilan),
+        appels.length ? h('div', { className: 'fj-liste' }, appels.map(function (x, i) {
+          return ligne('a' + i, x.date, espaceDuCours([x.groupe]) === 'taiso' ? 'Taïso' : 'Judo', x.groupe,
+            x.p + (x.p > 1 ? ' présents' : ' présent') + (x.a ? ' · ' + x.a + (x.a > 1 ? ' absents' : ' absent') : ''), function () { p.aller('presences'); });
+        })) : h('p', { className: 'fj-vide' }, appel === null ? 'Chargement…' : "Aucun appel pour l'instant.")),
+      nj + nt ? h('div', { className: 'fj-sec' }, titre('En préparation'),
+        h('div', { className: 'fj-liste' }, ligne('prep', dateIsoLocale(new Date()), [nj ? 'Judo' : '', nt ? 'Taïso' : ''].filter(Boolean).join(' · '), 'Ma séance',
+          (nj + nt) + ' exercice' + (nj + nt > 1 ? 's' : '') + ' choisis', function () { p.aller(nj || !nt ? 'judo' : 'taiso', true); }))) : null,
+      h('div', { className: 'fj-sec accueil-activite' }, titre('Séances enregistrées'),
+        nbSeances ? h('div', { className: 'fj-liste' }, historiqueAccueil.slice(0, 3).map(function (x, i) {
+          return ligne(x.id || i, x.date, x.espace || 'Séance', x.titre || 'Séance enregistrée', (x.exos || []).length + ' exercices', function () { p.aller(x.espace === 'Taïso' ? 'taiso' : 'judo', true); });
+        })) : h('p', { className: 'fj-vide' }, 'Pas encore de séance enregistrée.')));
   }
 
   // ===== Accessibilité et retours (15/10/2026)
@@ -6988,17 +7028,10 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
 
     if (!cle) {
       return cadre(h('main', glisse, h('div', { className: 'wrap' }, entete(null), bandeau,
-        h('div', { className: 'hero accueil-intro' },
-          h('h1', { className: 'sr-seul' }, 'Préparer une séance'),
-          h('h2', null, new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })),
-          h('p', { className: 'accueil-sous' }, 'Espace administrateur'),
-          h('details', { className: 'accueil-preparer' }, h('summary', null, 'Préparer une séance'),
-            h('div', { className: 'accueil-disciplines' }, ['Judo', 'Taïso'].map(function (label) {
-              return h('button', { key: label, type: 'button', className: 'cs-btn', onClick: function () { poserIntention({ type: 'generer' }); aller(label === 'Judo' ? 'judo' : 'taiso'); } }, label);
-            })))),
+        h('h1', { className: 'sr-seul' }, 'Préparer une séance'),
         BASE_LOCALE && BASE.length === 0 ? h(ImportBase, { texte: 'Choisir le fichier exercices.json' }) : null,
         h(Aujourdhui, { aller: aller }),
-        h('div', { className: 'accueil-catalogue' }, h('h2', null, 'Catalogue et espaces'), h('div', { className: 'blocs raccourcis' }, ESPACES.filter(function (esp) { return !esp.special; }).map(function (esp, i) {
+        h('div', { className: 'accueil-catalogue fj-sec' }, h('div', { className: 'fj-titre' }, h('h2', { className: 'fj-cap' }, 'Nos activités')), h('div', { className: 'blocs raccourcis' }, ESPACES.filter(function (esp) { return !esp.special; }).map(function (esp, i) {
           var n = de(esp).length;
           var bientot = !esp.special && n === 0;
           if (bientot && esp.key !== 'suivi' && !demo) return null;   // section encore vide (« Suivi et reprise ») : masquée tant qu'elle n'a pas d'exercices
@@ -7007,7 +7040,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
             h('span', { className: 'bloc-nom' }, esp.label),
             esp.key !== 'seance' ? h('span', { className: 'bloc-nb' + (bientot ? ' pastille-bientot' : '') }, esp.key === 'presences' ? h(NbPresences) : esp.special ? null : bientot ? (esp.key === 'suivi' ? 'En préparation' : 'Bientôt') : n + (n > 1 ? ' fiches' : ' fiche')) : null,
             h('span', { className: 'bloc-txt' }, esp.intro),
-            null);
+            h('span', { className: 'bloc-lien', 'aria-hidden': 'true' }, bientot ? '' : 'Voir les fiches ›'));
         }))),
         !BASE_LOCALE && !demo && BASE.length === 0 ? h('div', { className: 'vide anim', style: { '--i': 4 } }, h('strong', null, 'Base vide'),
           h('span', null, 'Ouvre la démo pour voir à quoi ressemblent les fiches.'),
@@ -7237,6 +7270,6 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
 
 
 <link rel="stylesheet" href="./ui/interface.css?v=20261210-v36">
-<link rel="stylesheet" href="./ui/naturel.css?v=20261212-n2">
+<link rel="stylesheet" href="./ui/naturel.css?v=20261212-fj1">
 </body>
 </html>
