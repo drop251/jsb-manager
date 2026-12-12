@@ -190,3 +190,24 @@ body { background: var(--fj-fond); color: var(--fj-encre); }
 .blocs.raccourcis .bloc.bientot { background-image: linear-gradient(90deg, rgba(31,40,57,.05) 92px, transparent 92px) !important; }
 .blocs.raccourcis .bloc-ico { background: none !important; }
 @media (max-width: 379px) { .onglet-txt { text-transform: none; letter-spacing: 0; } }
+
+/* ---------- Affichage et accessibilité, Mon compte, Ajouter des exercices (12/12/2026) ---------- */
+/* « Fermer » reste visible pendant le défilement */
+.cx-gestion > .btn:first-child { position: sticky; top: 0; z-index: 3; background: var(--fj-fond) !important; box-shadow: 0 0 0 8px var(--fj-fond) !important; }
+.rg h2 { color: var(--fj-titre) !important; }
+/* Choix (thème, taille du texte) : pilules, la sélection en aplat lisible, sans coche */
+.rg-taille { border-radius: 50px !important; border: 1.5px solid var(--fj-filet) !important; background: transparent !important; color: var(--fj-encre) !important; font-weight: 700; box-shadow: none !important; }
+.rg-taille:has(input:checked) { background: var(--fj-actif) !important; border-color: var(--fj-actif) !important; color: var(--fj-actif-sur) !important; box-shadow: none !important; }
+.rg-taille:has(input:checked) * { color: inherit !important; }
+.rg-taille:has(input:checked)::before { content: none !important; }
+.rg .rg-themes .rg-taille input { accent-color: var(--fj-or) !important; }
+.rg .rg-themes .rg-taille:has(input:checked) input { accent-color: var(--fj-actif-sur) !important; }
+.rg-apercu { background: var(--fj-fond2) !important; border-left: 4px solid var(--fj-or); border-radius: 0 6px 6px 0 !important; }
+/* Interrupteurs : bleu nuit (clair) ou or (sombre) quand c'est activé, gris sinon, curseur blanc */
+.rg-switch input { background: #C5CAD3 !important; transition: none !important; }
+.rg-switch input::after { background: #fff !important; box-shadow: none !important; transition: none !important; }
+.rg-switch input:checked { background: var(--fj-actif) !important; }
+.rg-switch input:checked::after { background: var(--fj-actif-sur) !important; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .rg-switch input:not(:checked) { background: #3A4453 !important; } }
+:root[data-theme="dark"] .rg-switch input:not(:checked) { background: #3A4453 !important; }
+.sheet .faits > div, .sheet dl > div { border-radius: 8px !important; }
