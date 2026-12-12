@@ -1903,6 +1903,13 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     var MOIS_C = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
     function blocDate(iso) { var x = (iso || '').split('-'); return h('span', { className: 'fj-date', 'aria-hidden': 'true' }, h('b', null, +x[2] || '—'), h('span', null, MOIS_C[(+x[1] || 1) - 1])); }
     function versBilan() { try { sessionStorage.setItem('jsb-pr-vue', 'bilan'); } catch (e) {} p.aller('presences'); }
+    // « Faire l'appel » ouvre Présences sur le bon groupe : le cours du jour (en cours, à venir ou fini depuis moins de 1 h 30), sinon le prochain cours
+    function faireAppel() {
+      var c = cren ? { cours: cren.cours, id: cren.id, date: dateIsoLocale(new Date()) }
+        : prochain ? { cours: prochain.cours, id: String(prochain.cle || '').split('|')[1] || null, date: prochain.date } : null;
+      try { sessionStorage.setItem('jsb-pr-vue', 'appel'); if (c) sessionStorage.setItem('jsb-pr-appel', JSON.stringify(c)); else sessionStorage.removeItem('jsb-pr-appel'); } catch (e) {}
+      p.aller('presences');
+    }
     // Bloc « prochain cours » : compte à rebours, inscrits, appel et séance
     var carteCours = null;
     if (prochain) {
@@ -1924,7 +1931,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
         prevue ? h('details', { className: 'fj-seance' }, h('summary', null, 'Séance prévue : ' + prevue.titre + ' (' + prevue.exos.length + ' exercices)'),
           h('ol', null, prevue.exos.map(function (x, i) { return h('li', { key: x.id + i }, x.nom + (x.duree ? ' · ' + x.duree + ' min' : '')); }))) : null,
         h('div', { className: 'fj-boutons' },
-          h('button', { type: 'button', className: 'fj-pil blanc', onClick: function () { p.aller('presences'); } }, "Faire l'appel"),
+          h('button', { type: 'button', className: 'fj-pil blanc', onClick: faireAppel }, "Faire l'appel"),
           prevue ? h('button', { type: 'button', className: 'fj-pil contour', onClick: function () { setDirect(prevue); } }, 'Lancer la séance')
             : h('button', { type: 'button', className: 'fj-pil contour', onClick: function () { poserIntention({ type: 'preparer', cle: prochain.cle }); p.aller(espaceDuCours(prochain.cours)); } }, 'Préparer la séance')));
     } else if (prochain === false) {
@@ -1952,7 +1959,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     function vuePres(v) { return function () { try { sessionStorage.setItem('jsb-pr-vue', v); } catch (e) {} p.aller('presences'); }; }
     function seance(k) { return function () { poserIntention({ type: 'generer' }); p.aller(k); }; }
     var TUILES = [
-      ['presences', "Faire l'appel", null, vuePres('appel')],
+      ['presences', "Faire l'appel", prochain && prochain.cours ? (cren ? cren.cours : prochain.cours).join(' · ') : null, faireAppel],
       ['seance', 'Séance de judo', null, seance('judo')],
       ['seance', 'Séance de taïso', null, seance('taiso')],
       ['historique', 'Mes séances', nbSeances ? nbSeances + (nbSeances > 1 ? ' enregistrées' : ' enregistrée') : null, function () { p.aller(nj || !nt ? 'judo' : 'taiso', true); }],
@@ -3528,7 +3535,10 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     var s4 = React.useState(aujourdhui), date = s4[0], setDate = s4[1];
     var s5 = React.useState(''), msg = s5[0], setMsg = s5[1];
     var s6 = React.useState(null), aConfirmer = s6[0], setAConfirmer = s6[1];
-    var s7 = React.useState(null), selCours = s7[0], setSelCours = s7[1];
+    // Groupe transmis par « Faire l'appel » depuis l'accueil (lu une seule fois à l'ouverture)
+    var intentionAppel = React.useRef(undefined);
+    if (intentionAppel.current === undefined) { intentionAppel.current = null; try { intentionAppel.current = JSON.parse(sessionStorage.getItem('jsb-pr-appel') || 'null'); sessionStorage.removeItem('jsb-pr-appel'); } catch (e) {} }
+    var s7 = React.useState(function () { var x = intentionAppel.current; return x && Array.isArray(x.cours) && x.cours.length ? x.cours.slice() : null; }), selCours = s7[0], setSelCours = s7[1];
     var s9 = React.useState(function () { return aujourdhui().slice(0, 7); }), moisSel = s9[0], setMoisSel = s9[1];
     var s10 = React.useState(null), miseAJour = s10[0], setMiseAJour = s10[1];   // { fu, fichier, archiver }
     var s11 = React.useState(function () { return demandeSvg.current; }), panneauSvg = s11[0], setPanneauSvg = s11[1];
@@ -3537,7 +3547,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     var s14 = React.useState(false), reglage = s14[0], setReglage = s14[1];
     var s15 = React.useState(''), recherche = s15[0], setRecherche = s15[1];
     var s16 = React.useState(false), filtreANoter = s16[0], setFiltreANoter = s16[1];
-    var s17 = React.useState(null), selCren = s17[0], setSelCren = s17[1];
+    var s17 = React.useState(function () { var x = intentionAppel.current; return x && x.id && x.date === aujourdhui() ? x.id : null; }), selCren = s17[0], setSelCren = s17[1];
     var sLic = React.useState(''), rechercheLic = sLic[0], setRechercheLic = sLic[1];
     var sFiltreLic = React.useState(''), filtreLic = sFiltreLic[0], setFiltreLic = sFiltreLic[1];
     if (!donnees) return h('section', { className: 'pr' }, h('p', { className: 'sr-seul', role: 'status' }, 'Chargement des présences…'), h(Squelette, { n: 6 }));
@@ -3651,6 +3661,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     }
     var planning = donnees.planning || [], creneau = date === aujourdhui() ? creneauActuel(planning) : null, creneauxAuj = date === aujourdhui() ? creneauxDuJour(planning) : [];
     var coursAppel = (selCours || (creneau ? creneau.cours : null) || [g]).filter(function (c) { return groupes.indexOf(c) >= 0; });
+    if (!coursAppel.length && g) coursAppel = [g];   // cours transmis sans licencié correspondant : retour au groupe par défaut
     if (!coursAppel.length && g) coursAppel = [g];
     function seanceDe(c) { return donnees.seances.filter(function (s) { return s.date === date && s.groupe === c; })[0]; }
     function statutDe(j, c) { var s = seanceDe(c); return s ? s.statuts[j.id] : undefined; }

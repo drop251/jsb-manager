@@ -92,3 +92,17 @@ test('Interface V7 : catalogue compact sur iPhone, cibles tactiles et texte agra
  assert.match(css,/\.wrap > \.barre-recherche \.cherche\s*\{[^}]*font-size:max\(16px,1rem\)/);
  assert.match(css,/:root\[data-texte-grand\] \.wrap > \.catalogue-types\s*\{\s*grid-template-columns:1fr/);
 });
+
+test('Accueil : « Faire l\'appel » ouvre Présences sur le groupe du cours affiché',()=>{
+ const html=read('index.html');
+ // L'accueil transmet le cours du jour, sinon le prochain cours du planning
+ assert.ok(html.includes("var c = cren ? { cours: cren.cours, id: cren.id, date: dateIsoLocale(new Date()) }"));
+ assert.ok(html.includes("sessionStorage.setItem('jsb-pr-appel', JSON.stringify(c))"));
+ assert.ok(html.includes("className: 'fj-pil blanc', onClick: faireAppel"));
+ assert.ok(html.includes("['presences', \"Faire l'appel\""));
+ // Présences le lit une seule fois et présélectionne les cours (et le créneau s'il est du jour)
+ assert.ok(html.includes("sessionStorage.getItem('jsb-pr-appel')"));
+ assert.ok(html.includes("sessionStorage.removeItem('jsb-pr-appel')"));
+ assert.ok(html.includes("return x && Array.isArray(x.cours) && x.cours.length ? x.cours.slice() : null;"));
+ assert.ok(html.includes("if (!coursAppel.length && g) coursAppel = [g];"));
+});
