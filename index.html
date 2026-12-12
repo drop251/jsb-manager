@@ -2077,8 +2077,8 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
   function ecrireJSON(cle, v) { try { localStorage.setItem(cle, JSON.stringify(v)); return true; } catch (e) { return false; } }
 
   // --- Affichage de la liste : « liste » (compacte, par défaut sur téléphone) ou « cartes »
-  function lireVueListe() { var v = lireJSON('jsb-vue-liste', null); return v === 'liste' || v === 'cartes' ? v : (window.innerWidth < 600 ? 'liste' : 'cartes'); }
-  function ecrireVueListe(v) { ecrireJSON('jsb-vue-liste', v); }
+  function lireVueListe() { var v = lireJSON('jsb-vue-galerie', null); return v === 'liste' || v === 'cartes' ? v : 'cartes'; }
+  function ecrireVueListe(v) { ecrireJSON('jsb-vue-galerie', v); }
 
   // --- Favoris
   function cleFavoris() { return 'jsb-favoris' + suffixeProfil(); }
@@ -6170,6 +6170,13 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
   }
   function traits(liste, couleur, larg) { return liste.map(function (s, i) { return h('line', { key: i, x1: s[0], y1: s[1], x2: s[2], y2: s[3], stroke: couleur, strokeWidth: larg, strokeLinecap: 'round' }); }); }
   function Illustration(p) { return null; }
+  // Galerie (12/12/2026) : vignette de la carte — image de la vidéo ou de l'exercice si elle existe, sinon pictogramme de la discipline
+  function Vignette(p) {
+    var e = p.e, src = (VIDEOS[e.id] && VIDEOS[e.id].vignette) || (!e.mediasARevoir && EN_LIGNE.img[e.id]) || e.image || '';
+    return h('span', { className: 'vignette' + (src ? '' : ' sans-image'), 'aria-hidden': 'true' },
+      src ? h('img', { src: src, alt: '', loading: 'lazy', decoding: 'async' }) : h(Icone, { nom: p.espace === 'judo' ? 'judo' : 'taiso', taille: 34 }),
+      aVideo(e) ? h('span', { className: 'vignette-video' }, h('svg', { viewBox: '0 0 24 24', width: 12, height: 12, fill: 'currentColor' }, h('path', { d: 'M7 4.5v15l12-7.5z' })), 'Vidéo') : null);
+  }
   // ---- Assistant JSB : chatbot Claude (capacité « sample » de claude.ai).
   // Disponible seulement quand l'app est ouverte dans claude.ai (window.claude) ; caché ailleurs (app installée, fichier).
   // Claude ne reçoit QUE la question, l'écran en cours et des exercices de la base — jamais les licenciés ni les présences.
@@ -7132,7 +7139,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
       h('div', { className: 'barre barre-compte' },
         h('span', { className: 'compte', 'aria-live': 'polite' }, liste.length + (liste.length !== 1 ? ' fiches' : ' fiche')),
         nbIllus || f.illus ? h('button', { type: 'button', className: 'vue-btn illus-raccourci', 'aria-pressed': !!f.illus, onClick: function () { maj('illus', !f.illus); } }, 'Avec vidéo (' + nbIllus + ')') : null,
-        h('div', { className: 'vue-choix', role: 'group', 'aria-label': 'Affichage' }, [['liste', 'Liste'], ['cartes', 'Cartes']].map(function (v) {
+        h('div', { className: 'vue-choix', role: 'group', 'aria-label': 'Affichage' }, [['cartes', 'Galerie'], ['liste', 'Liste']].map(function (v) {
           return h('button', { key: v[0], type: 'button', className: 'vue-btn', 'aria-pressed': vueListe === v[0], onClick: function () { setVueListe(v[0]); ecrireVueListe(v[0]); } }, v[1]);
         }))),
       panneauF ? ReactDOM.createPortal(h('div', { className: 'voile', onClick: function () { setPanneauF(false); } },
@@ -7178,7 +7185,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
         var famille = familleCatalogue(e, esp.label), debutFamille = tri === 'cat' && (i === 0 || familleCatalogue(liste[i-1], esp.label) !== famille);
         return h(React.Fragment, { key: e.id }, debutFamille ? h('h2', { className: 'catalogue-groupe' }, famille, h('span', { className: 'catalogue-groupe-nombre' }, ' · ' + effectifsFamille[famille])) : null,
           h('div', { className: 'carte-w' }, h('button', { type: 'button', className: 'carte', onClick: function (ev) { declencheurFiche.current = ev.currentTarget; setOuverte(e.id); } },
-          h(Illustration, { e: e, petit: true }),
+          vueListe === 'liste' ? null : h(Vignette, { e: e, espace: cle }),
           (estFav || tri !== 'cat' || court(e.categorie) !== famille) ? h('span', { className: 'carte-cat' }, estFav ? h('span', { className: 'fav-mini', 'aria-label': 'Favori' }, '★ ') : null, (tri !== 'cat' || court(e.categorie) !== famille) ? court(e.categorie) : null) : null,
           e.typeFiche === 'Technique' ? h('span', { className: 'tag' }, 'Fiche technique') : null,
           h('span', { className: 'carte-nom' }, e.nom),
@@ -7270,6 +7277,6 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
 
 
 <link rel="stylesheet" href="./ui/interface.css?v=20261210-v36">
-<link rel="stylesheet" href="./ui/naturel.css?v=20261212-fj2">
+<link rel="stylesheet" href="./ui/naturel.css?v=20261212-fj3">
 </body>
 </html>
