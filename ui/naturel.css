@@ -27,7 +27,7 @@ body, button, input, select, textarea, h1, h2, h3, .bloc-nom, .carte-nom, .sous 
 /* Correspondance avec les variables de l'app : même poids que les thèmes forcés d'interface.css, chargé après */
 :root, :root[data-theme="light"], :root[data-theme="dark"], :root:not([data-theme="light"]) {
   --bg: var(--fj-fond); --surface: var(--fj-fond); --ink: var(--fj-encre); --muted: var(--fj-gris); --line: var(--fj-filet); --chip: var(--fj-fond2); --sol: var(--fj-fond2);
-  --jsb-accent: var(--fj-bleu); --jsb-accent-ink: var(--fj-or-txt); --sel-bg: var(--fj-actif); --sel-bord: var(--fj-actif); }
+  --jsb-accent: var(--fj-actif); --jsb-accent-on: var(--fj-actif-sur); --jsb-accent-ink: var(--fj-or-txt); --sel-bg: var(--fj-actif); --sel-bord: var(--fj-actif); }
 :root[data-contraste="fort"] { --muted: var(--fj-encre); }
 body { background: var(--fj-fond); color: var(--fj-encre); }
 
@@ -286,3 +286,22 @@ body { background: var(--fj-page) !important; }
 :root[data-theme="dark"] .fj-tuile { background: #1F2A40; }
 /* Les espaces sont maintenant dans les tuiles : plus de bloc « Nos activités » en double */
 .accueil-catalogue { display: none !important; }
+
+/* ---------- Présences sur iPhone (12/12/2026) ---------- */
+/* « Enregistré sur cet appareil » : une ligne, plus un bloc vide de 160 px sous les onglets */
+.pr-barre { background: transparent !important; min-height: 0 !important; }
+.pr-barre > .pr-mini, .pr-barre > span { flex: none !important; height: auto !important; min-height: 0 !important; max-height: none; align-self: flex-start !important; margin: 0 !important; padding: 0 !important; font-size: .8125rem; color: var(--fj-gris); }
+/* « Valider l'appel » : texte lisible (blanc sur bleu nuit en clair, bleu nuit sur or en sombre) */
+.pr .pr-valider { background: transparent !important; }
+.pr .pr-valider-btn, .page-presences .pr .pr-valider-btn { background: var(--fj-actif) !important; color: var(--fj-actif-sur) !important; border: 0 !important; border-radius: 50px !important; font-weight: 800; }
+.pr .pr-valider-btn small { color: inherit !important; opacity: .8; }
+/* L'en-tête descend un peu sous la barre d'état (iOS floute le haut de l'écran) */
+@supports (padding-top: env(safe-area-inset-top)) {
+  .appbar { padding-top: calc(14px + env(safe-area-inset-top, 0px)) !important; }
+}
+/* Bandeau de section plus compact sur téléphone : plus de place pour l'appel et les fiches */
+@media (max-width: 599px) {
+  .wrap > header.hero { padding: 12px 18px 16px !important; gap: 2px !important; }
+  .wrap > header.hero h1 { font-size: 1.875rem !important; }
+  .wrap > header.hero p { font-size: .875rem !important; }
+}
