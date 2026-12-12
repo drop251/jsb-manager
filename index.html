@@ -1691,7 +1691,11 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     judo: 'M3 10h18v4H3zM10 14l-3 6M14 14l3 6M10 10h4v4h-4z',
     seance: 'M8 4h8v3H8zM6 5.5H5a1 1 0 0 0-1 1V20a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V6.5a1 1 0 0 0-1-1h-1M8 12h8M8 16h5',
     presences: 'M9 11.5 11 13.5 15 9.5M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z',
-    retour: 'M15 5l-7 7 7 7'
+    retour: 'M15 5l-7 7 7 7',
+    planning: 'M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM8 13h3M8 16h6',
+    bilan: 'M4 20V11M10 20V5M16 20v-6M21 20H3',
+    licencies: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 6.5M21.5 20a6 6 0 0 0-4-5.6',
+    historique: 'M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5M3.5 3.5v5h5M12 7.5V12l3 2'
   };
   function Icone(p) { return h('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true', width: p.taille || 24, height: p.taille || 24 }, h('path', { d: ICONES[p.nom] })); }
   var NAV = [['', 'Accueil', 'accueil'], ['taiso', 'Taïso', 'taiso'], ['judo', 'Judo', 'judo'], ['presences', 'Présences', 'presences']];
@@ -1941,8 +1945,34 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
         h('span', { className: 'fj-ligne-txt' }, h('small', null, disc), h('b', null, nom), detail ? h('span', null, detail) : null), h('span', { className: 'fj-fl', 'aria-hidden': 'true' }, '›'));
     }
     var nbSeances = historiqueAccueil.length;
+    // Espace façon « Mon compte France Judo » : bandeau profil puis grille de tuiles
+    var nomProfil = PROFIL ? [PROFIL.prenom, PROFIL.nom].filter(Boolean).join(' ') : '';
+    var initiales = (nomProfil || 'JSB').split(/\s+/).map(function (m) { return m.charAt(0); }).join('').slice(0, 2).toUpperCase();
+    var nb = p.nbFiches || {};
+    function vuePres(v) { return function () { try { sessionStorage.setItem('jsb-pr-vue', v); } catch (e) {} p.aller('presences'); }; }
+    function seance(k) { return function () { poserIntention({ type: 'generer' }); p.aller(k); }; }
+    var TUILES = [
+      ['presences', "Faire l'appel", null, vuePres('appel')],
+      ['seance', 'Séance de judo', null, seance('judo')],
+      ['seance', 'Séance de taïso', null, seance('taiso')],
+      ['historique', 'Mes séances', nbSeances ? nbSeances + (nbSeances > 1 ? ' enregistrées' : ' enregistrée') : null, function () { p.aller(nj || !nt ? 'judo' : 'taiso', true); }],
+      ['judo', 'Fiches judo', nb.judo ? nb.judo + ' fiches' : null, function () { p.aller('judo'); }],
+      ['taiso', 'Fiches taïso', nb.taiso ? nb.taiso + ' fiches' : null, function () { p.aller('taiso'); }],
+      ['licencies', 'Licenciés', suivi.actifs ? suivi.actifs + ' actifs' : null, vuePres('judokas')],
+      ['bilan', 'Bilan', suivi.n ? suivi.n + ' à surveiller' : null, vuePres('bilan')],
+      ['planning', 'Planning', null, vuePres('planning')],
+      ['suivi', 'Suivi et reprise', nb.suivi ? nb.suivi + ' fiches' : 'Bientôt', nb.suivi ? function () { p.aller('suivi'); } : null]
+    ];
+    var profil = h('div', { className: 'fj-profil' },
+      h('span', { className: 'fj-profil-avatar', 'aria-hidden': 'true' }, initiales),
+      h('strong', null, nomProfil || 'Mon espace'),
+      h('span', null, 'Éducateur · ' + ((PROFIL && PROFIL.club) || 'Judo Sans Barrière')));
+    var tuiles = h('nav', { className: 'fj-tuiles', 'aria-label': 'Raccourcis' }, TUILES.map(function (t) {
+      return h('button', { key: t[1], type: 'button', className: 'fj-tuile' + (t[3] ? '' : ' off'), disabled: !t[3], onClick: t[3] || undefined },
+        h(Icone, { nom: t[0], taille: 26 }), h('span', null, t[1]), t[2] ? h('small', null, t[2]) : null);
+    }));
     return h('section', { className: 'aujourdhui fj-accueil', 'aria-label': 'Tableau de bord' },
-      carteCours, alerte,
+      profil, carteCours, alerte, tuiles,
       direct ? h(SeanceDirecte, { seance: direct, fermer: function () { setDirect(null); } }) : null,
       h('div', { className: 'fj-sec' }, titre('Le club en chiffres'),
         h('div', { className: 'fj-chiffres' },
@@ -7037,7 +7067,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
       return cadre(h('main', glisse, h('div', { className: 'wrap' }, entete(null), bandeau,
         h('h1', { className: 'sr-seul' }, 'Préparer une séance'),
         BASE_LOCALE && BASE.length === 0 ? h(ImportBase, { texte: 'Choisir le fichier exercices.json' }) : null,
-        h(Aujourdhui, { aller: aller }),
+        h(Aujourdhui, { aller: aller, nbFiches: { judo: de(ESPACES[1]).length, taiso: de(ESPACES[0]).length, suivi: de(ESPACES[2]).length } }),
         h('div', { className: 'accueil-catalogue fj-sec' }, h('div', { className: 'fj-titre' }, h('h2', { className: 'fj-cap' }, 'Nos activités')), h('div', { className: 'blocs raccourcis' }, ESPACES.filter(function (esp) { return !esp.special; }).map(function (esp, i) {
           var n = de(esp).length;
           var bientot = !esp.special && n === 0;
@@ -7277,6 +7307,6 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
 
 
 <link rel="stylesheet" href="./ui/interface.css?v=20261210-v36">
-<link rel="stylesheet" href="./ui/naturel.css?v=20261212-fj3">
+<link rel="stylesheet" href="./ui/naturel.css?v=20261212-fj5">
 </body>
 </html>

@@ -37,7 +37,10 @@ fs.mkdirSync('qa-captures',{recursive:true});
     await page.getByRole('heading',{name:'Le club en chiffres',exact:true}).waitFor();
     await page.getByRole('heading',{name:'Derniers appels',exact:true}).waitFor();
     await page.getByRole('heading',{name:'Séances enregistrées',exact:true}).waitFor();
-    await page.getByRole('heading',{name:'Nos activités',exact:true}).waitFor();
+    // Espace façon « Mon compte France Judo » : bandeau profil et tuiles de raccourcis
+    await page.locator('.fj-profil').waitFor();
+    assert.equal(await page.getByRole('navigation',{name:'Raccourcis'}).locator('.fj-tuile').count(),10);
+    for(const t of await page.locator('.fj-tuile span').evaluateAll(ns=>ns.map(n=>({t:n.textContent,fits:n.scrollWidth<=n.clientWidth+2,stretch:getComputedStyle(n).fontStretch}))))assert.ok(t.fits&&t.stretch==='72%',JSON.stringify(t));
     assert.equal(await page.locator('.accueil-catalogue .bloc').filter({hasText:/^(Mes séances|Présences)$/}).count(),0);
     await page.locator('.cx-avatar.petit').click();
     await page.getByRole('menuitem',{name:'Ajouter des exercices',exact:true}).waitFor();
