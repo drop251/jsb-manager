@@ -42,5 +42,5 @@ test('Le formulaire bloque la conversion d’une fiche encore sélectionnée dan
  const render=()=>{index=0;return f.c.ClassementFiche({e:exercice,sel:{has:()=>true}});};
  const nodes=n=>n&&typeof n==='object'?[n,...n.children.flatMap(nodes)]:[];
  let tree=render();nodes(tree).find(x=>x.type==='select').props.onChange({target:{value:'Technique'}});tree=render();nodes(tree).find(x=>x.type==='form').props.onSubmit({preventDefault(){}});tree=render();
- assert.ok(nodes(tree).some(x=>x.props.role==='status'&&x.children.some(t=>typeof t==='string'&&t.includes('Retirez cette fiche'))));assert.equal(f.writes.length,0);
+ assert.ok(nodes(tree).some(x=>x.props.role==='status'&&x.children.some(t=>typeof t==='string'&&t.includes('Retire cette fiche'))));assert.equal(f.writes.length,0);
 });

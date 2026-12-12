@@ -64,8 +64,8 @@ test('rôle, prerequis et niveau d’opposition gouvernent la phase',()=>{
   assert.equal(x.roleCompatibleJudo({rolePedagogique:'Opposition',prerequis:'Aucun',niveauOpposition:'Coopération',format:'Binôme'},'Randori',{}),false);
 });
 test('aucune fiche invalidée ne peut être sauvegardée en contournant l’aperçu',()=>{
-  assert.match(html,/Import refusé : corrigez toutes les fiches/);
-  assert.match(html,/Enregistrement bloqué : corrigez les fiches refusées/);
+  assert.match(html,/Import refusé : corrige toutes les fiches/);
+  assert.match(html,/Enregistrement bloqué : corrige les fiches refusées/);
   assert.match(html,/disabled: enCours \|\| !!\(rapport\.refuses && rapport\.refuses\.length\)/);
   assert.match(html,/var erreursFiche = verifierNouvelExerciceJudo\(l, e\)/);
   assert.match(fs.readFileSync(require('node:path').join(__dirname,'../modules/judo.js'),'utf8'),/roleCompatibleJudo\(e, phasePedagogique, rep\)/);

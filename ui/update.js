@@ -26,7 +26,7 @@
       destination.searchParams.set('jsb-refresh', String(Date.now()));
       location.replace(destination.href);
     } catch (error) {
-      status.textContent = 'Vérification indisponible. Vérifiez votre connexion et réessayez. Vos données sont conservées.';
+      status.textContent = 'Vérification indisponible. Vérifie ta connexion et réessaie. Tes données sont conservées.';
     } finally { button.disabled = false; }
   };
 })();

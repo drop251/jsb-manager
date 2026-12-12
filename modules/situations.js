@@ -291,7 +291,7 @@
     });
     return { fiches: fiches, refus: refus };
   }
-  // Lignes du classeur modèle : en-têtes attendus et deux exemples (à remplacer par vos références)
+  // Lignes du classeur modèle : en-têtes attendus et deux exemples (à remplacer par tes références)
   function modeleLignes() {
     return [
       { 'Référence': 'SIT-001', 'Nom de la situation': 'Relais gainage et locomotion', 'Type': 'Relais', 'Public': 'Benjamins', 'Organisation': 'Équipe',

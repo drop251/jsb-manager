@@ -1603,8 +1603,8 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     }
     var bouton = h('label', { className: props.discret ? 'lien-base' : 'btn pr-restaurer' }, h('input', { type: 'file', accept: '.json,application/json', onChange: choisir, 'aria-label': props.texte }), props.texte);
     return props.discret ? h('span', null, ' · ', bouton, msg ? ' — ' + msg : '') : h('div', { className: 'vide anim', style: { '--i': 4 } },
-      h('strong', null, 'Importez votre base d\'exercices'),
-      h('span', null, 'Pour qu\'elle ne soit pas publiée sur internet, la base d\'exercices n\'est pas incluse dans l\'app. Choisissez votre fichier exercices.json : il sera gardé sur cet appareil uniquement, et l\'app fonctionnera ensuite sans réseau.'),
+      h('strong', null, 'Importe ta base d\'exercices'),
+      h('span', null, 'Pour qu\'elle ne soit pas publiée sur internet, la base d\'exercices n\'est pas incluse dans l\'app. Choisis ton fichier exercices.json : il sera gardé sur cet appareil uniquement, et l\'app fonctionnera ensuite sans réseau.'),
       bouton, msg ? h('span', { role: 'status' }, msg) : null);
   }
   var ESPACES = [
@@ -1735,7 +1735,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
   function enregistrerClassementFiche(e, valeurs) {
     if (!e || e.id == null) return Promise.reject(new Error('Fiche introuvable.'));
     var type = valeurs.typeFiche || 'Exercice';
-    if (['Exercice','Technique'].indexOf(type) < 0) return Promise.reject(new Error('Choisissez Exercice ou Technique.'));
+    if (['Exercice','Technique'].indexOf(type) < 0) return Promise.reject(new Error('Choisis Exercice ou Technique.'));
     var champs = { typeFiche: type, famillePrincipale: String(valeurs.famillePrincipale || '').trim(), sousFamille: String(valeurs.sousFamille || '').trim(),
       tags: uniq(String(valeurs.tags || '').split(',').map(function (t) { return t.trim(); }).filter(Boolean)) };
     var candidate = Object.assign({}, e, champs);
@@ -1767,7 +1767,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     function enregistrer(ev) {
       ev.preventDefault(); if (attente) return;
       if (valeurs.typeFiche === 'Technique' && e.typeFiche !== 'Technique' && p.sel && p.sel.has(e.id)) {
-        setMsg('Retirez cette fiche de la préparation en cours avant de la transformer en référence technique.'); return;
+        setMsg('Retire cette fiche de la préparation en cours avant de la transformer en référence technique.'); return;
       }
       var profilEdition = CLE_AJOUTS;
       setAttente(true); setMsg('Enregistrement…');
@@ -1858,7 +1858,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
         h(BoutonIllusIA, { e: e, maj: function () { setRev(rev + 1); } }),
         h(BoutonVideo, { e: e, maj: function () { setRev(rev + 1); } }),
         h(BoutonExportFiche, { e: e }))),
-        e.typeFiche === 'Technique' ? h('p', { className: 'gn-aide' }, 'Cette fiche explique la technique. Pour préparer la séance, choisissez un exercice qui la met en pratique.') : null,
+        e.typeFiche === 'Technique' ? h('p', { className: 'gn-aide' }, 'Cette fiche explique la technique. Pour préparer la séance, choisis un exercice qui la met en pratique.') : null,
         p.sel && e.typeFiche !== 'Technique' ? h('div', { className: 'sheet-pied' }, h('button', { type: 'button', className: 'sheet-ajout', 'aria-pressed': p.sel.has(e.id), onClick: function () { p.sel.toggle(e.id); } },
           p.sel.has(e.id) ? '✓ Dans ma séance — retirer' : 'Ajouter à ma séance')) : null)), document.body);
   }
@@ -1907,20 +1907,20 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
       h('div', { className: 'accueil-section-titre' }, h('h2', null, 'Tableau de bord')),
       carteCours, alerte,
       direct ? h(SeanceDirecte, { seance: direct, fermer: function () { setDirect(null); } }) : null,
-      tuile('presences', 'presences', 'Licenciés', suivi.actifs == null ? '—' : suivi.actifs, 'Licenciés actifs', 'pres'),
-      tuile('presences', 'suivi', 'Attention', suivi.n == null ? '—' : suivi.n, 'Licenciés à surveiller', 'suivi', function () { try { sessionStorage.setItem('jsb-pr-vue', 'bilan'); } catch (e) {} p.aller('presences'); }),
-      tuile('judo', 'judo', 'Séances Judo', historiqueAccueil.filter(function (x) { return x.espace === 'Judo'; }).length, 'Séances enregistrées', 'seance', function () { p.aller('judo', true); }),
-      tuile('taiso', 'taiso', 'Séances Taïso', historiqueAccueil.filter(function (x) { return x.espace === 'Taïso'; }).length, 'Séances enregistrées', 'seance', function () { p.aller('taiso', true); }),
-      tuile(nj || !nt ? 'judo' : 'taiso', 'seance', 'Préparation en cours', nj + nt ? (nj + nt) + ' exercice' + (nj + nt > 1 ? 's' : '') : 'Vide',
-        nj + nt ? [nj ? nj + ' judo' : '', nt ? nt + ' taïso' : ''].filter(Boolean).join(' · ') : 'Générez ou composez une séance', 'seance', function () { p.aller(nj || !nt ? 'judo' : 'taiso', true); }),
+      tuile('presences', 'presences', 'Licenciés', suivi.actifs == null ? '—' : suivi.actifs, 'actifs cette saison', 'pres'),
+      tuile('presences', 'suivi', 'À surveiller', suivi.n == null ? '—' : suivi.n, '3 absences de suite ou plus', 'suivi', function () { try { sessionStorage.setItem('jsb-pr-vue', 'bilan'); } catch (e) {} p.aller('presences'); }),
+      tuile('judo', 'judo', 'Judo', historiqueAccueil.filter(function (x) { return x.espace === 'Judo'; }).length, 'séances enregistrées', 'seance', function () { p.aller('judo', true); }),
+      tuile('taiso', 'taiso', 'Taïso', historiqueAccueil.filter(function (x) { return x.espace === 'Taïso'; }).length, 'séances enregistrées', 'seance', function () { p.aller('taiso', true); }),
+      tuile(nj || !nt ? 'judo' : 'taiso', 'seance', 'En préparation', nj + nt ? (nj + nt) + ' exercice' + (nj + nt > 1 ? 's' : '') : 'Rien',
+        nj + nt ? [nj ? nj + ' judo' : '', nt ? nt + ' taïso' : ''].filter(Boolean).join(' · ') : 'Génère ou compose une séance', 'seance', function () { p.aller(nj || !nt ? 'judo' : 'taiso', true); }),
       tuile('presences', 'presences', 'Dernier appel', appel ? appel.n + ' présent' + (appel.n > 1 ? 's' : '') : appel === false ? 'Aucun' : '…',
-        appel ? dateFr(appel.date) + ' · ' + appel.groupe : 'Faites l\'appel depuis Présences', 'pres'),
+        appel ? dateFr(appel.date) + ' · ' + appel.groupe : 'Fais l\'appel depuis Présences', 'pres'),
       h('div', { className: 'accueil-activite' }, h('div', { className: 'accueil-activite-tete' }, h('h2', null, 'Activité récente')),
         historiqueAccueil.length ? historiqueAccueil.slice(0, 3).map(function (x, i) {
           return h('button', { key: x.id || i, type: 'button', className: 'accueil-activite-ligne', onClick: function () { p.aller(x.espace === 'Taïso' ? 'taiso' : 'judo', true); } },
             h(Icone, { nom: x.espace === 'Judo' ? 'judo' : x.espace === 'Taïso' ? 'taiso' : 'seance', taille: 20 }),
             h('span', null, h('b', null, x.titre || 'Séance enregistrée'), h('small', null, x.espace || 'Séance')), h('time', { dateTime: x.date }, dateFr(x.date)));
-        }) : h('p', null, 'Aucune séance enregistrée pour le moment.')));
+        }) : h('p', null, 'Pas encore de séance enregistrée.')));
   }
 
   // ===== Accessibilité et retours (15/10/2026)
@@ -2005,16 +2005,16 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
         h('div', { className: 'rg-tailles rg-themes' }, [['light', 'Clair'], ['dark', 'Sombre'], ['system', 'Système']].map(function (t) {
           return h('label', { key: t[0], className: 'rg-taille' }, h('input', { type: 'radio', name: 'rg-theme', 'aria-label': t[1], checked: a.theme === t[0], onChange: function () { maj({ theme: t[0] }); annoncer('Thème : ' + t[1]); } }), t[1]);
         })),
-        h('p', { className: 'rg-note' }, 'Système suit automatiquement le thème de votre appareil.')),
+        h('p', { className: 'rg-note' }, 'Système suit automatiquement le thème de ton appareil.')),
       h('fieldset', null, h('legend', null, 'Taille du texte'),
         h('div', { className: 'rg-tailles' }, TAILLES_TEXTE.map(function (t) {
           return h('label', { key: t[0], className: 'rg-taille' },
             h('input', { type: 'radio', name: 'rg-texte', checked: a.texte === t[0], onChange: function () { maj({ texte: t[0] }); annoncer('Taille du texte : ' + t[1]); } }), t[1]);
         })),
         h('p', { className: 'rg-apercu' }, 'Aperçu : Ō-soto-gari — grand fauchage extérieur. Le texte de toute l\'application suit ce réglage.'),
-        h('p', { className: 'rg-note' }, '« Système » suit le réglage de taille du texte de votre téléphone.')),
+        h('p', { className: 'rg-note' }, '« Système » suit le réglage de taille du texte de ton téléphone.')),
       h('fieldset', null, h('legend', null, 'Confort'),
-        interrupteur('vibrations', 'Vibrations', 'Un retour discret quand vous notez une présence ou ajoutez un exercice.'),
+        interrupteur('vibrations', 'Vibrations', 'Un retour discret quand tu notes une présence ou ajoutes un exercice.'),
         interrupteur('contraste', 'Contraste renforcé', 'Textes secondaires et contours plus foncés.'),
         interrupteur('animations', 'Réduire les animations', 'Supprime les glissements et les effets de chargement.')),
       h('fieldset', null, h('legend', null, 'Version et mises à jour'),
@@ -2298,9 +2298,9 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
       if (k >= plan.length) { aller(i + 1, auto); return; }
       var b = plan[k]; setBi(k); setReste(b.sec); dernierBip.current = -1;
       setFinA(b.sec && (auto || b.type !== 'effort') ? Date.now() + b.sec * 1000 : null);
-      try { annoncer(b.type === 'recup' ? 'Récupération' : b.type === 'cote' ? 'Changez de côté' : 'Série ' + b.serie + (b.reps ? ' : ' + b.reps : '')); } catch (err) {}
+      try { annoncer(b.type === 'recup' ? 'Récupération' : b.type === 'cote' ? 'Change de côté' : 'Série ' + b.serie + (b.reps ? ' : ' + b.reps : '')); } catch (err) {}
       var ensuite = k + 1 >= plan.length && exos[i + 1] ? exos[i + 1].nom : '';
-      parler(b.type === 'recup' ? 'Récupération' + (ensuite ? '. Ensuite : ' + ensuite : '') : b.type === 'cote' ? (b.role ? 'Changez de rôle' : 'Changez de côté') : 'Série ' + b.serie + (b.reps ? ', ' + b.reps : ''));
+      parler(b.type === 'recup' ? 'Récupération' + (ensuite ? '. Ensuite : ' + ensuite : '') : b.type === 'cote' ? (b.role ? 'Change de rôle' : 'Change de côté') : 'Série ' + b.serie + (b.reps ? ', ' + b.reps : ''));
     }
     function basculer() {
       if (!total) { if (bloc.type === 'effort' && (plan.length > 1 || bloc.reps)) { bip(880, 60, 0.05); try { vibrer('succes'); } catch (err) {} blocSuivant(true); } return; }
@@ -2322,7 +2322,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     var frac = total ? reste / total : 0;
     var suivant = exos[i + 1], dSuiv = suivant ? dureePlan(planDe(i + 1)) : 0;
     var repos = bloc.type !== 'effort';
-    var etiq = bloc.type === 'recup' ? 'Récupération' : bloc.type === 'cote' ? (bloc.role ? 'Changez de rôle' : 'Changez de côté') : total ? 'Temps' : bloc.reps ? 'Répétitions' : 'Temps';
+    var etiq = bloc.type === 'recup' ? 'Récupération' : bloc.type === 'cote' ? (bloc.role ? 'Change de rôle' : 'Change de côté') : total ? 'Temps' : bloc.reps ? 'Répétitions' : 'Temps';
     var principal = null;
     if (total) principal = h('button', { type: 'button', className: 'sd-btn principal', onClick: basculer }, finA ? 'Pause' : reste === total ? (repos ? 'Reprendre' : 'Démarrer') : 'Reprendre');
     else if (bloc.reps || plan.length > 1) principal = h('button', { type: 'button', className: 'sd-btn principal', onClick: basculer }, bi + 1 >= plan.length ? '✓ Fait' : '✓ Série faite');
@@ -2361,7 +2361,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
         h('span', null, p.seance.titre || p.seance.espace),
         h('button', { type: 'button', className: 'sd-voix', disabled: chargeHors, onClick: function () {
           setChargeHors(true); preparerHorsLigne(exos, p.base || BASE, setMsgHors).then(setMsgHors, function () {
-            setMsgHors('Hors ligne non confirmé. Ouvrez l’app avec internet, vérifiez vos médias puis réessayez.');
+            setMsgHors('Hors ligne non confirmé. Ouvre l’app avec internet, vérifie tes médias puis réessaie.');
           }).then(function () { setChargeHors(false); });
         } }, chargeHors ? 'Téléchargement…' : 'Préparer hors ligne'),
         window.speechSynthesis ? h('button', { type: 'button', className: 'sd-voix', 'aria-pressed': voix, onClick: function () { var v = !voix; setVoix(v); ecrireJSON('jsb-voix', v); if (v) { try { var u = new SpeechSynthesisUtterance('Annonces vocales activées'); u.lang = 'fr-FR'; speechSynthesis.speak(u); } catch (err) {} } } }, voix ? '🔊 Voix' : '🔇 Voix') : null,
@@ -2390,7 +2390,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
       return mots.every(function (mot) { return texte.indexOf(mot) >= 0; });
     });
     function confirmerSuppression(id) {
-      if (!supprimerHisto(id)) { setMessageSuppression('Séance conservée. Réessayez la suppression.'); return; }
+      if (!supprimerHisto(id)) { setMessageSuppression('Séance conservée. Réessaie la suppression.'); return; }
       setASupprimer(null); setMessageSuppression('');
     }
     var sel = lireSel(), nJ = (sel.judo || []).length, nT = (sel.taiso || []).length;
@@ -2421,8 +2421,8 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
           h('div', { className: 'ms-actions' },
             pr ? h('button', { type: 'button', className: 'cs-btn mini plein', onClick: function () { setDirect(pr); } }, 'Lancer') : null,
             h('button', { type: 'button', className: 'cs-btn mini' + (pr ? '' : ' plein'), onClick: function () { ouvrir(esp, pr ? { type: 'reprendre', id: pr.id, cle: c.cle } : { type: 'preparer', cle: c.cle }); } }, pr ? 'Modifier' : 'Préparer')));
-      })) : h('div', { className: 'cs-vide' }, h('strong', null, 'Aucun cours dans votre planning'),
-        h('span', null, 'Ajoutez vos créneaux dans Présences pour afficher vos cours ici.'),
+      })) : h('div', { className: 'cs-vide' }, h('strong', null, 'Aucun cours dans ton planning'),
+        h('span', null, 'Ajoute tes créneaux dans Présences pour afficher tes cours ici.'),
         h('button', { type: 'button', className: 'cs-btn plein', onClick: function () { try { sessionStorage.setItem('jsb-pr-vue', 'planning'); } catch (e) {} p.aller('presences'); } }, 'Renseigner mon planning')),
       p.espace ? null : h('h2', { className: 'ms-h' }, 'Ma séance en cours'),
       p.espace ? null : h('div', { className: 'ms-tuiles' }, [['judo', 'Judo', nJ], ['taiso', 'Taïso', nT]].map(function (x) {
@@ -2441,7 +2441,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
         recherche || discipline ? h('button', { type: 'button', className: 'cs-btn mini', onClick: function () { setRecherche(''); changerFiltre(setDiscipline, ''); } }, 'Effacer les filtres') : null) : null,
       histo.length ? h('p', { className: 'ms-vide', role: 'status' }, histoFiltree.length ? histoFiltree.length + (histoFiltree.length > 1 ? ' séances trouvées' : ' séance trouvée') : 'Aucune séance trouvée.') : null,
       histoFiltree.length ? h('ul', { className: 'ms-liste' }, histoFiltree.slice(0, nbHistorique).map(ligneSeance))
-        : !histo.length ? h('p', { className: 'ms-vide' }, 'Créez une séance dans « Ma séance » ou générez sa fiche PDF pour la retrouver ici.') : null,
+        : !histo.length ? h('p', { className: 'ms-vide' }, 'Crée une séance dans « Ma séance » ou génère sa fiche PDF pour la retrouver ici.') : null,
       histoFiltree.length > nbHistorique ? h('button', { type: 'button', className: 'cs-btn', onClick: function () { setNbHistorique(nbHistorique + 30); } }, 'Voir les séances précédentes (' + (histoFiltree.length - nbHistorique) + ')') : null,
       h('details', { className: 'ms-fiche' }, h('summary', null, 'Fiche vierge et trame JSB en 5 phases'), h(SeanceType, { espace: p.espace })),
       direct ? h(SeanceDirecte, { seance: direct, fermer: function () { setDirect(null); } }) : null);
@@ -2462,13 +2462,13 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     telechargements.then(function (dl) {
       if (dl) {
         return dl.save({ filename: nom, data: blob }).then(function () { setMsg('Fiche enregistrée.'); }, function (err) {
-          setMsg(err && err.code === 'declined' ? 'Téléchargement annulé.' : err && err.code === 'rate_limited' ? 'Une demande est déjà ouverte : répondez-y, puis réessayez.' : "Le téléchargement n'est pas disponible dans cette vue. Utilisez le fichier JSB-Manager ouvert sur votre ordinateur.");
+          setMsg(err && err.code === 'declined' ? 'Téléchargement annulé.' : err && err.code === 'rate_limited' ? 'Une demande est déjà ouverte : réponds-y, puis réessaie.' : "Le téléchargement n'est pas disponible dans cette vue. Utilise le fichier JSB-Manager ouvert sur ton ordinateur.");
         });
       }
       var url = URL.createObjectURL(blob), a = document.createElement('a');
       a.href = url; a.download = nom; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
-      setMsg('Téléchargement lancé : regardez dans votre dossier Téléchargements.');
+      setMsg('Téléchargement lancé : regarde dans ton dossier Téléchargements.');
     });
   }
   function SeanceType(p) {
@@ -2478,7 +2478,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     function telecharger() {
       var discipline = taiso ? 'Taïso' : 'Judo';
       var blob = construirePdf({}, phasesDe(discipline).map(function () { return []; }), {}, discipline, true);
-      if (!blob) { setMsg("L'outil de création de PDF n'a pas pu se charger. Vérifiez votre connexion."); return; }
+      if (!blob) { setMsg("L'outil de création de PDF n'a pas pu se charger. Vérifie ta connexion."); return; }
       enregistrerPdf('fiche-seance-vierge-JSB-' + onglet + '.pdf', blob, setMsg);
     }
     function liste(titre, items) { return h('div', { className: 'st-bloc' }, h('h3', null, titre), h('ul', null, items.map(function (x) { return h('li', { key: x }, x); }))); }
@@ -2588,14 +2588,14 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     return telechargements.then(function (dl) {
       if (dl) {
         return dl.save({ filename: nom, data: blob }).then(function () { setMsg('Fichier enregistré.'); return { statut: 'enregistre' }; }, function (err) {
-          setMsg(err && err.code === 'declined' ? 'Téléchargement annulé.' : err && err.code === 'rate_limited' ? 'Une demande est déjà ouverte : répondez-y, puis réessayez.' : "Le téléchargement n'est pas disponible dans cette vue. Réessayez depuis votre navigateur.");
+          setMsg(err && err.code === 'declined' ? 'Téléchargement annulé.' : err && err.code === 'rate_limited' ? 'Une demande est déjà ouverte : réponds-y, puis réessaie.' : "Le téléchargement n'est pas disponible dans cette vue. Réessaie depuis ton navigateur.");
           return { statut: 'annule' };
         });
       }
       var url = URL.createObjectURL(blob), a = document.createElement('a');
       a.href = url; a.download = nom; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
-      setMsg('Téléchargement lancé : vérifiez le fichier dans Téléchargements avant de confirmer.');
+      setMsg('Téléchargement lancé : vérifie le fichier dans Téléchargements avant de confirmer.');
       return { statut: 'lance' };
     });
   }
@@ -2671,7 +2671,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     var s7 = React.useState(null), suppressionHisto = s7[0], setSuppressionHisto = s7[1];
     var s8 = React.useState(''), erreurSuppressionHisto = s8[0], setErreurSuppressionHisto = s8[1];
     function confirmerSuppressionHisto(id) {
-      if (!supprimerHisto(id)) { setErreurSuppressionHisto('Séance conservée. Réessayez la suppression.'); return; }
+      if (!supprimerHisto(id)) { setErreurSuppressionHisto('Séance conservée. Réessaie la suppression.'); return; }
       setSuppressionHisto(null); setErreurSuppressionHisto('');
     }
     React.useEffect(function () {
@@ -2691,7 +2691,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     var idsIntrouvables = sel.ids.filter(function (id) { return !p.donnees.some(function (e) { return e.id === id; }); });
     function verifierSelection() {
       if (!idsIntrouvables.length) return true;
-      setMsg('La préparation contient des exercices introuvables. Réimportez les fiches manquantes ou retirez-les explicitement avant de continuer.'); return false;
+      setMsg('La préparation contient des exercices introuvables. Réimporte les fiches manquantes ou retire-les explicitement avant de continuer.'); return false;
     }
     function retirerIntrouvables() {
       if (!sel.set(sel.ids.filter(function (id) { return idsIntrouvables.indexOf(id) < 0; }))) { setMsg('Retrait impossible : stockage indisponible. La préparation est conservée.'); return; }
@@ -2706,7 +2706,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     function preparerCours(cle) {
       if (infos._cours === cle) return true;
       if (!autoriserRemplacement()) { setMsg('La préparation en cours est conservée.'); return false; }
-      if (!enregistrerPreparation(cleBrouillon, sel, [], {}, { _cours: cle })) { setMsg('Nouvelle préparation impossible : stockage indisponible. Vérifiez votre brouillon.'); return false; }
+      if (!enregistrerPreparation(cleBrouillon, sel, [], {}, { _cours: cle })) { setMsg('Nouvelle préparation impossible : stockage indisponible. Vérifie ton brouillon.'); return false; }
       setSignatureSauvee(''); setInfos({ _cours: cle }); setPlan({}); setMsg(''); return true;
     }
     function phaseDe(e) { var x = plan[e.id]; return x && x.phase != null ? x.phase : phaseDefaut(e); }
@@ -2716,8 +2716,8 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     function majPlan(id, k, v) { setMsg(''); var np = Object.assign({}, plan); np[id] = Object.assign({}, np[id]); np[id][k] = v; setPlan(np); }
     function majInfo(k, v) { setMsg(''); var ni = Object.assign({}, infos); ni[k] = v; setInfos(ni); }
     function abandonner() {
-      if (!window.confirm('Annuler la préparation ' + p.espace + ' ? Les exercices, durées et informations non enregistrées seront effacés. Vos séances enregistrées seront conservées.')) return false;
-      if (!enregistrerPreparation(cleBrouillon, sel, [], {}, {})) { setMsg('Annulation impossible : stockage indisponible. Réessayez.'); return false; }
+      if (!window.confirm('Annuler la préparation ' + p.espace + ' ? Les exercices, durées et informations non enregistrées seront effacés. Tes séances enregistrées seront conservées.')) return false;
+      if (!enregistrerPreparation(cleBrouillon, sel, [], {}, {})) { setMsg('Annulation impossible : stockage indisponible. Réessaie.'); return false; }
       setSignatureSauvee(''); setPlan({}); setInfos({}); setMsg(''); setDirect(null); setOuvert(false);
       if (p.effacerGeneration) p.effacerGeneration();
       return true;
@@ -2751,13 +2751,13 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     }
     function enregistrerSeance(silencieux) {
       if (!verifierSelection()) return false;
-      if (!items.length) { setMsg('Ajoutez au moins un exercice avant d’enregistrer.'); return false; }
-      if (infos._cours && !coursChoisi) { setMsg('Le créneau choisi n’est plus disponible. Choisissez un cours dans « Pour quel cours ? » ou sélectionnez aujourd’hui sans créneau avant d’enregistrer.'); return false; }
+      if (!items.length) { setMsg('Ajoute au moins un exercice avant d’enregistrer.'); return false; }
+      if (infos._cours && !coursChoisi) { setMsg('Le créneau choisi n’est plus disponible. Choisis un cours dans « Pour quel cours ? » ou sélectionne aujourd’hui sans créneau avant d’enregistrer.'); return false; }
       var date = coursChoisi ? coursChoisi.date : dateIsoLocale(new Date()), cours = coursChoisi ? coursChoisi.cours : [val('groupe')].filter(Boolean);
       var exos = exercicesPrepares();
       var sauvegardeOK = ajouterHisto({ id: 's-' + date + '-' + sa(p.espace) + '-' + sa(cours.join('-')) + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8), date: date, heure: coursChoisi ? coursChoisi.heure : '', cours: cours, espace: p.espace,
         titre: val('thematique') || p.espace, exos: exos, infos: infosEffectives(), enregistreLe: Date.now(), trame: 3 });
-      if (!sauvegardeOK) { setMsg('Enregistrement impossible : libérez de l’espace sur cet appareil et réessayez.'); return false; }
+      if (!sauvegardeOK) { setMsg('Enregistrement impossible : libère de l’espace sur cet appareil et réessaie.'); return false; }
       setSignatureSauvee(signaturePreparation());
       if (!silencieux) setMsg('Séance enregistrée' + (coursChoisi ? ' pour ' + coursChoisi.texte : ' pour aujourd\'hui') + '. Elle apparaîtra dans l\'appel de ce cours.');
       return true;
@@ -2769,15 +2769,15 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
       var ids = [], np = {}; s.exos.map(function (x) { return dur ? plusDurExo(x) : x; }).forEach(function (x) { if (ids.indexOf(x.id) < 0) { ids.push(x.id); np[x.id] = { phase: ancienne ? null : x.phase, duree: x.duree, bloc: x.bloc, dosage: x.dosage, travail: x.travail, tours: x.tours }; } });
       if (!autoriserRemplacement()) { setMsg('La préparation en cours est conservée.'); return false; }
       var ni = Object.assign({}, s.infos || {}, { _cours: cleCours || '' });
-      if (!enregistrerPreparation(cleBrouillon, sel, ids, np, ni)) { setMsg('Reprise impossible : stockage indisponible. Vérifiez votre brouillon.'); return false; }
-      setSignatureSauvee(''); setPlan(np); setInfos(ni); setMsg('Séance du ' + dateFr(s.date) + ' reprise' + (dur ? ' un cran plus dure (effort un peu plus long ou plus de répétitions, même durée)' : '') + ' : ajustez-la puis enregistrez-la pour un nouveau cours.');
+      if (!enregistrerPreparation(cleBrouillon, sel, ids, np, ni)) { setMsg('Reprise impossible : stockage indisponible. Vérifie ton brouillon.'); return false; }
+      setSignatureSauvee(''); setPlan(np); setInfos(ni); setMsg('Séance du ' + dateFr(s.date) + ' reprise' + (dur ? ' un cran plus dure (effort un peu plus long ou plus de répétitions, même durée)' : '') + ' : ajuste-la puis enregistre-la pour un nouveau cours.');
       return true;
     }
     function telecharger(mode) {
       if (!verifierSelection()) return;
       var durees = {}; items.forEach(function (e) { durees[e.id] = dureeDe(e); });
       var blob = construirePdf(Object.assign({}, infos, { groupe: val('groupe'), thematique: val('thematique'), public: val('public'), objectif: val('objectif'), intensite: val('intensite'), format: val('format'), duree: val('duree') || (total ? total + ' min' : ''), materiel: infos.materiel || materielSeance(items) }), parPhase, durees, p.espace, false, plan, mode);
-      if (!blob) { setMsg("L'outil de création de PDF n'a pas pu se charger. Vérifiez votre connexion, ou utilisez le fichier JSB-Manager ouvert sur votre ordinateur."); return; }
+      if (!blob) { setMsg("L'outil de création de PDF n'a pas pu se charger. Vérifie ta connexion, ou utilise le fichier JSB-Manager ouvert sur ton ordinateur."); return; }
       if (!enregistrerSeance(true)) return;
       enregistrerFichier('fiche-seance-' + p.espace.toLowerCase().normalize('NFD').replace(/[^a-z]/g, '') + '-' + new Date().getFullYear() + '-' + ('0' + (new Date().getMonth() + 1)).slice(-2) + '-' + ('0' + new Date().getDate()).slice(-2) + '-' + mode + '.pdf', blob, setMsg);
     }
@@ -2808,7 +2808,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
         h('select', { id: 'cs-' + k, value: libre ? '__autre' : (brut || ''), onChange: function (ev) {
           setMsg(''); var ni = Object.assign({}, infos), v = ev.target.value; ni['_' + k] = v === '__autre'; ni[k] = v === '__autre' ? '' : v; setInfos(ni); } },
           [h('option', { key: '', value: '' }, 'À choisir')].concat(valeurs.map(function (o) { return h('option', { key: o, value: o }, o); }), [h('option', { key: '__autre', value: '__autre' }, 'Autre (saisie libre)')])),
-        libre ? h('input', { id: 'cs-' + k + '-libre', 'aria-label': label + ' (saisie libre)', placeholder: 'Votre texte', value: infos[k] || '', onChange: function (ev) { majInfo(k, ev.target.value); } }) : null);
+        libre ? h('input', { id: 'cs-' + k + '-libre', 'aria-label': label + ' (saisie libre)', placeholder: 'Ton texte', value: infos[k] || '', onChange: function (ev) { majInfo(k, ev.target.value); } }) : null);
     }
     function champ(k, label, large, ph, defaut) {
       return h('div', { className: 'cs-champ' + (large ? ' large' : '') }, h('label', { htmlFor: 'cs-' + k }, label),
@@ -2834,20 +2834,20 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
                 h('button', { type: 'button', className: 'cs-btn', disabled: !items.length, onClick: function () { telecharger('detaille'); } }, 'PDF détaillé'),
                 (n || Object.keys(infos).length || Object.keys(plan).length) ? h('button', { type: 'button', className: 'cs-btn cs-annuler-prepa', onClick: abandonner }, 'Annuler la préparation') : null))),
           idsIntrouvables.length ? h('div', { className: 'cs-msg', role: 'alert' },
-            h('p', null, idsIntrouvables.length + (idsIntrouvables.length > 1 ? ' exercices sélectionnés sont introuvables' : ' exercice sélectionné est introuvable') + ' dans le catalogue actuel. Réimportez les fiches manquantes ou retirez-les de cette préparation.'),
+            h('p', null, idsIntrouvables.length + (idsIntrouvables.length > 1 ? ' exercices sélectionnés sont introuvables' : ' exercice sélectionné est introuvable') + ' dans le catalogue actuel. Réimporte les fiches manquantes ou retire-les de cette préparation.'),
             h('button', { type: 'button', className: 'cs-btn', onClick: retirerIntrouvables }, 'Retirer les exercices introuvables')) : null,
-          h('p', { className: 'cs-etat', role: 'status' }, !items.length ? 'Commencez par ajouter des exercices.' : estEnregistree ? 'Cette version est enregistrée dans Mes séances.' : 'Brouillon : pensez à enregistrer cette version dans Mes séances.'),
+          h('p', { className: 'cs-etat', role: 'status' }, !items.length ? 'Commence par ajouter des exercices.' : estEnregistree ? 'Cette version est enregistrée dans Mes séances.' : 'Brouillon : pense à enregistrer cette version dans Mes séances.'),
           h('div', { className: 'cs-actions cs-principales', 'aria-label': 'Enregistrer ou lancer la séance' },
             h('button', { type: 'button', className: 'cs-btn plein cs-enregistrer', disabled: !items.length, onClick: function () { enregistrerSeance(false); } }, 'Enregistrer la séance'),
             h('button', { type: 'button', className: 'cs-btn cs-lancer', disabled: !items.length, onClick: lancerPreparation }, '▶ Lancer la séance')),
           direct ? h(SeanceDirecte, { seance: direct, base: p.donnees, fermer: function () { setDirect(null); } }) : null,
           h('div', { className: 'cs-msg', role: 'status' }, messageAffiche),
-          !n ? h('div', { className: 'cs-vide' }, h('strong', null, 'Aucun exercice sélectionné'), h('span', null, 'Revenez aux exercices et touchez « Ajouter » sur ceux que vous voulez mettre dans la séance.')) : null,
+          !n ? h('div', { className: 'cs-vide' }, h('strong', null, 'Aucun exercice sélectionné'), h('span', null, 'Reviens aux exercices et touche « Ajouter » sur ceux que tu veux mettre dans la séance.')) : null,
           h('section', { className: 'cs-cours' },
             h('label', { htmlFor: 'cs-cours', className: 'cs-cours-titre' }, 'Pour quel cours ?'),
             h('select', { id: 'cs-cours', value: infos._cours || '', onChange: function (ev) { majInfo('_cours', ev.target.value); } },
-              [h('option', { key: '', value: '' }, creneaux.length ? 'Aujourd\'hui, sans créneau' : 'Aujourd\'hui')].concat(infos._cours && !coursChoisi ? [h('option', { key: infos._cours, value: infos._cours, disabled: true }, 'Ancien créneau indisponible — choisissez un cours')] : []).concat(creneaux.map(function (c) { return h('option', { key: c.cle, value: c.cle }, c.texte); }))),
-            !n && coursChoisi ? h('p', { className: 'cs-cours-aide' }, 'Ajoutez des exercices (ou générez la séance), puis enregistrez-la pour ce cours.') : null),
+              [h('option', { key: '', value: '' }, creneaux.length ? 'Aujourd\'hui, sans créneau' : 'Aujourd\'hui')].concat(infos._cours && !coursChoisi ? [h('option', { key: infos._cours, value: infos._cours, disabled: true }, 'Ancien créneau indisponible — choisis un cours')] : []).concat(creneaux.map(function (c) { return h('option', { key: c.cle, value: c.cle }, c.texte); }))),
+            !n && coursChoisi ? h('p', { className: 'cs-cours-aide' }, 'Ajoute des exercices (ou génère la séance), puis enregistre-la pour ce cours.') : null),
           items.length ? h('section', { className: 'cs-infos cs-essentiels', 'aria-label': 'Public et objectif' },
             h('h3', null, '1 · Public et objectif'),
             h('div', { className: 'cs-champs' }, menu('groupe', 'Groupe'), menu('thematique', 'Thématique'), menu('duree', 'Durée totale'), menu('objectif', 'Objectif principal', 1))) : null,
@@ -3083,7 +3083,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
       var f = new File([blob], nom, { type: 'application/json' });
       if (navigator.share && navigator.canShare && navigator.canShare({ files: [f] }) && /Android|iPhone|iPad|iPod/.test(navigator.userAgent)) {
         return navigator.share({ files: [f], title: 'Sauvegarde JSB Manager' }).then(function () {
-          setMsg('Partage terminé. Vérifiez que votre fichier est conservé dans Fichiers ou votre Drive.'); return { statut: 'partage' };
+          setMsg('Partage terminé. Vérifie que ton fichier est conservé dans Fichiers ou ton Drive.'); return { statut: 'partage' };
         }, function (e) {
           if (e && e.name === 'AbortError') { setMsg('Partage annulé : aucune sauvegarde confirmée.'); return { statut: 'annule' }; }
           return enregistrerFichier(nom, blob, setMsg);
@@ -3227,7 +3227,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
   // mois (« 2026-10 ») facultatif : n'exporte que les appels de ce mois-là
   function exporterExcel(donnees0, setMsg, mois) {
     var donnees = mois ? Object.assign({}, donnees0, { seances: donnees0.seances.filter(function (s) { return s.date.slice(0, 7) === mois; }) }) : donnees0;
-    if (!window.XLSX) { setMsg("L'outil Excel n'a pas pu se charger. Vérifiez votre connexion, ou utilisez le fichier JSB-Manager ouvert sur votre ordinateur."); return; }
+    if (!window.XLSX) { setMsg("L'outil Excel n'a pas pu se charger. Vérifie ta connexion, ou utilise le fichier JSB-Manager ouvert sur ton ordinateur."); return; }
     var lib = { P: 'Présent', A: 'Absent' }, parId = {};
     donnees.judokas.forEach(function (j) { parId[j.id] = j; });
     var tous = donnees.judokas.slice().sort(function (a, b) { return triCat(coursDe(a), coursDe(b)) || rangCat(catDe(a)) - rangCat(catDe(b)) || triJudokas(a, b); });
@@ -3385,7 +3385,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
       h('span', { className: 'pr-etiq', id: 'cr-cours' }, 'Groupes de ce créneau'),
       p.groupes.length ? h('div', { className: 'pr-puces', role: 'group', 'aria-labelledby': 'cr-cours' }, p.groupes.map(function (g) {
         return h('button', { key: g, type: 'button', className: 'pr-puce', 'aria-pressed': c.cours.indexOf(g) >= 0, onClick: function () { bascule(g); } }, g);
-      })) : h('p', { className: 'pr-mini' }, 'Importez d\'abord la liste des licenciés : les groupes viennent de leurs âges.'),
+      })) : h('p', { className: 'pr-mini' }, 'Importe d\'abord la liste des licenciés : les groupes viennent de leurs âges.'),
       c.fin && minutes(c.fin) <= minutes(c.debut) ? h('p', { className: 'pr-mini', role: 'alert' }, 'L\'heure de fin doit être après l\'heure de début.') : null,
       h('div', { className: 'gestion-actions' },
         h('button', { type: 'button', className: 'cs-btn plein', disabled: !ok, onClick: function () { var x = Object.assign({}, c); delete x.nouveau; p.onEnregistrer(x); } }, 'Enregistrer le créneau'),
@@ -3415,8 +3415,8 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     return h('div', { className: 'pr-maj pr-svg', role: 'region', 'aria-label': 'Sauvegarde' },
       h('strong', { tabIndex: -1, ref: function (n) { if (n && !n.dataset.vu) { n.dataset.vu = 1; n.focus(); } } }, 'Sauvegarde complète de mon espace'),
       h('p', { className: 'pr-mini' }, depuis == null ? 'Aucune sauvegarde pour l\'instant : licenciés et appels ne sont que sur cet appareil.' : 'Dernière sauvegarde ' + (depuis === 0 ? 'aujourd\'hui' : 'il y a ' + depuis + ' jour' + (depuis > 1 ? 's' : '')) + '.'),
-      choix ? h('form', { className: 'pr-svg-mdp', onSubmit: function (ev) { ev.preventDefault(); if (!erreur && m1 && m1 === m2) { ecrireMdp(m1); setMdp(m1); setChoix(false); setM1(''); setM2(''); p.setMsg('Mot de passe disponible pour cette ouverture uniquement. Conservez-le dans votre gestionnaire de mots de passe.'); } } },
-          h('p', { className: 'pr-mini' }, 'À saisir à chaque nouvelle ouverture. Gardez-le : il ne peut pas être récupéré.'),
+      choix ? h('form', { className: 'pr-svg-mdp', onSubmit: function (ev) { ev.preventDefault(); if (!erreur && m1 && m1 === m2) { ecrireMdp(m1); setMdp(m1); setChoix(false); setM1(''); setM2(''); p.setMsg('Mot de passe disponible pour cette ouverture uniquement. Garde-le dans ton gestionnaire de mots de passe.'); } } },
+          h('p', { className: 'pr-mini' }, 'À saisir à chaque nouvelle ouverture. Garde-le : il ne peut pas être récupéré.'),
           h('input', { type: 'text', autoComplete: 'username', value: 'Sauvegarde JSB Manager', readOnly: true, hidden: true }),
           h('div', { className: 'cs-champ' }, h('label', { htmlFor: 'pr-mdp1' }, 'Mot de passe (8 caractères minimum)'), h('input', { id: 'pr-mdp1', type: 'password', autoComplete: 'new-password', value: m1, onChange: function (ev) { setM1(ev.target.value); } })),
           h('div', { className: 'cs-champ' }, h('label', { htmlFor: 'pr-mdp2' }, 'Confirmer le mot de passe'), h('input', { id: 'pr-mdp2', type: 'password', autoComplete: 'new-password', value: m2, 'aria-invalid': !!erreur || undefined, 'aria-describedby': erreur ? 'pr-mdp-msg' : undefined, onChange: function (ev) { setM2(ev.target.value); } })),
@@ -3424,10 +3424,10 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
           h('div', { className: 'gestion-actions' }, h('button', { type: 'submit', className: 'cs-btn plein', disabled: !!erreur || !m1 || m1 !== m2 }, 'Utiliser ce mot de passe'),
             mdp ? h('button', { type: 'button', className: 'cs-btn', onClick: function () { setChoix(false); } }, 'Annuler') : null))
         : h('div', { className: 'gestion-actions' },
-          h('button', { type: 'button', className: 'cs-btn plein pr-svg-go', disabled: occupe, onClick: function () { setOccupe(true); p.onSauvegarder(mdp).then(function () { setOccupe(false); }, function () { setOccupe(false); p.setMsg('Sauvegarde impossible. Réessayez.'); }); } }, occupe ? 'Chiffrement…' : 'Sauvegarder maintenant'),
+          h('button', { type: 'button', className: 'cs-btn plein pr-svg-go', disabled: occupe, onClick: function () { setOccupe(true); p.onSauvegarder(mdp).then(function () { setOccupe(false); }, function () { setOccupe(false); p.setMsg('Sauvegarde impossible. Réessaie.'); }); } }, occupe ? 'Chiffrement…' : 'Sauvegarder maintenant'),
           h('button', { type: 'button', className: 'cs-btn', onClick: function () { setChoix(true); } }, 'Changer le mot de passe')),
       h('p', { className: 'pr-mini' }, 'Contenu : données de l’app et médias personnels de cet appareil. Le catalogue en ligne se télécharge séparément. Le fichier peut être volumineux.'),
-      choix ? null : h('details', { className: 'pr-aide' }, h('summary', null, 'Enregistrer ou restaurer sur téléphone'), h('p', null, 'Enregistrez le fichier dans Fichiers ou Google Drive pour le garder. Sur un autre appareil, ouvrez-le avec « Restaurer une sauvegarde ».')),
+      choix ? null : h('details', { className: 'pr-aide' }, h('summary', null, 'Enregistrer ou restaurer sur téléphone'), h('p', null, 'Enregistre le fichier dans Fichiers ou Google Drive pour le garder. Sur un autre appareil, ouvre-le avec « Restaurer une sauvegarde ».')),
       h('details', { className: 'pr-versions' }, h('summary', null, 'Versions automatiques' + (versions ? ' (' + versions.length + ')' : '')),
         h('p', { className: 'pr-mini' }, '7 versions locales sont conservées avant les modifications, imports et effacements.'),
         versions && versions.length ? h('ul', { className: 'pr-liste' }, versions.map(function (v, i) {
@@ -3485,15 +3485,15 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
       Stockage.ecrire(CLE_PRES, d).then(function (ok) {
         if (sequenceEcriture.current !== operation) return;
         if (ok) setEtatEcriture('Enregistré sur cet appareil');
-        else { setEtatEcriture('Erreur d’enregistrement'); setMsg("Enregistrement impossible sur cet appareil : exportez une sauvegarde avant de quitter."); }
-      }).catch(function () { if (sequenceEcriture.current === operation) { setEtatEcriture('Erreur d’enregistrement'); setMsg("Enregistrement impossible sur cet appareil : exportez une sauvegarde avant de quitter."); } });
+        else { setEtatEcriture('Erreur d’enregistrement'); setMsg("Enregistrement impossible sur cet appareil : exporte une sauvegarde avant de quitter."); }
+      }).catch(function () { if (sequenceEcriture.current === operation) { setEtatEcriture('Erreur d’enregistrement'); setMsg("Enregistrement impossible sur cet appareil : exporte une sauvegarde avant de quitter."); } });
       Stockage.proteger().then(function (p) { setProtege(!!p); });
     }
     function sauvegarder() { setPanneauSvg(true); setMsg(''); }
     function sauvegarderMaintenant(mdp) {
       return sauvegarderChiffre(donnees, mdp, setMsg).then(function (resultat) {
         if (!resultat || resultat.statut === 'annule') return;
-        if (!window.confirm('Avez-vous vérifié que le fichier de sauvegarde est bien conservé dans Fichiers, Téléchargements ou votre Drive ?')) {
+        if (!window.confirm('As-tu vérifié que le fichier de sauvegarde est bien conservé dans Fichiers, Téléchargements ou ton Drive ?')) {
           setMsg('Export effectué, conservation du fichier non confirmée. Le rappel de sauvegarde reste actif.'); return;
         }
         var d = Object.assign({}, donnees, { sauvegardeLe: Date.now() });
@@ -3501,12 +3501,12 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
           if (!ok) { setMsg('Fichier confirmé, mais sa date ne peut pas être enregistrée sur cet appareil.'); return; }
           setDonnees(d); setMsg('Sauvegarde complète : conservation du fichier confirmée.');
         });
-      }, function () { setMsg('Sauvegarde impossible : vérifiez le stockage, les médias et la disponibilité du chiffrement. Aucune sauvegarde confirmée.'); });
+      }, function () { setMsg('Sauvegarde impossible : vérifie le stockage, les médias et la disponibilité du chiffrement. Aucune sauvegarde confirmée.'); });
     }
     function proposerRestauration(c) {
       setDemandeMdp(null);
       if (c.espace) {
-        setAConfirmer({ texte: 'Restaurer cet espace complet ? Les présences, exercices, médias personnels, séances et réglages actuels seront remplacés. Les médias personnels sont communs aux profils de cet appareil. Exportez votre espace actuel avant de continuer.',
+        setAConfirmer({ texte: 'Restaurer cet espace complet ? Les présences, exercices, médias personnels, séances et réglages actuels seront remplacés. Les médias personnels sont communs aux profils de cet appareil. Exporte ton espace actuel avant de continuer.',
           action: function () {
             setMsg('Restauration complète en cours…');
             noterVersion(donnees, 'Avant restauration complète').then(function () { return restaurerEspaceComplet(c); }).then(function () {
@@ -3541,7 +3541,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
           // Feuille de présences (grille, souvent sans N° de licence) : aperçu avec rapprochements et personnes à l'essai avant d'appliquer
           if (r.grille) { setMsg(''); setImportPres({ appels: r.appels, fichier: f.name, garder: true, coursEssais: '' }); return; }
           var res = restaurerAppels(donnees, r.appels, false);
-          if (!res.n) { setMsg(res.ignores.length ? 'Aucune présence gardée : personne dans ce fichier n\'est licencié (absent de la liste ou sans N° de licence). Importez d\'abord la liste des licenciés.' : 'Aucune présence reconnue : vérifiez les colonnes Nom, Prénom et les dates (P/A, X, 1/0).'); return; }
+          if (!res.n) { setMsg(res.ignores.length ? 'Aucune présence gardée : personne dans ce fichier n\'est licencié (absent de la liste ou sans N° de licence). Importe d\'abord la liste des licenciés.' : 'Aucune présence reconnue : vérifie les colonnes Nom, Prénom et les dates (P/A, X, 1/0).'); return; }
           setAConfirmer({ texte: 'Importer ' + res.n + ' présences sur ' + res.nbDates + (res.nbDates > 1 ? ' séances' : ' séance') + ' (du ' + dateFr(res.premiere) + ' au ' + dateFr(res.derniere) + ') pour ' + res.nbJudokas + ' licenciés'
             + (res.nouveaux ? ', dont ' + res.nouveaux + (res.nouveaux > 1 ? ' nouveaux ajoutés' : ' nouveau ajouté') + ' à la liste' : '')
             + (res.ignores.length ? '. Ignorés car non licenciés (absents de la liste ou sans N° de licence) : ' + res.ignores.join(', ') : '') + ' ? Les appels déjà notés aux mêmes dates sont complétés ou remplacés.',
@@ -3553,7 +3553,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
         // Liste déjà remplie : on montre la mise à jour avant de l'appliquer
         if (donnees.judokas.some(function (j) { return !j.archive; })) { setMsg(''); setMiseAJour({ fu: fu, fichier: f.name, archiver: true }); return; }
         appliquerMiseAJour(fu, false);
-      }).catch(function () { setMsg("Ce fichier n'a pas pu être lu. Utilisez un classeur Excel (.xlsx) ou un fichier .csv avec les colonnes Nom, Prénom, N° de licence et Date de naissance."); });
+      }).catch(function () { setMsg("Ce fichier n'a pas pu être lu. Utilise un classeur Excel (.xlsx) ou un fichier .csv avec les colonnes Nom, Prénom, N° de licence et Date de naissance."); });
     }
     function appliquerMiseAJour(fu, archiver) {
       var ids = {}; if (archiver) fu.absents.forEach(function (x) { ids[x.id] = 1; });
@@ -3574,10 +3574,10 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     function photo(j, ev) {
       var f = ev.target.files && ev.target.files[0]; ev.target.value = '';
       if (!f) return;
-      if (!j.autorisationPhoto) { setMsg('Cochez d\'abord « Autorisation photo » (accord du licencié ou de ses parents).'); return; }
+      if (!j.autorisationPhoto) { setMsg('Coche d\'abord « Autorisation photo » (accord du licencié ou de ses parents).'); return; }
       reduirePhoto(f).then(function (src) {
         modifier(j, { photo: src }, 'Photo enregistrée.');
-      }).catch(function () { setMsg("Cette image n'a pas pu être lue. Essayez une photo .jpg ou .png."); });
+      }).catch(function () { setMsg("Cette image n'a pas pu être lue. Essaie une photo .jpg ou .png."); });
     }
     var planning = donnees.planning || [], creneau = date === aujourdhui() ? creneauActuel(planning) : null, creneauxAuj = date === aujourdhui() ? creneauxDuJour(planning) : [];
     var coursAppel = (selCours || (creneau ? creneau.cours : null) || [g]).filter(function (c) { return groupes.indexOf(c) >= 0; });
@@ -3626,7 +3626,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     function rouvrirAppel() {
       var d = Object.assign({}, donnees, { seances: donnees.seances.map(function (s) {
         if (s.date !== date || coursAppel.indexOf(s.groupe) < 0) return s; var ns = Object.assign({}, s); delete ns.validee; return ns; }) });
-      maj(d, 'Appel rouvert : vous pouvez le modifier, puis le valider à nouveau.');
+      maj(d, 'Appel rouvert : tu peux le modifier, puis le valider à nouveau.');
     }
     function quandValide(iso) { var x = new Date(iso); return x.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) + ' à ' + x.getHours() + ' h ' + String(x.getMinutes()).padStart(2, '0'); }
     function basculeCours(c) { var cur = coursAppel.slice(), i = cur.indexOf(c); if (i >= 0) { if (cur.length > 1) cur.splice(i, 1); } else cur.push(c); cur.sort(triCat); setSelCours(cur); }
@@ -3655,7 +3655,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
       })),
       vue === 'judokas' && !donnees.judokas.length ? fichiers : null,
       etatEcriture ? h('span', { className: 'pr-mini', role: 'status', 'aria-live': 'polite' }, etatEcriture) : null);
-    var aide = h('details', { className: 'pr-aide' }, h('summary', null, 'Saison ' + saison + ' · à propos du classement et de la sauvegarde'), h('p', null, 'Saison ' + saison + ' : cours et catégories sont calculés d\'après l\'année de naissance et changent automatiquement à chaque saison (début en septembre). Les présences sont enregistrées sur cet appareil uniquement' + (protege ? ', dans un stockage protégé contre l\'effacement automatique' : protege === false ? ' ; le navigateur n\'a pas accordé de stockage protégé, il peut les effacer après une longue période sans visite' : '') + '. La « Sauvegarde » (fichier chiffré par votre mot de passe, photos et planning compris) se range dans iCloud Drive ou Google Drive et se restaure avec « Restaurer une sauvegarde », sur cet appareil ou un autre ; l\'app garde aussi seule 7 versions automatiques ; l\'export Excel sert au bilan et se réimporte aussi, sans les photos.'));
+    var aide = h('details', { className: 'pr-aide' }, h('summary', null, 'Saison ' + saison + ' · à propos du classement et de la sauvegarde'), h('p', null, 'Saison ' + saison + ' : cours et catégories sont calculés d\'après l\'année de naissance et changent automatiquement à chaque saison (début en septembre). Les présences sont enregistrées sur cet appareil uniquement' + (protege ? ', dans un stockage protégé contre l\'effacement automatique' : protege === false ? ' ; le navigateur n\'a pas accordé de stockage protégé, il peut les effacer après une longue période sans visite' : '') + '. La « Sauvegarde » (fichier chiffré par ton mot de passe, photos et planning compris) se range dans iCloud Drive ou Google Drive et se restaure avec « Restaurer une sauvegarde », sur cet appareil ou un autre ; l\'app garde aussi seule 7 versions automatiques ; l\'export Excel sert au bilan et se réimporte aussi, sans les photos.'));
     var panneauMdp = demandeMdp ? h(DemandeMdp, { erreur: demandeMdp.erreur, onOuvrir: function (m) { ouvrirChiffre(demandeMdp.c, m); }, onAnnuler: function () { setDemandeMdp(null); } }) : null;
     var panneauSauvegarde = panneauSvg ? h(PanneauSauvegarde, { donnees: donnees, setMsg: setMsg, onSauvegarder: sauvegarderMaintenant, onFermer: function () { setPanneauSvg(false); },
       onRevenir: function (v) { setAConfirmer({ texte: 'Revenir à la version du ' + new Date(v.le).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) + ' (' + v.donnees.judokas.length + ' judokas, ' + v.donnees.seances.length + ' appels) ? L\'état actuel est gardé lui aussi.',
@@ -3688,8 +3688,8 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     if (!donnees.judokas.length) {
       return h('section', { className: 'pr' }, entetePr, h('div', { className: 'cs-msg', role: 'status' }, msg), confirmation, panneauMdp, panneauSauvegarde, panneauImport,
         h('div', { className: 'cs-vide' }, h('strong', null, 'Aucun judoka pour l\'instant'),
-          h('span', null, 'Importez votre classeur Excel ou .csv : une ligne par licencié, avec Nom, Prénom, N° de licence et Date de naissance. Chacun est rangé automatiquement dans son cours.'),
-          h('details', { className: 'pr-aide' }, h('summary', null, 'Colonnes et Taïso'), h('p', null, 'Cours : Éveils 4 ans, Éveils 5 ans, Pré-poussins, Poussins, Benjamins, Adultes à partir de minimes. Pour le Taïso (13 ans et +), ajoutez une colonne Activité contenant « Taïso » ou « Judo + Taïso ». Feuille de présences : une ligne par personne et une colonne par date (« 14/10/2026 » ou « 14/10 »), cases P/A, X, 1/0 ou présent/absent ; seuls les licenciés de la liste ayant un N° de licence sont gardés.')), importBtn), vue === 'judokas' ? aide : null);
+          h('span', null, 'Importe ton classeur Excel ou .csv : une ligne par licencié, avec Nom, Prénom, N° de licence et Date de naissance. Chacun est rangé automatiquement dans son cours.'),
+          h('details', { className: 'pr-aide' }, h('summary', null, 'Colonnes et Taïso'), h('p', null, 'Cours : Éveils 4 ans, Éveils 5 ans, Pré-poussins, Poussins, Benjamins, Adultes à partir de minimes. Pour le Taïso (13 ans et +), ajoute une colonne Activité contenant « Taïso » ou « Judo + Taïso ». Feuille de présences : une ligne par personne et une colonne par date (« 14/10/2026 » ou « 14/10 »), cases P/A, X, 1/0 ou présent/absent ; seuls les licenciés de la liste ayant un N° de licence sont gardés.')), importBtn), vue === 'judokas' ? aide : null);
     }
     var corps, validationAppel = null;
     if (vue === 'appel') {
@@ -3724,7 +3724,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
               return h('button', { key: x, type: 'button', className: 'pr-puce', 'aria-pressed': coursAppel.indexOf(x) >= 0, onClick: function () { basculeCours(x); } }, x, h('small', null, parCat[x].length));
             }))),
           h('div', { className: 'cs-champ' }, h('label', { htmlFor: 'pr-date' }, 'Date de la séance'), h('input', { id: 'pr-date', type: 'date', value: date, onChange: function (ev) { if (ev.target.value) setDate(ev.target.value); } })),
-          !planning.length ? h('div', { className: 'pr-astuce' }, h('span', null, 'Astuce : avec votre planning de la semaine, le bon cours s\'ouvre tout seul à l\'heure du cours.'), h('button', { type: 'button', className: 'cs-btn mini', onClick: function () { setVue('planning'); } }, 'Renseigner mon planning')) : null) : null,
+          !planning.length ? h('div', { className: 'pr-astuce' }, h('span', null, 'Astuce : avec ton planning de la semaine, le bon cours s\'ouvre tout seul à l\'heure du cours.'), h('button', { type: 'button', className: 'cs-btn mini', onClick: function () { setVue('planning'); } }, 'Renseigner mon planning')) : null) : null,
         inscrits.length > 8 || recherche || filtreANoter ? h('div', { className: 'pr-outils' },
           h('input', { type: 'search', className: 'pr-cherche', placeholder: 'Rechercher un nom', 'aria-label': 'Rechercher un licencié dans l\'appel', value: recherche, onChange: function (ev) { setRecherche(ev.target.value); } }),
           h('button', { type: 'button', className: 'pr-puce', 'aria-pressed': filtreANoter, onClick: function () { setFiltreANoter(!filtreANoter); } }, 'À noter')) : null,
@@ -3828,7 +3828,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
                     h('button', { type: 'button', className: 'cs-btn mini', 'aria-label': 'Supprimer le créneau ' + texteCreneau(c), onClick: function () { setAConfirmer({ texte: 'Supprimer le créneau ' + texteCreneau(c) + ' ?', action: function () { supprimerCreneau(c); } }); } }, 'Supprimer'))));
             })));
         }),
-        !planning.length && !editCreneau ? h('div', { className: 'cs-vide' }, h('strong', null, 'Aucun créneau'), h('span', null, 'Ajoutez vos horaires de cours.')) : null,
+        !planning.length && !editCreneau ? h('div', { className: 'cs-vide' }, h('strong', null, 'Aucun créneau'), h('span', null, 'Ajoute tes horaires de cours.')) : null,
         h('p', { className: 'pr-mini' }, 'Le planning alimente automatiquement l’appel et le prochain cours de l’accueil.'));
     } else {
       var termeLic = cleTexte(rechercheLic);
@@ -4021,7 +4021,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     });
   }
   function lireFichierExercices(fichier) {
-    if (/non[\s._-]*import/i.test(fichier.name || '')) return Promise.reject(new Error('Fichier de contrôle NON IMPORT : utilisation interdite. Choisissez exclusivement un lot validé de fiches.'));
+    if (/non[\s._-]*import/i.test(fichier.name || '')) return Promise.reject(new Error('Fichier de contrôle NON IMPORT : utilisation interdite. Choisis exclusivement un lot validé de fiches.'));
     if (/\.json$/i.test(fichier.name)) return fichier.text().then(function (t) {
       var d = JSON.parse(t); if (d && !Array.isArray(d)) d = d.exercices || d.exercises || [];
       if (!Array.isArray(d)) throw new Error('format'); return d;
@@ -4618,7 +4618,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     }, Promise.resolve()).then(function () { return res; });
   }
   function enregistrerFichesImport(rapport) {
-    if (!rapport || (rapport.refuses || []).length) return Promise.reject(new Error('Corrigez les fiches refusées avant d’enregistrer.'));
+    if (!rapport || (rapport.refuses || []).length) return Promise.reject(new Error('Corrige les fiches refusées avant d’enregistrer.'));
     var cleAjouts = CLE_AJOUTS, cleImages = CLE_IMG_PERSO, cleIllus = CLE_ILLUS_IA;
     var ajouts = rapport.ajouts || [], corrections = rapport.majFiches || [], il = rapport.illustrations || [];
     var images = Object.assign({}, IMG_PERSO), dessins = Object.assign({}, ILLUS_IA);
@@ -4693,30 +4693,30 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
       (fichier ? lireFichierExercices(fichier) : Promise.resolve([])).then(function (lignes) {
         if (jetonLecture !== lectureImport.current) return;
         var r = preparerAjouts(lignes, BASE);
-        if (r.refuses && r.refuses.length) { r.ajouts = []; r.majFiches = []; r.formes = 0; setRapport(r); setMsg('Import refusé : corrigez toutes les fiches signalées avant de réimporter ce fichier.'); return; }
+        if (r.refuses && r.refuses.length) { r.ajouts = []; r.majFiches = []; r.formes = 0; setRapport(r); setMsg('Import refusé : corrige toutes les fiches signalées avant de réimporter ce fichier.'); return; }
         return imagesParNom(imgs, BASE.concat(r.ajouts)).then(function (ri) {
           if (jetonLecture !== lectureImport.current) return;
           r.illustrations = r.illustrations.concat(ri.trouvees); r.sansExercice = ri.sansExercice;
           var rv = videosParNom(vids, BASE.concat(r.ajouts)); r.videos = rv.trouvees.concat(videosDesLignes(lignes, r, BASE)); r.sansExercice = r.sansExercice.concat(rv.sansExercice); r.lourdes = rv.lourdes;
           if (!r.ajouts.length && !r.majFiches.length && !r.illustrations.length && !r.videos.length) {
-            setMsg(rv.lourdes.length && !fichier && !imgs.length ? 'Vidéo trop lourde (maximum ' + tailleTexte(VIDEO_MAX) + ') : exportez-la en 720p, sur 10 à 30 secondes.'
-              : (imgs.length || vids.length) && !fichier ? 'Aucune image ni vidéo reconnue : nommez chaque fichier comme l\'exercice (ex. « Chaise contre le mur.mp4 ») ou par son numéro (« 3071.mp4 »). Vous pouvez aussi ajouter la vidéo depuis la fiche de l\'exercice.'
-              : imgs.length && !fichier ? 'Aucune image reconnue : nommez chaque image comme l\'exercice (ex. « Planche ventrale sur avant-bras.png ») ou par son numéro (« 2073.jpg »).'
-              : r.doublons.length ? 'Aucun nouvel exercice ni illustration : les ' + r.doublons.length + ' exercices du fichier sont déjà dans la base' + (r.liens ? ' (' + r.liens + ' illustrations sont des liens internet, non intégrables : utilisez des images dans le fichier ou des fichiers image).' : ', et le fichier ne contient pas d\'illustration.') : 'Aucun exercice reconnu dans ce fichier (il faut au moins une colonne « Nom »).');
+            setMsg(rv.lourdes.length && !fichier && !imgs.length ? 'Vidéo trop lourde (maximum ' + tailleTexte(VIDEO_MAX) + ') : exporte-la en 720p, sur 10 à 30 secondes.'
+              : (imgs.length || vids.length) && !fichier ? 'Aucune image ni vidéo reconnue : nomme chaque fichier comme l\'exercice (ex. « Chaise contre le mur.mp4 ») ou par son numéro (« 3071.mp4 »). Tu peux aussi ajouter la vidéo depuis la fiche de l\'exercice.'
+              : imgs.length && !fichier ? 'Aucune image reconnue : nomme chaque image comme l\'exercice (ex. « Planche ventrale sur avant-bras.png ») ou par son numéro (« 2073.jpg »).'
+              : r.doublons.length ? 'Aucun nouvel exercice ni illustration : les ' + r.doublons.length + ' exercices du fichier sont déjà dans la base' + (r.liens ? ' (' + r.liens + ' illustrations sont des liens internet, non intégrables : utilise des images dans le fichier ou des fichiers image).' : ', et le fichier ne contient pas d\'illustration.') : 'Aucun exercice reconnu dans ce fichier (il faut au moins une colonne « Nom »).');
             return;
           }
           setMsg(''); setRapport(r);
         });
-      }).catch(function (err) { if (jetonLecture !== lectureImport.current) return; setMsg('Import interrompu : '+(err && err.message && err.message!=='outil' && err.message!=='format' ? err.message : 'Vérifiez le fichier et le chargement du lecteur Excel.')+' Aucune fiche enregistrée.'); });
+      }).catch(function (err) { if (jetonLecture !== lectureImport.current) return; setMsg('Import interrompu : '+(err && err.message && err.message!=='outil' && err.message!=='format' ? err.message : 'Vérifie le fichier et le chargement du lecteur Excel.')+' Aucune fiche enregistrée.'); });
     }
     function enregistrer() {
       if (verrouImport.current || !rapport) return;
-      if (rapport.refuses && rapport.refuses.length) { setMsg('Enregistrement bloqué : corrigez les fiches refusées.'); return; }
+      if (rapport.refuses && rapport.refuses.length) { setMsg('Enregistrement bloqué : corrige les fiches refusées.'); return; }
       var nbFiches = (rapport.ajouts || []).length + (rapport.majFiches || []).length;
       var nbMedias = (rapport.illustrations || []).length + (rapport.videos || []).length;
       var question = 'Confirmer l’enregistrement sur cet appareil de ' + nbFiches + ' fiche(s) et ' + nbMedias + ' média(s) ?';
-      if (nbFiches >= 20) question += '\n\nImport important : vérifiez votre sauvegarde et réalisez d’abord un pilote contrôlé.';
-      question += '\n\nVous pouvez encore annuler sans modifier la bibliothèque.';
+      if (nbFiches >= 20) question += '\n\nImport important : vérifie ta sauvegarde et fais d’abord un pilote contrôlé.';
+      question += '\n\nTu peux encore annuler sans modifier la bibliothèque.';
       if (!window.confirm(question)) { setMsg('Enregistrement annulé : aucune modification apportée.'); return; }
       verrouImport.current = true; setEnCours(true); ++lectureImport.current;
       var il = rapport.illustrations || [], reussi = false;
@@ -4738,7 +4738,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     function viderCatalogue(discipline) {
       if (verrouImport.current || enCours) return;
       var nombre = BASE.filter(function (e) { return !discipline || (e.public || []).indexOf(discipline) >= 0; }).length;
-      if (!window.confirm('Retirer ' + nombre + ' fiche(s) de ' + (discipline || 'tout le catalogue') + ' et les médias des fiches supprimées ? Les licenciés, présences, planning, séances et réglages restent conservés. Les anciennes séances peuvent référencer des exercices absents. Exportez le catalogue avant si nécessaire.')) return;
+      if (!window.confirm('Retirer ' + nombre + ' fiche(s) de ' + (discipline || 'tout le catalogue') + ' et les médias des fiches supprimées ? Les licenciés, présences, planning, séances et réglages restent conservés. Les anciennes séances peuvent référencer des exercices absents. Exporte le catalogue avant si nécessaire.')) return;
       verrouImport.current = true; ++lectureImport.current; setEnCours(true); setRapport(null); setMsg('Réinitialisation du catalogue…');
       viderCatalogueLocal(discipline).then(function () { location.reload(); }).catch(function (err) {
         verrouImport.current = false; setEnCours(false); setMsg(err.message || 'Réinitialisation impossible.');
@@ -4753,7 +4753,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
       if (verrouImport.current) return;
       var ids = BASE.filter(function (e) { return e.ajoute; }).map(function (e) { return e.id; });
       var nMed = ids.filter(function (id) { return IMG_PERSO[id] || ILLUS_IA[id] || VIDEOS[id]; }).length;
-      if (!window.confirm('Retirer les ' + nbAjouts + ' exercices ajoutés sur cet appareil' + (nMed ? ', avec les photos, dessins et vidéos de ' + nMed + ' d\'entre eux' : '') + ' ?\n\nPensez à « Exporter tout » avant : c\'est votre sauvegarde.')) return;
+      if (!window.confirm('Retirer les ' + nbAjouts + ' exercices ajoutés sur cet appareil' + (nMed ? ', avec les photos, dessins et vidéos de ' + nMed + ' d\'entre eux' : '') + ' ?\n\nPense à « Exporter tout » avant : c\'est ta sauvegarde.')) return;
       setMsg('Suppression…');
       if (ids.length) ecrireIdMax(Math.max.apply(null, ids));
       IMG_PERSO = Object.assign({}, IMG_PERSO); ILLUS_IA = Object.assign({}, ILLUS_IA);
@@ -4769,8 +4769,8 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     };
     return h('section', { className: 'gestion' },
       h('h2', null, 'Ajouter des exercices — Bêta'),
-      h('p', null, 'Recette locale sur cet appareil, sans publication sur Render. Utilisez uniquement des fiches de test explicitement autorisées à l’import. Les modes de dosage du contrat sont conservés ; le générateur historique ne les interprète pas tous.'),
-      h('p', null, 'Choisissez un fichier d\'exercices (.json, .xlsx, .csv), avec ou sans images et vidéos : l\'app les range toute seule en Judo ou Taïso.'),
+      h('p', null, 'Recette locale sur cet appareil, sans publication sur Render. Utilise uniquement des fiches de test explicitement autorisées à l’import. Les modes de dosage du contrat sont conservés ; le générateur historique ne les interprète pas tous.'),
+      h('p', null, 'Choisis un fichier d\'exercices (.json, .xlsx, .csv), avec ou sans images et vidéos : l\'app les range toute seule en Judo ou Taïso.'),
       h('div', { className: 'gestion-actions gestion-principal' },
         h('label', { className: 'btn plein pr-restaurer' }, h('input', { type: 'file', multiple: true, accept: '.json,.xlsx,.xls,.csv,.zip,image/*,.svg,video/*,.mp4,.mov,.m4v,.webm', onChange: choisir, disabled: enCours, 'aria-label': 'Choisir un fichier d\'exercices, des images ou des vidéos' }), 'Choisir un fichier, des images ou des vidéos')),
       h('details', { className: 'gestion-plus' }, h('summary', null, 'Comment l\'app range les exercices'), h('ul', { className: 'gestion-regles' },
@@ -4779,7 +4779,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
         h('li', null, 'Moment de la séance, catégorie et formes enfants (sans sutemi ni kansetsu, kumi-kata manche-revers) sont ajoutés aussi.'),
         h('li', null, h('strong', null, 'Illustrations'), ' — intégrées automatiquement : images collées dans le classeur Excel (sur la ligne de l\'exercice ou placées dans la cellule), colonne « image » ou « illustration » du fichier (image ou dessin SVG), ou images choisies en même temps et nommées comme l\'exercice (« Assis-debout de la chaise.png ») ou par son numéro (« 3045.jpg »). Elles s\'appliquent aussi aux exercices déjà dans la base.'),
         h('li', null, h('strong', null, 'Vidéos'), ' — courtes démonstrations (.mp4, .mov, .webm ; 10 à 30 s en 720p conseillé), nommées comme l\'exercice ou par son numéro (« 3071.mp4 »), ou ajoutées depuis la fiche. Lues en boucle sans le son dans la fiche et pendant la séance en direct. Gardées sur cet appareil uniquement.'),
-        h('li', null, h('strong', null, 'Export complet'), ' — « Exporter tout » crée un .zip avec chaque fiche lisible (description, sécurité, détails), les photos, les dessins et les vidéos. Pour tout retrouver sur un autre appareil, choisissez ce .zip ici. Chaque fiche s\'exporte aussi seule depuis l\'exercice.'))),
+        h('li', null, h('strong', null, 'Export complet'), ' — « Exporter tout » crée un .zip avec chaque fiche lisible (description, sécurité, détails), les photos, les dessins et les vidéos. Pour tout retrouver sur un autre appareil, choisis ce .zip ici. Chaque fiche s\'exporte aussi seule depuis l\'exercice.'))),
       h('div', { className: 'gestion-actions' },
         h('button', { type: 'button', className: 'btn', disabled: enCours, onClick: function () { exporterTout(BASE, setMsg); } }, 'Exporter tout : fiches et vidéos (.zip)'),
         h('button', { type: 'button', className: 'btn', disabled: enCours, onClick: exporter }, 'Exporter la base seule (' + BASE.length + ', .json)'),
@@ -4810,7 +4810,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
         rapport.illustrations.length ? h('ol', { className: 'gestion-illus' }, rapport.illustrations.map(function (x) {
           return h('li', { key: x.id }, h('img', { className: 'illus', src: x.image || urlSvg(x.svg), alt: '' }), x.nom);
         })) : null,
-        (rapport.sansExercice || []).length ? h('p', { className: 'gestion-msg' }, 'Fichiers sans exercice correspondant (renommez-les comme l\'exercice, ou ajoutez-les depuis sa fiche) : ' + rapport.sansExercice.join(', ')) : null,
+        (rapport.sansExercice || []).length ? h('p', { className: 'gestion-msg' }, 'Fichiers sans exercice correspondant (renomme-les comme l\'exercice, ou ajoute-les depuis sa fiche) : ' + rapport.sansExercice.join(', ')) : null,
         rapport.liens ? h('p', { className: 'gestion-msg' }, rapport.liens + ' illustrations sont des liens internet : elles ne peuvent pas être intégrées (l\'app fonctionne hors ligne).') : null,
         rapport.ajouts.length ? h('ul', null,
           h('li', null, 'Espaces — ' + compte('public')),
@@ -4894,26 +4894,26 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     function identifier(ev) {
       ev.preventDefault();
       var m = (form.email || '').trim().toLowerCase();
-      if (!MAIL.test(m)) { setMsg('Indiquez une adresse mail valide.'); return; }
+      if (!MAIL.test(m)) { setMsg('Indique une adresse mail valide.'); return; }
       var q = profils.filter(function (x) { return (x.email || '').toLowerCase() === m; })[0];
-      if (!q) { setMsg('Aucun profil avec cette adresse sur cet appareil. Créez votre profil.'); return; }
+      if (!q) { setMsg('Aucun profil avec cette adresse sur cet appareil. Crée ton profil.'); return; }
       setMsg(''); setEtat({ vue: 'code', id: q.id });
     }
     function vers(vue) { setMsg(''); setForm({ prenom: '', nom: '', email: '', email2: '', club: '', code: '', code2: '', ok: false }); setEtat({ vue: vue }); }
     // Étape 1 : contrôle du formulaire puis récapitulatif à confirmer
     function controler(ev) {
       ev.preventDefault();
-      if (!form.prenom.trim()) { setMsg('Indiquez votre prénom.'); return; }
-      if (!MAIL.test(form.email.trim())) { setMsg('Indiquez une adresse mail valide.'); return; }
+      if (!form.prenom.trim()) { setMsg('Indique ton prénom.'); return; }
+      if (!MAIL.test(form.email.trim())) { setMsg('Indique une adresse mail valide.'); return; }
       if (form.email.trim().toLowerCase() !== form.email2.trim().toLowerCase()) { setMsg('Les deux adresses mail ne sont pas identiques.'); return; }
-      if (form.code && form.code.length !== 4) { setMsg('Le code doit faire 4 chiffres, ou laissez-le vide.'); return; }
+      if (form.code && form.code.length !== 4) { setMsg('Le code doit faire 4 chiffres, ou laisse-le vide.'); return; }
       if (form.code !== form.code2) { setMsg('Les deux codes ne sont pas identiques.'); return; }
       setMsg(''); setForm(Object.assign({}, form, { ok: false })); setEtat({ vue: 'recap' });
     }
     // Étape 2 : création de l'espace après confirmation
     function creer(ev) {
       ev.preventDefault();
-      if (!form.ok) { setMsg('Cochez la case pour confirmer.'); return; }
+      if (!form.ok) { setMsg('Coche la case pour confirmer.'); return; }
       var q = { id: Date.now().toString(36), prenom: form.prenom.trim(), nom: form.nom.trim(), email: form.email.trim().toLowerCase(), club: form.club.trim(), cree: new Date().toISOString() };
       (form.code ? hacher(q.id + ':' + form.code) : Promise.resolve('')).then(function (hc) {
         if (hc) q.code = hc;
@@ -4939,7 +4939,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     if (etat.vue === 'choix') {
       corps = h('div', { className: 'cx-carte cx-choix' },
         h('h1', null, 'Bienvenue'),
-        h('p', { className: 'cx-intro' }, 'Accédez à votre profil d\'éducateur ou créez-en un. Vos licenciés, présences et séances restent sur cet appareil.'),
+        h('p', { className: 'cx-intro' }, 'Accède à ton profil d\'éducateur ou crées-en un. Tes licenciés, présences et séances restent sur cet appareil.'),
         h('div', { className: 'cx-actions colonne' },
           h('button', { type: 'button', className: 'cx-btn plein', onClick: function () { vers('identifier'); } }, 'S\'identifier'),
           h('button', { type: 'button', className: 'cx-btn', onClick: function () { vers('creer'); } }, 'Créer un profil')),
@@ -4947,7 +4947,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     } else if (etat.vue === 'identifier') {
       corps = h('form', { className: 'cx-carte', onSubmit: identifier },
         h('h1', null, 'S\'identifier'),
-        h('p', { className: 'cx-intro' }, 'Saisissez l\'adresse mail de votre profil. Si un code protège votre espace, il vous sera demandé ensuite.'),
+        h('p', { className: 'cx-intro' }, 'Saisis l\'adresse mail de ton profil. Si un code protège ton espace, il te sera demandé ensuite.'),
         h('div', { className: 'cx-champs' },
           h('label', { className: 'large' }, 'Adresse mail', h('input', { type: 'email', value: form.email, onChange: function (e) { maj('email', e.target.value); }, autoComplete: 'email', inputMode: 'email', required: true, autoFocus: true }))),
         msg ? h('p', { className: 'cx-msg', role: 'alert' }, msg) : null,
@@ -4957,9 +4957,9 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
         h('button', { type: 'button', className: 'cx-lien cx-voir', onClick: function () { vers('creer'); } }, 'Pas encore de profil ? Créer un profil'));
     } else if (etat.vue === 'creer') {
       corps = h('form', { className: 'cx-carte', onSubmit: controler },
-        h('p', { className: 'cx-etape' }, 'Étape 1 sur 2 · Vos informations'),
+        h('p', { className: 'cx-etape' }, 'Étape 1 sur 2 · Tes informations'),
         h('h1', null, profils.length ? 'Nouveau profil' : 'Bienvenue'),
-        h('p', { className: 'cx-intro' }, profils.length ? 'Ce profil aura ses propres licenciés, présences et séances.' : 'Créez votre profil d\'éducateur. Vos licenciés, présences et séances restent sur cet appareil.'),
+        h('p', { className: 'cx-intro' }, profils.length ? 'Ce profil aura ses propres licenciés, présences et séances.' : 'Crée ton profil d\'éducateur. Tes licenciés, présences et séances restent sur cet appareil.'),
         h('div', { className: 'cx-champs' },
           h('label', null, 'Prénom', h('input', { value: form.prenom, onChange: function (e) { maj('prenom', e.target.value); }, autoComplete: 'given-name', required: true })),
           h('label', null, 'Nom', h('input', { value: form.nom, onChange: function (e) { maj('nom', e.target.value); }, autoComplete: 'family-name' })),
@@ -4977,7 +4977,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
       var ligne = function (t, v) { return h('div', null, h('dt', null, t), h('dd', null, v)); };
       corps = h('form', { className: 'cx-carte', onSubmit: creer },
         h('p', { className: 'cx-etape' }, 'Étape 2 sur 2 · Confirmation'),
-        h('h1', null, 'Vérifiez vos informations'),
+        h('h1', null, 'Vérifie tes informations'),
         h('dl', { className: 'cx-recap' },
           ligne('Éducateur', [form.prenom.trim(), form.nom.trim()].filter(Boolean).join(' ')),
           ligne('Adresse mail', form.email.trim().toLowerCase()),
@@ -4993,7 +4993,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
       corps = h('div', { className: 'cx-carte cx-centre' },
         h('span', { className: 'cx-avatar grand', 'aria-hidden': 'true' }, initiales(choisi)),
         h('h1', null, nomProfil(choisi)), choisi.club ? h('p', { className: 'cx-intro' }, choisi.club) : null,
-        h('p', { className: 'cx-consigne' }, 'Saisissez votre code'),
+        h('p', { className: 'cx-consigne' }, 'Saisis ton code'),
         h(Clavier, { valider: verifier, erreur: erreur }),
         msg ? h('p', { className: 'cx-msg', role: 'alert' }, msg) : null,
         h('div', { className: 'cx-liens' },
@@ -5076,8 +5076,8 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
         msg ? h('p', { className: 'gestion-msg', role: 'status' }, msg) : null),
       h('section', { className: 'compte-bloc compte-danger', 'aria-labelledby': 'compte-suppr' },
         h('h3', { id: 'compte-suppr', tabIndex: -1, ref: function (n) { if (n && p.versSuppr && !n.dataset.vu) { n.dataset.vu = 1; n.scrollIntoView({ block: 'start' }); n.focus(); } } }, 'Supprimer mon compte'),
-        h('p', { id: 'compte-suppr-txt' }, 'Efface définitivement de cet appareil votre profil et toutes ses données : licenciés, présences, séances, favoris, exercices ajoutés, photos, vidéos et réglages. Faites une sauvegarde avant.'),
-        h('label', { htmlFor: 'compte-conf', className: 'compte-etiq' }, 'Pour confirmer, écrivez SUPPRIMER'),
+        h('p', { id: 'compte-suppr-txt' }, 'Efface définitivement de cet appareil ton profil et toutes ses données : licenciés, présences, séances, favoris, exercices ajoutés, photos, vidéos et réglages. Fais une sauvegarde avant.'),
+        h('label', { htmlFor: 'compte-conf', className: 'compte-etiq' }, 'Pour confirmer, écris SUPPRIMER'),
         h('input', { id: 'compte-conf', type: 'text', autoComplete: 'off', autoCapitalize: 'characters', spellCheck: false, 'aria-describedby': 'compte-suppr-txt', value: conf, onChange: function (ev) { setConf(ev.target.value); } }),
         h('p', { className: 'compte-note', id: 'compte-suppr-etat', 'aria-live': 'polite' }, conf.trim().toUpperCase() === 'SUPPRIMER' ? 'Confirmation saisie : le bouton est actif.' : 'Le bouton s\'active quand SUPPRIMER est écrit.'),
         h('button', { type: 'button', className: 'cs-btn compte-suppr-btn', 'aria-describedby': 'compte-suppr-etat', disabled: conf.trim().toUpperCase() !== 'SUPPRIMER' || enCours,
@@ -5351,13 +5351,13 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
         var resultat = genererSeance(Object.assign({}, r, { eviter: eviter, situationsCtx: contexteSituations() }), judo, p.donnees, p.tout, nouvelleGraine || graine);
         setPrecedentRes(null); setChoixRemplacement(null); setErreurGeneration(''); setRes(resultat);
       } catch (err) {
-        setErreurGeneration('Impossible de générer cette séance avec les réglages actuels. Modifiez la durée ou les critères, puis réessayez.');
+        setErreurGeneration('Impossible de générer cette séance avec les réglages actuels. Modifie la durée ou les critères, puis réessaie.');
         setRes(null);
         try { console.error('JSB générateur', err); } catch (e) {}
       }
     }
     function demanderAnnulation() {
-      if (!window.confirm('Annuler cette préparation ' + p.espace + ' ? La proposition et vos modifications non validées seront abandonnées. Les séances déjà enregistrées resteront disponibles.')) return false;
+      if (!window.confirm('Annuler cette préparation ' + p.espace + ' ? La proposition et tes modifications non validées seront abandonnées. Les séances déjà enregistrées resteront disponibles.')) return false;
       setRes(null); setPrecedentRes(null); setChoixRemplacement(null); setErreurGeneration('');
       p.fermer();
       return true;
@@ -5400,7 +5400,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
           h('button', { type: 'button', className: 'cs-btn mini gn-annuler', onClick: demanderAnnulation }, 'Annuler')),
         erreurGeneration ? h('p', { className: 'gn-erreur', role: 'alert' }, erreurGeneration) : null,
         h('p', { className: 'gn-aide' }, 'Réglages précédents repris.'),
-        coursJour ? h('p', { className: 'gn-cours' }, '📅 Cours d\'aujourd\'hui : ' + coursJour.texte + ' · séance de ' + coursJour.duree) : null,
+        coursJour ? h('p', { className: 'gn-cours' }, 'Cours d\'aujourd\'hui : ' + coursJour.texte + ' · séance de ' + coursJour.duree) : null,
         modeles.length ? h('details', { className: 'gn-avances' }, h('summary', null, 'Mes modèles enregistrés', h('small', null, modeles.length + ' modèle' + (modeles.length > 1 ? 's' : ''))),
           section('gq-modeles', 'Choisir un modèle', h('ul', { className: 'gn-modeles' }, modeles.map(function (m) {
           return h('li', { key: m.id }, h('button', { type: 'button', className: 'gn-option gn-modele', onClick: function () { chargerModele(m); } }, h('b', null, m.nom), h('small', null, [m.rep.groupe, m.rep.duree, m.phases.filter(function (x) { return x.format; }).map(function (x) { return x.format; })[0]].filter(Boolean).join(' · '))),
@@ -5421,7 +5421,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
         }))),
         h('details', { className: 'gn-avances' },
           h('summary', null, 'Matériel disponible', h('small', null, rep.sansMateriel ? 'Sans matériel' : (rep.materiel || []).length ? rep.materiel.length + ' équipement(s) sélectionné(s)' : 'Tout matériel possible')),
-          section('gq-materiel', 'Matériel pour la séance', h('div', null, h('p', { className: 'gn-aide' }, 'Choisissez « Sans matériel » pour utiliser uniquement le poids du corps et le tatami. Sans autre choix, tous les équipements sont possibles.'),
+          section('gq-materiel', 'Matériel pour la séance', h('div', null, h('p', { className: 'gn-aide' }, 'Choisis « Sans matériel » pour utiliser uniquement le poids du corps et le tatami. Sans autre choix, tous les équipements sont possibles.'),
           h('div', { className: 'gn-choix gn-chips' }, option('Sans matériel', !!rep.sansMateriel, function () { setRep(Object.assign({}, rep, { sansMateriel: !rep.sansMateriel, materiel: [] })); }, 'sans-materiel')),
           h('div', { className: 'gn-choix multi gn-chips' }, eqTaiso.map(function (c) { var on = !rep.sansMateriel && rep.materiel.indexOf(c) >= 0; return option(c, on, function () { setRep(Object.assign({}, rep, { sansMateriel: false, materiel: on ? rep.materiel.filter(function (x) { return x !== c; }) : rep.materiel.concat([c]) })); }, 'm' + c); }))))),
         h('details', { className: 'gn-avances' },
@@ -5430,7 +5430,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
           h('div', { className: 'gn-choix multi gn-chips' }, CONTRAINTES.map(function (c) { var l = rep.contraintes || [], on = l.indexOf(c) >= 0; return option(c, on, function () { maj('contraintes', on ? l.filter(function (x) { return x !== c; }) : l.concat([c])); }, 'c' + c); })))),
         section('gq-binome', 'Travail à deux', h('div', { className: 'gn-choix gn-chips' }, option('Exercices en binôme (avec un partenaire)', !!rep.binome, function () { maj('binome', !rep.binome); }, 'binome'))),
         section('gq-supervision', 'Encadrement des exercices sensibles', h('div', null,
-          h('p', { className: 'gn-aide' }, 'Exclus par défaut. Activez uniquement si un encadrant supervise directement les montages et les répétitions.'),
+          h('p', { className: 'gn-aide' }, 'Exclus par défaut. Active uniquement si un encadrant supervise directement les montages et les répétitions.'),
           h('div', { className: 'gn-choix gn-chips' }, option('Autoriser avec supervision', !!rep.supervision, function () { maj('supervision', !rep.supervision); }, 'supervision')))),
         section('gq-pers', 'Nombre de participants (environ)', h('div', { className: 'gn-choix gn-chips' }, [6, 10, 15, 20, 25].map(function (n) {
           return option(n === 25 ? '25 et +' : String(n), rep.participants === n, function () { maj('participants', rep.participants === n ? 0 : n); }, 'p' + n); })))),
@@ -5449,17 +5449,17 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
         // Routines toutes prêtes : une touche et on passe à la suite ; « Personnaliser » pour le détail
         var complete = routineParDefaut(p.tout), express = complete.filter(function (x, i) { return i % 2 === 0; });
         var presets = [];
-        if (routineInit && routineInit.join() !== complete.join() && routineInit.join() !== express.join()) presets.push(['Ma routine', routineInit, 'Celle que vous avez composée']);
+        if (routineInit && routineInit.join() !== complete.join() && routineInit.join() !== express.join()) presets.push(['Ma routine', routineInit, 'Celle que tu as composée']);
         presets.push(['Complète', complete, 'De la nuque aux chevilles'], ['Express', express, 'Un mouvement sur deux, pour gagner du temps']);
         if (judo) presets.push(['Sans routine', [], 'Passer directement à la construction pédagogique : aucune activité imposée par le PDF']);
-        aide = 'Choisissez une routine : elle ouvre la séance.';
+        aide = 'Choisis une routine : elle ouvre la séance.';
         corps = h('div', { className: 'gn-choix gn-presets' }, presets.map(function (x) {
           return h('button', { key: x[0], type: 'button', className: 'gn-option gn-preset', 'aria-pressed': rep.routine.join() === x[1].join(),
             onClick: function () { var n = maj('routine', x[1].slice()); suivant(n); } },
             h('b', null, x[0] + ' · ' + x[1].length + ' mouvements'), h('small', null, x[2]));
         }).concat([h('button', { key: '__perso', type: 'button', className: 'gn-option gn-preset', onClick: function () { setEditRoutine(true); } }, h('b', null, 'Personnaliser…'), h('small', null, 'Cocher les mouvements un par un'))]));
       } else {
-        aide = 'Cochez les mouvements de votre routine, dans l\'ordre où vous les faites. Elle sera gardée pour les prochaines séances.';
+        aide = 'Coche les mouvements de ta routine, dans l\'ordre où tu les fais. Elle sera gardée pour les prochaines séances.';
         corps = h('div', { className: 'gn-choix multi' }, candidatsRoutine.map(function (e) {
           var i = rep.routine.indexOf(e.id);
           return option((i >= 0 ? (i + 1) + '. ' : '') + e.nom, i >= 0, function () { maj('routine', i >= 0 ? rep.routine.filter(function (x) { return x !== e.id; }) : rep.routine.concat([e.id])); }, e.id);
@@ -5469,17 +5469,17 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     } else if (etape === 1) { titre = judo ? 'Pour quelle catégorie d\'âge ?' : 'Pour quel groupe ?'; corps = choixSimple('groupe', groupes); peutSuivre = !!rep.groupe; }
     else if (etape === 2) { titre = judo ? 'Quel est l\'objectif pédagogique de la séance ?' : 'Quel est l\'objectif de la séance ?'; aide = judo ? 'Le générateur privilégie les exercices correspondant à cet apprentissage, puis à la technique choisie.' : null; corps = choixSimple('objectif', objectifs); peutSuivre = !!rep.objectif; }
     else if (etape === 3 && judo) {
-      titre = 'Quelle technique travaillez-vous ?';
-      aide = rep.famille && rep.famille !== 'Variée' && techniques.length ? 'Précisez la technique si vous le souhaitez.' : null;
+      titre = 'Quelle technique travailles-tu ?';
+      aide = rep.famille && rep.famille !== 'Variée' && techniques.length ? 'Précise la technique si tu veux.' : null;
       corps = h('div', null,
         h('div', { className: 'gn-choix' }, familles.map(function (c) { return option(c, rep.famille === c, function () { var n = Object.assign({}, rep, { famille: c, technique: '' }); setRep(n); }); })),
         techniques.length ? h('div', { className: 'gn-choix multi gn-sous' }, [option('Toutes', !rep.technique, function () { maj('technique', ''); }, '__toutes')].concat(techniques.map(function (t) { return option(t, rep.technique === t, function () { maj('technique', t); }); }))) : null, pedagogiePanneau());
-      if (estEveilJudo(rep.groupe)) { titre = 'Quel type de jeux souhaitez-vous ?'; aide = 'Le jeu et l’exploration motrice guident le choix ; aucune technique formelle à imposer.'; corps = h('p', { className: 'gn-aide' }, 'Le générateur choisit des jeux de déplacement, un parcours moteur et des situations coopératives en fonction de l’objectif retenu.'); }
+      if (estEveilJudo(rep.groupe)) { titre = 'Quel type de jeux veux-tu ?'; aide = 'Le jeu et l’exploration motrice guident le choix ; aucune technique formelle à imposer.'; corps = h('p', { className: 'gn-aide' }, 'Le générateur choisit des jeux de déplacement, un parcours moteur et des situations coopératives en fonction de l’objectif retenu.'); }
       if (rep.groupe === 'Pré-poussins') aide = 'La famille technique est facultative : privilégier les fondamentaux et les jeux pédagogiques.';
       corps = h('div', null, corps, h('section', { className: 'gn-q', 'aria-labelledby': 'gq-construction-j' }, h('h3', { id: 'gq-construction-j' }, 'Construction de la séance'), choixConstruction(false)));
       peutSuivre = estJeuneJudo(rep.groupe) || !!rep.famille;
     } else if (etape === 3) {
-      titre = 'Quel matériel utilisez-vous ?'; aide = 'Le poids du corps est toujours compté. Sans choix, tout le matériel est possible.';
+      titre = 'Quel matériel as-tu ?'; aide = 'Le poids du corps est toujours compté. Sans choix, tout le matériel est possible.';
       corps = h('div', { className: 'gn-choix multi' }, eqTaiso.map(function (c) { var on = rep.materiel.indexOf(c) >= 0; return option(c, on, function () { maj('materiel', on ? rep.materiel.filter(function (x) { return x !== c; }) : rep.materiel.concat([c])); }); }));
     } else { titre = 'Retour au calme'; corps = choixSimple('calme', ['Étirements', 'Respiration et relaxation', 'Les deux']); peutSuivre = !!rep.calme; }
 
@@ -5570,13 +5570,13 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     // ===== Niveau 2 : affichage d'une situation pédagogique combinée et retours terrain =====
     function garderSituation(b) {
       var st = SIT.normaliserStore(lireJSON(cleSituations, null)), f = SIT.ficheDepuisSituation(b.situation, b.items);
-      if (st.fiches.some(function (x) { return SIT.signature(x.type, SIT._interne.resoudreSources(x, p.tout) || []) === SIT.signature(f.type, b.items.map(function (it) { return it.e; })); })) { setMsgFiches('Cette situation est déjà dans vos fiches.'); try { annoncer('Situation déjà gardée'); } catch (err) {} return; }
-      if (ecrireSituations(Object.assign({}, st, { fiches: [f].concat(st.fiches).slice(0, 200) }))) { setMsgFiches('Situation « ' + f.nom + ' » gardée : elle sera proposée en priorité pour ' + (rep.groupe || p.espace) + '.'); try { annoncer('Situation gardée dans vos fiches'); } catch (err) {} }
+      if (st.fiches.some(function (x) { return SIT.signature(x.type, SIT._interne.resoudreSources(x, p.tout) || []) === SIT.signature(f.type, b.items.map(function (it) { return it.e; })); })) { setMsgFiches('Cette situation est déjà dans tes fiches.'); try { annoncer('Situation déjà gardée'); } catch (err) {} return; }
+      if (ecrireSituations(Object.assign({}, st, { fiches: [f].concat(st.fiches).slice(0, 200) }))) { setMsgFiches('Situation « ' + f.nom + ' » gardée : elle sera proposée en priorité pour ' + (rep.groupe || p.espace) + '.'); try { annoncer('Situation gardée dans tes fiches'); } catch (err) {} }
     }
     function ecarterSituation(b) {
       var st = SIT.normaliserStore(lireJSON(cleSituations, null)), d = SIT.decrire(b.situation, b.items), r2 = Object.assign({}, st.retours);
       r2[d.signature] = -1; if (b.situation.fiche) r2[b.situation.fiche.ref] = -1;
-      if (ecrireSituations(Object.assign({}, st, { retours: r2 }))) { setMsgFiches('« ' + d.titre + ' » ne sera plus proposée. Utilisez « Autre proposition » pour en obtenir une nouvelle.'); try { annoncer('Situation écartée des prochaines propositions'); } catch (err) {} }
+      if (ecrireSituations(Object.assign({}, st, { retours: r2 }))) { setMsgFiches('« ' + d.titre + ' » ne sera plus proposée. Utilise « Autre proposition » pour en obtenir une nouvelle.'); try { annoncer('Situation écartée des prochaines propositions'); } catch (err) {} }
     }
     function vueSituation(i, b, k) {
       var d = SIT.decrire(b.situation, b.items), ecartee = sitStore.retours[d.signature] === -1;
@@ -5620,7 +5620,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
         setMsgFiches(r.fiches.length + ' fiche' + (r.fiches.length > 1 ? 's' : '') + ' situation' + (r.fiches.length > 1 ? 's' : '') + ' importée' + (r.fiches.length > 1 ? 's' : '') + '.'
           + (absentes.length ? ' ' + absentes.length + ' cite' + (absentes.length > 1 ? 'nt' : '') + ' des références absentes du catalogue (' + absentes.slice(0, 3).map(function (x) { return x.ref; }).join(', ') + ').' : '')
           + (r.refus.length ? ' Refusées : ' + r.refus.slice(0, 4).map(function (x) { return 'ligne ' + x.ligne + ' (' + x.raisons.join(', ') + ')'; }).join(' ; ') + (r.refus.length > 4 ? '…' : '') + '.' : ''));
-      }).catch(function () { setMsgFiches('Lecture impossible : utilisez le classeur modèle au format Excel (.xlsx).'); });
+      }).catch(function () { setMsgFiches('Lecture impossible : utilise le classeur modèle au format Excel (.xlsx).'); });
     }
     function telechargerModeleFiches() {
       try {
@@ -5632,7 +5632,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
       var nb = sitStore.fiches.length;
       return h('details', { className: 'gn-avances gn-fiches-sit' },
         h('summary', null, 'Mes fiches situations', h('small', null, nb ? nb + ' fiche' + (nb > 1 ? 's' : '') : 'Aucune fiche pour l\'instant')),
-        h('p', { className: 'gn-aide' }, 'Vos situations écrites dans le classeur, ou gardées après un essai, passent en priorité quand le public et les exercices sources correspondent. L\'application complète avec ses propres associations. Colonne « Exercices sources » : les références des fiches, séparées par +.'),
+        h('p', { className: 'gn-aide' }, 'Tes situations écrites dans le classeur, ou gardées après un essai, passent en priorité quand le public et les exercices sources correspondent. L\'application complète avec ses propres associations. Colonne « Exercices sources » : les références des fiches, séparées par +.'),
         h('div', { className: 'gn-sit-actions' },
           h('label', { className: 'pr-import pr-action' }, h('input', { type: 'file', accept: '.xlsx,.xls,.csv', 'aria-label': 'Importer un classeur de fiches situations', onChange: importerFiches }), 'Importer un classeur'),
           h('button', { type: 'button', className: 'cs-btn mini', onClick: telechargerModeleFiches }, 'Télécharger le modèle'),
@@ -5734,9 +5734,9 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
         h('div', { className: 'gn-choix gn-chips gn-illus' }, option('▶ Privilégier les exercices illustrés', !!rep.illustres, function () { var n = maj('illustres', !rep.illustres); generer(n); }, 'illus')),
         (function () { var c = res.phases.filter(function (x) { return x.blocs; })[0]; if (!c || judo) return null;
           var lignes = c.blocs.filter(function (b) { return b.materiel.length; }).map(function (b) { return b.nom.replace(/ · .*/, '') + ' : ' + texteMateriel(b, c.format, rep.participants || 0); });
-          return h('p', { className: 'gn-materiel' }, h('b', null, 'Matériel à installer : '), lignes.length ? lignes.join(' · ') + (rep.participants ? ' (pour ' + rep.participants + ' participants)' : ' (indiquez le nombre de participants pour les quantités)') : 'aucun, poids du corps uniquement');
+          return h('p', { className: 'gn-materiel' }, h('b', null, 'Matériel à installer : '), lignes.length ? lignes.join(' · ') + (rep.participants ? ' (pour ' + rep.participants + ' participants)' : ' (indique le nombre de participants pour les quantités)') : 'aucun, poids du corps uniquement');
         })(),
-        res.manques.length ? h('p', { className: 'gn-aide', role: 'status' }, 'Points pédagogiques à compléter ou vérifier : ' + res.manques.join(' · ') + '. Contrôlez avant utilisation.') : null,
+        res.manques.length ? h('p', { className: 'gn-aide', role: 'status' }, 'Points pédagogiques à compléter ou vérifier : ' + res.manques.join(' · ') + '. Contrôle avant utilisation.') : null,
         alertesTemps.length ? h('details', { className: 'gn-avances', open: true }, h('summary', null, 'Durées et dosages à vérifier (' + alertesTemps.length + ')'), h('ul', null, alertesTemps.map(function (a, k) { return h('li', { key: k }, a); }))) : null,
         precedentRes ? h('button', { type: 'button', className: 'cs-btn mini', onClick: annulerRetouche }, '↶ Annuler la dernière retouche') : null,
         h('ol', { className: 'gn-phases' }, res.phases.map(function (ph, i) {
@@ -6243,18 +6243,18 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
         ];
       }
       sample(entree, opts).then(function (r) {
-        setTours(nouveaux.concat([{ role: 'assistant', content: r.text + (r.truncated ? '\n(Réponse coupée : demandez moins à la fois.)' : '') }]));
+        setTours(nouveaux.concat([{ role: 'assistant', content: r.text + (r.truncated ? '\n(Réponse coupée : demande moins à la fois.)' : '') }]));
       }, function (e) {
         var garde = e && e.text ? nouveaux.concat([{ role: 'assistant', content: e.text }]) : nouveaux;
         setTours(garde);
         var c = e && e.code;
         if (c === 'cancelled') return;
         setErreur(REFUS_CLAUDE.indexOf(c) >= 0 ? 'refus'
-          : c === 'rate_limited' ? 'Trop de questions d\'un coup ou limite d\'usage atteinte : réessayez un peu plus tard.'
-          : c === 'session_expired' ? 'Session expirée : reconnectez-vous à claude.ai.'
-          : c === 'refused' ? 'Claude n\'a pas pu répondre à cette demande. Reformulez-la.'
-          : c === 'prompt_too_large' ? 'Conversation trop longue : effacez-la pour repartir.'
-          : 'La réponse a été interrompue. Réessayez.');
+          : c === 'rate_limited' ? 'Trop de questions d\'un coup ou limite d\'usage atteinte : réessaie un peu plus tard.'
+          : c === 'session_expired' ? 'Session expirée : reconnecte-toi à claude.ai.'
+          : c === 'refused' ? 'Claude n\'a pas pu répondre à cette demande. Reformule-la.'
+          : c === 'prompt_too_large' ? 'Conversation trop longue : efface-la pour repartir.'
+          : 'La réponse a été interrompue. Réessaie.');
       }).then(function () { setEnCours(null); ctl.current = null; });
     }
     var bouton = h('button', { type: 'button', className: 'ch-ouvrir', 'aria-label': 'Ouvrir l\'Assistant JSB', onClick: function () { setOuvert(true); } },
@@ -6266,13 +6266,13 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
         onKeyDown: function (ev) { if (ev.key === 'Escape') setOuvert(false); } },
         h('header', { className: 'ch-tete' },
           h(Logo, { taille: 34 }),
-          h('div', { className: 'ch-titre' }, h('strong', null, 'Assistant JSB'), h('small', null, 'Propulsé par Claude · ne voit pas vos licenciés')),
+          h('div', { className: 'ch-titre' }, h('strong', null, 'Assistant JSB'), h('small', null, 'Claude · ne voit pas tes licenciés')),
           tours.length ? h('button', { type: 'button', className: 'ch-lien', onClick: function () { if (ctl.current) ctl.current.abort(); setTours([]); setErreur(''); } }, 'Effacer') : null,
           h('button', { type: 'button', className: 'sheet-fermer', 'aria-label': 'Fermer l\'assistant', onClick: function () { setOuvert(false); } },
             h('svg', { viewBox: '0 0 24 24', width: 22, height: 22, fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', 'aria-hidden': 'true' }, h('path', { d: 'M6 6l12 12M18 6 6 18' })))),
         h('div', { className: 'ch-fil', ref: fil, 'aria-live': 'polite' },
           !tours.length ? h('div', { className: 'ch-accueil' },
-            h('p', null, 'Bonjour ! Je peux proposer des exercices de votre base, construire une séance, conseiller une progression ou expliquer l\'app.'),
+            h('p', null, 'Je peux proposer des exercices de ta base, construire une séance, conseiller une progression ou expliquer l\'app.'),
             h('div', { className: 'ch-sugg' }, SUGGESTIONS_CHAT.map(function (q) { return h('button', { key: q, type: 'button', onClick: function () { envoyer(q); } }, q); }))) : null,
           tours.map(function (t, i) {
             return h('div', { key: i, className: 'ch-msg ' + (t.role === 'user' ? 'moi' : 'lui') }, t.role === 'user' ? h('div', { className: 'ch-texte' }, t.content) : h(TexteChat, { texte: t.content, parId: parId, maj: function () { setRev(rev + 1); } }));
@@ -6281,7 +6281,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
           erreur === 'refus' ? h('p', { className: 'ch-erreur', role: 'alert' }, 'Claude n\'est pas encore autorisé pour cette page. ',
             h('button', { type: 'button', className: 'cs-btn mini', onClick: function () { autoriserClaude(setErreur); } }, 'Autoriser Claude')) : erreur ? h('p', { className: 'ch-erreur', role: 'alert' }, erreur) : null),
         h('form', { className: 'ch-saisie', onSubmit: function (ev) { ev.preventDefault(); envoyer(saisie); } },
-          h('textarea', { value: saisie, rows: 1, placeholder: 'Votre question…', 'aria-label': 'Votre question', onChange: function (ev) { setSaisie(ev.target.value); },
+          h('textarea', { value: saisie, rows: 1, placeholder: 'Ta question…', 'aria-label': 'Ta question', onChange: function (ev) { setSaisie(ev.target.value); },
             onKeyDown: function (ev) { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); envoyer(saisie); } } }),
           enCours ? h('button', { type: 'button', className: 'ch-envoi stop', 'aria-label': 'Arrêter la réponse', onClick: function () { if (ctl.current) ctl.current.abort(); } }, '■')
             : h('button', { type: 'submit', className: 'ch-envoi', 'aria-label': 'Envoyer', disabled: !saisie.trim() }, '↑')))), document.body);
@@ -6314,15 +6314,15 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
   // Autoriser Claude pour cette page : demande d'autorisation, ou panneau des autorisations si refusé
   var REFUS_CLAUDE = ['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled'];
   function autoriserClaude(setMsg) {
-    var aide = 'Ouvrez le menu de la page dans claude.ai (en haut à droite) › Autorisations, et activez Claude.';
+    var aide = 'Ouvre le menu de la page dans claude.ai (en haut à droite) › Autorisations, et active Claude.';
     if (!window.claude || !window.claude.use) { setMsg(aide); return; }
     window.claude.use('permissions').then(function (perm) {
       if (!perm) { setMsg(aide); return; }
       return perm.state('sample').then(function (st) {
-        if (st === 'granted') { setMsg('Claude est autorisé : réessayez.'); return; }
-        if (st === 'prompt') return perm.request(['sample']).then(function (r) { setMsg(r.sample === 'granted' ? 'Claude est autorisé : réessayez.' : aide); });
+        if (st === 'granted') { setMsg('Claude est autorisé : réessaie.'); return; }
+        if (st === 'prompt') return perm.request(['sample']).then(function (r) { setMsg(r.sample === 'granted' ? 'Claude est autorisé : réessaie.' : aide); });
         if (st === 'unavailable') { setMsg('Claude n\'est pas disponible pour ce compte (réglage du compte ou de l\'organisation sur claude.ai).'); return; }
-        return perm.manage().then(function () { return perm.state('sample'); }).then(function (s2) { setMsg(s2 === 'granted' ? 'Claude est autorisé : réessayez.' : aide); }, function () { setMsg(aide); });
+        return perm.manage().then(function () { return perm.state('sample'); }).then(function (s2) { setMsg(s2 === 'granted' ? 'Claude est autorisé : réessaie.' : aide); }, function () { setMsg(aide); });
       });
     }, function () { setMsg(aide); });
   }
@@ -6472,7 +6472,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
       if (!estVideo(f)) { setEtat('Ce fichier n\'est pas une vidéo (.mp4, .mov, .webm).'); return; }
       setEtat('encours');
       enregistrerVideo(e.id, f).then(function () { setEtat(''); try { vibrer('succes'); annoncer('Vidéo ajoutée.'); } catch (err) {} p.maj(); }, function (err) {
-        setEtat(err && err.message === 'lourde' ? 'Vidéo trop lourde (' + tailleTexte(f.size) + ', maximum ' + tailleTexte(VIDEO_MAX) + ') : exportez-la en 720p.' : 'Cette vidéo n\'a pas pu être enregistrée sur cet appareil (espace insuffisant ?).');
+        setEtat(err && err.message === 'lourde' ? 'Vidéo trop lourde (' + tailleTexte(f.size) + ', maximum ' + tailleTexte(VIDEO_MAX) + ') : exporte-la en 720p.' : 'Cette vidéo n\'a pas pu être enregistrée sur cet appareil (espace insuffisant ?).');
       });
     }
     function retirer() { if (!window.confirm('Retirer la vidéo de « ' + e.nom + ' » de cet appareil ?')) return; retirerVideo(e.id).then(function () { p.maj(); }); }
@@ -6781,7 +6781,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     var s = React.useState(''), code = s[0], setCode = s[1];
     var s2 = React.useState(''), msg = s2[0], setMsg = s2[1];
     var v = EN_LIGNE.verrou; if (!v || (p.espace && p.espace !== (v.espace || 'Taïso'))) return null;
-    if (EN_LIGNE.ouvert) return h('p', { className: 'verrou-ouvert' }, '🔓 ' + v.n + (v.n > 1 ? ' exercices réservés déverrouillés' : ' exercice réservé déverrouillé') + ' sur cet appareil. ',
+    if (EN_LIGNE.ouvert) return h('p', { className: 'verrou-ouvert' }, v.n + (v.n > 1 ? ' exercices réservés déverrouillés' : ' exercice réservé déverrouillé') + ' sur cet appareil. ',
       h('button', { type: 'button', className: 'btn lien', onClick: function () { try { localStorage.removeItem(CLE_CODE_ILLUS); } catch (e) {} location.reload(); } }, 'Reverrouiller'));
     function valider(ev) {
       ev.preventDefault(); var c = normaliserCode(code); if (!c) return;
@@ -6792,11 +6792,11 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     var faux = [0, 1, 2, 3, 4, 5];
     return h('section', { className: 'verrou', 'aria-labelledby': 'verrou-titre' },
       h('div', { className: 'verrou-cartes', 'aria-hidden': 'true' }, faux.map(function (i) {
-        return h('div', { key: i, className: 'verrou-carte' }, h('i', { className: 'v-img v' + (i % 3) }), h('i', { className: 'v-l1' }), h('i', { className: 'v-l2' }), h('span', { className: 'v-cadenas' }, '🔒'));
+        return h('div', { key: i, className: 'verrou-carte' }, h('i', { className: 'v-img v' + (i % 3) }), h('i', { className: 'v-l1' }), h('i', { className: 'v-l2' }));
       })),
       h('div', { className: 'verrou-boite' },
-        h('h2', { id: 'verrou-titre' }, '🔒 ' + v.n + (v.n > 1 ? ' exercices ' : ' exercice ') + (v.espace || 'Taïso') + (v.n > 1 ? ' réservés' : ' réservé')),
-        h('p', null, 'Réservés aux adhérents et éducateurs du club. Entrez le code pour les débloquer sur cet appareil : fiches et vidéos.'),
+        h('h2', { id: 'verrou-titre' }, v.n + (v.n > 1 ? ' exercices ' : ' exercice ') + (v.espace || 'Taïso') + (v.n > 1 ? ' réservés' : ' réservé')),
+        h('p', null, 'Réservés aux adhérents et éducateurs du club. Entre le code pour les débloquer sur cet appareil : fiches et vidéos.'),
         h('form', { className: 'verrou-form', onSubmit: valider },
           h('label', { className: 'sr-seul', htmlFor: 'verrou-code' }, 'Code du club'),
           h('input', { id: 'verrou-code', type: 'password', autoComplete: 'off', autoCapitalize: 'characters', spellCheck: false, placeholder: 'Code du club', value: code, onChange: function (ev) { setCode(ev.target.value); } }),
@@ -6815,7 +6815,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     if (!err) return this.props.children;
     return h('div', { className: 'garde', role: 'alert' },
       h('strong', null, this.props.titre || "Cette partie de l'application a rencontré une erreur."),
-      h('p', null, 'Vos données ne sont pas perdues. Envoyez le texte ci-dessous à Claude pour qu\'il corrige le problème.'),
+      h('p', null, 'Tes données sont intactes. Copie le texte ci-dessous et envoie-le pour faire corriger le problème.'),
       h('pre', null, texteErreur(err)),
       h('div', { className: 'garde-actions' },
         h('button', { type: 'button', className: 'cs-btn plein', onClick: function () { self.setState({ err: null }); } }, 'Réessayer'),
@@ -6826,7 +6826,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
       try {
         var d = document.getElementById('erreur-globale');
         if (!d) { d = document.createElement('div'); d.id = 'erreur-globale'; d.setAttribute('role', 'alert'); document.body.appendChild(d); }
-        d.textContent = 'Erreur : ' + msg + ' (touchez pour fermer)'; d.onclick = function () { d.remove(); };
+        d.textContent = 'Erreur : ' + msg + ' (touche pour fermer)'; d.onclick = function () { d.remove(); };
       } catch (x) {}
     }
     window.addEventListener('error', function (ev) { montrer(ev.error ? texteErreur(ev.error) : (ev.message || 'inconnue') + (ev.filename ? ' — ' + ev.filename + ':' + ev.lineno : '')); });
@@ -6989,9 +6989,8 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
     if (!cle) {
       return cadre(h('main', glisse, h('div', { className: 'wrap' }, entete(null), bandeau,
         h('div', { className: 'hero accueil-intro' },
-          h('p', { className: 'accueil-date' }, new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })),
           h('h1', { className: 'sr-seul' }, 'Préparer une séance'),
-          h('h2', null, (new Date().getHours() < 18 ? 'Bonjour' : 'Bonsoir') + (PROFIL && PROFIL.prenom ? ', ' + PROFIL.prenom : '') + '.'),
+          h('h2', null, new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })),
           h('p', { className: 'accueil-sous' }, 'Espace administrateur'),
           h('details', { className: 'accueil-preparer' }, h('summary', null, 'Préparer une séance'),
             h('div', { className: 'accueil-disciplines' }, ['Judo', 'Taïso'].map(function (label) {
@@ -7010,8 +7009,8 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
             h('span', { className: 'bloc-txt' }, esp.intro),
             null);
         }))),
-        !BASE_LOCALE && !demo && BASE.length === 0 ? h('div', { className: 'vide anim', style: { '--i': 4 } }, h('strong', null, 'Aperçu de l’application'),
-          h('span', null, 'Découvrez les rubriques à partir de quelques exemples.'),
+        !BASE_LOCALE && !demo && BASE.length === 0 ? h('div', { className: 'vide anim', style: { '--i': 4 } }, h('strong', null, 'Base vide'),
+          h('span', null, 'Ouvre la démo pour voir à quoi ressemblent les fiches.'),
           h('button', { type: 'button', className: 'btn', onClick: function () { setDemo(true); } }, 'Ouvrir la démo')) : null,
         h('p', { className: 'version' }, BASE.length + ' fiches',
           BASE_LOCALE && BASE.length ? h(ImportBase, { discret: true, texte: 'Mettre à jour la base' }) : null))));
@@ -7156,7 +7155,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
             nv ? h(Grade, { texte: nv }) : null,
             u ? h('span', { className: 'tag usage' }, texteUsage(u)) : e.format && e.format !== 'Solo' ? h('span', { className: 'tag' }, e.format) : e.pilote ? h('span', { className: 'tag' }, e.pilote) : null)), (cle === 'taiso' || cle === 'judo') ? h(Plus, { e: e, sel: sel, compact: vueListe === 'liste' }) : null));
       }), liste.length > nbVisibles ? h('div', { ref: sentinelle, className: 'liste-suite', 'aria-hidden': 'true' }) : null) : h('div', { className: 'vide', role: 'status' }, h('strong', null, tous.length ? 'Aucune fiche trouvée' : 'Aucune fiche pour l’instant'),
-        tous.length ? h('span', null, f.q ? 'Aucun résultat pour « ' + f.q + ' ». Vérifiez le texte ou élargissez les filtres.' : 'Modifiez ou effacez les filtres actifs.') : null,
+        tous.length ? h('span', null, f.q ? 'Aucun résultat pour « ' + f.q + ' ». Vérifie le texte ou élargis les filtres.' : 'Modifie ou efface les filtres actifs.') : null,
         tous.length && (f.q || actifs.length) ? h('button', { type: 'button', className: 'btn plein', onClick: toutEffacer }, 'Effacer la recherche et les filtres') : null,
         !tous.length && !demo ? h('button', { type: 'button', className: 'btn plein', onClick: function () { setDemo(true); } }, 'Ouvrir la démo') : null),
       (cle === 'taiso' || cle === 'judo') ? h(VerrouIllustres, { espace: esp.label }) : null,
@@ -7164,7 +7163,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
       genOuvert ? h(Generateur, { espace: esp.label, donnees: tous, tout: donnees, sous: f.sous, fermer: function () { setGenOuvert(false); },
         valider: function (ids, plan, infos) {
           if (sel.ids.length && !window.confirm('Remplacer les ' + sel.ids.length + ' exercices déjà dans « Ma séance » par la séance générée ?')) return false;
-          if (!enregistrerPreparation(cleBrouillonSeance(esp.label), sel, ids, plan, infos)) { try { annoncer('Préparation non enregistrée : stockage indisponible. Réessayez.'); } catch (err) {} return false; }
+          if (!enregistrerPreparation(cleBrouillonSeance(esp.label), sel, ids, plan, infos)) { try { annoncer('Préparation non enregistrée : stockage indisponible. Réessaie.'); } catch (err) {} return false; }
           setGenere({ jeton: Date.now(), plan: plan, infos: infos }); setGenOuvert(false); return true;
         } }) : null)));
   }
@@ -7182,7 +7181,7 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
       var judoOk = recupererPreparation(cleBrouillonSeance('Judo'), 'judo', CLE_SEL);
       var taisoOk = recupererPreparation(cleBrouillonSeance('Taïso'), 'taiso', CLE_SEL);
       if (!judoOk || !taisoOk) {
-        try { window.alert('Une préparation nécessite une vérification du stockage. Les données existantes ont été conservées. Ne remplacez pas le brouillon avant vérification.'); } catch (err) {}
+        try { window.alert('Une préparation nécessite une vérification du stockage. Les données existantes ont été conservées. Ne remplace pas le brouillon avant vérification.'); } catch (err) {}
       }
       ajouterLocaux().then(function () { setPhase('app'); });
     } }, [phase]);
@@ -7238,5 +7237,6 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
 
 
 <link rel="stylesheet" href="./ui/interface.css?v=20261210-v36">
+<link rel="stylesheet" href="./ui/naturel.css?v=20261212-n2">
 </body>
 </html>

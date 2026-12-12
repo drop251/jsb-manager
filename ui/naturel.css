@@ -1,0 +1,95 @@
+/* ===== Naturel (12/12/2026) — chargé en dernier =====
+   Moins d'effets d'application « gabarit » : pas de pastille animée en haut, pas de glissements d'écran,
+   pas d'ombres ni de capsules. Angles nets, filets fins, barre d'onglets posée en bas comme un vrai bandeau.
+   Couleurs du logo conservées (bleu nuit, or, ivoire). Cibles tactiles 44 px et libellés d'onglets 12 px inchangés. */
+:root {
+  --nat-r: 4px;          /* contrôles */
+  --nat-r2: 6px;         /* surfaces */
+  --nat-filet: 1px solid var(--line);
+  --jsb-ui-radius: var(--nat-r2);
+  --jsb-ui-control: var(--nat-r);
+  --r-s: var(--nat-r); --r-m: var(--nat-r2); --r-full: var(--nat-r);
+  --r-ctrl: var(--nat-r); --r-carte: var(--nat-r2);
+  --ombre: none;
+}
+
+/* 1. Mouvement : l'écran change, il ne glisse pas ; rien ne se soulève au survol */
+.ile { display: none !important; }
+.page.va-avant, .page.va-arriere,
+.page.va-avant > .wrap > *, .page.va-arriere > .wrap > *,
+.anim, .tiroir { animation: none !important; }
+:is(.btn, .cs-btn, .gn-option, .gn-ouvrir, .cs-ouvrir, .sous, .pr-action, .pr-puce, .tuile, .bloc, .carte, .onglet-nav):is(:hover, :active) { transform: none !important; }
+.bloc:hover, .carte:hover, .tuile:hover { box-shadow: none !important; }
+
+/* 2. Formes : angles nets, pas d'ombres portées, pas de pilules */
+.wrap > .accueil-intro.hero, .hero, .bloc, .tuile, .carte, .vide, .cs-vide, .sheet .illus-fiche, .securite,
+.pr-liste, .pr-stat, .pr-tableau, .pr-mois, .pr-rappel, .gestion, .gn-bloc, .gn-avances, .cours-jour,
+.accueil-activite, .aujourdhui, .verrou, .tiroir { border-radius: var(--nat-r2) !important; box-shadow: none !important; }
+.btn, .cs-btn, .gn-option, .gn-ouvrir, .cs-ouvrir, .pr-action, .pr-rect, .pr-rappel-btn, .cherche, .sheet-ajout,
+.champ select, .cs-champ input, .cs-champ select, .cs-champ textarea, .pr-choix select, .pr-choix input, .pr-mois select,
+.accueil-preparer > summary, .vue-btn, .vue-choix, .filtres-btn, .carte-w .cs-plus, .gn-exo-btn, .sheet-fermer, .bloc-ico, .appbar-ico,
+.tag, .pastille, .pr-cat, .pr-puce, .ch-exo, .pastille-bientot, .sous, .actif-puce, .illus-raccourci, .pr-onglets[role=tablist], .pr-onglet,
+.st-onglets, .barre-compte .illus-raccourci { border-radius: var(--nat-r) !important; box-shadow: none !important; }
+.cs-ouvrir small, .tuile-tete svg, .bloc-ico { box-shadow: none !important; }
+
+/* 3. Accueil : la date comme titre, sans formule de politesse ni capitales espacées */
+.accueil-date { text-transform: none !important; letter-spacing: 0 !important; font-size: .9375rem !important; font-weight: 600 !important; }
+.accueil-date::first-letter { text-transform: uppercase; }
+.accueil-intro h2 { letter-spacing: -.01em !important; font-weight: 700 !important; }
+.accueil-intro h2::first-letter { text-transform: uppercase; }
+.wrap > .accueil-intro.hero { padding: 4px 2px 8px !important; background: none !important; }
+.accueil-preparer > summary { justify-content: space-between !important; font-weight: 700; }
+
+/* Tableau de bord : un relevé en grille, comme une feuille de suivi, sans pictos décoratifs */
+.aujourdhui { background: var(--surface) !important; border: var(--nat-filet) !important; padding: 14px !important; gap: 0 !important; }
+.aujourdhui .tuile { border-radius: 0 !important; border: 0 !important; border-top: var(--nat-filet) !important; background: none !important; padding: 12px 4px !important; }
+.aujourdhui .tuile:nth-of-type(odd) { border-right: var(--nat-filet) !important; padding-right: 12px !important; }
+.aujourdhui .tuile:nth-of-type(even) { padding-left: 12px !important; }
+.aujourdhui .tuile-tete svg, .tuile-tete > :not(svg):empty { display: none !important; }
+.aujourdhui .tuile-tete { flex-direction: row !important; justify-content: flex-start !important; color: var(--muted) !important; font-weight: 600 !important; }
+.aujourdhui .tuile { min-height: 0 !important; gap: 2px !important; }
+.aujourdhui .tuile strong { font-variant-numeric: tabular-nums; letter-spacing: 0 !important; }
+.aujourdhui .tuile small { color: var(--muted) !important; font-weight: 500 !important; }
+.accueil-section-titre h2, .accueil-activite-tete h2, .accueil-catalogue > h2 { letter-spacing: 0 !important; }
+.accueil-activite { border: 0 !important; background: none !important; padding: 14px 0 0 !important; }
+
+/* Raccourcis d'espaces : lignes simples */
+.blocs.raccourcis .bloc { border: var(--nat-filet) !important; background: var(--surface) !important; }
+.blocs.raccourcis .bloc-ico { background: none !important; border: var(--nat-filet) !important; }
+.pastille-bientot { background: none !important; border: var(--nat-filet) !important; }
+
+/* 4. Sélections : pas de coche ajoutée devant le texte, un aplat bleu nuit franc */
+.sous[aria-pressed="true"]::before, .pr-puce[aria-pressed="true"]::before { content: none !important; }
+.gn-choix:not(.multi) .gn-option[aria-pressed="true"]::after { content: none !important; }
+.sous[aria-pressed="true"], .pr-puce[aria-pressed="true"], .gn-choix:not(.multi) .gn-option[aria-pressed="true"], .btn[aria-pressed="true"] {
+  background: var(--ink) !important; border-color: var(--ink) !important; color: var(--bg) !important; box-shadow: none !important; }
+.sous[aria-pressed="true"] small, .pr-puce[aria-pressed="true"] small { color: var(--bg) !important; background: none !important; opacity: .8; }
+.sous { border-width: 1px !important; }
+
+/* 5. Barre d'onglets du téléphone : bandeau posé sur le bas de l'écran, onglet actif marqué d'un trait or */
+@media (max-width: 959px) {
+  .onglets { left: 0 !important; right: 0 !important; bottom: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+    background: var(--surface) !important; border: 0 !important; border-top: var(--nat-filet) !important;
+    padding: 0 6px env(safe-area-inset-bottom, 0px) !important; }
+  .onglets::after { display: none !important; }
+  .onglet-nav, .onglet-nav[aria-current="page"] { position: relative; background: none !important; border-radius: 0 !important; color: var(--muted) !important; }
+  .onglet-nav[aria-current="page"], .onglet-nav[aria-current="page"] svg, .onglet-nav[aria-current="page"] .onglet-txt { color: var(--jsb-accent-ink) !important; }
+  .onglet-nav[aria-current="page"]::before { content: ""; position: absolute; top: 0; left: 22%; right: 22%; height: 3px; background: var(--jsb-brand-gold, #dab174); }
+  .onglet-nav[aria-current="page"] .onglet-txt { font-weight: 700; }
+}
+@media (min-width: 960px) {
+  .onglets .onglet-nav[aria-current="page"] { background: none !important; box-shadow: inset 3px 0 0 var(--jsb-brand-gold, #dab174) !important; }
+}
+
+/* 6. Fiches et listes : filets plutôt que boîtes arrondies */
+.carte { border-top-width: 1px !important; }
+.tag, .pastille { font-weight: 500; }
+.tag.video, .tag.ex { background: var(--chip) !important; color: var(--ink) !important; }
+.mode-liste .carte-w + .carte-w .carte { border-top: 0 !important; }
+
+/* Mode sombre : le trait or reste visible, l'aplat de sélection passe en ivoire */
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sous[aria-pressed="true"] { color: var(--jsb-brand-navy, #1f2839) !important; } }
+:root[data-theme="dark"] .sous[aria-pressed="true"] { color: var(--jsb-brand-navy, #1f2839) !important; }
+
+/* Panneaux qui montent du bas (générateur, filtres, fiche) : coins à peine arrondis */
+@media (max-width: 959px) { .voile .sheet, .gn, .gn.gn-v22 { border-radius: 8px 8px 0 0 !important; } }
