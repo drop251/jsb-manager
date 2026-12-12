@@ -63,14 +63,15 @@ fs.mkdirSync('qa-captures',{recursive:true});
         const color=el=>getComputedStyle(el).color;
         const bar=n.closest('.onglets');
         return {button:color(n),label:color(n.querySelector('.onglet-txt')),icon:color(n.querySelector('svg')),
-          background:innerWidth<960?getComputedStyle(bar,'::after').backgroundColor:getComputedStyle(n).backgroundColor,
+          background:innerWidth<960?getComputedStyle(n,'::before').backgroundColor:getComputedStyle(n).backgroundColor,
           buttonBg:getComputedStyle(n).backgroundColor,mobile:innerWidth<960};
       });
       const fg=theme==='light'?'rgb(118, 81, 31)':'rgb(218, 177, 116)';
       assert.equal(active.button,fg,JSON.stringify(active));
       assert.equal(active.label,fg,JSON.stringify(active));
       assert.equal(active.icon,fg,JSON.stringify(active));
-      assert.equal(active.background,theme==='light'?'rgb(247, 236, 217)':'rgb(58, 52, 45)');
+      // Barre « naturel » : onglet actif marqué d'un trait or sur mobile, sans aplat sur ordinateur
+      assert.equal(active.background,active.mobile?'rgb(218, 177, 116)':'rgba(0, 0, 0, 0)');
       if(active.mobile)assert.equal(active.buttonBg,'rgba(0, 0, 0, 0)');
     };
     assert.equal(await nav.locator('button').count(),4,'Navigation principale à quatre onglets');
@@ -249,12 +250,12 @@ fs.mkdirSync('qa-captures',{recursive:true});
       return {name:style.animationName,duration:parseFloat(style.animationDuration),header:getComputedStyle(bar).animationName};
     });
     const forward=await motion();
-    assert.equal(forward.name,'jsb-ui-avant');
-    assert.ok(Math.abs(forward.duration-.24)<.001,JSON.stringify(forward));
+    // Interface « naturel » (12/12/2026) : changement d'écran sans glissement, même sans réduction des animations.
+    assert.equal(forward.name,'none',JSON.stringify(forward));
     assert.equal(forward.header,'none');
     await page.getByRole('button',{name:"Retour à l'accueil",exact:true}).click();
     await page.locator('.page.va-arriere').waitFor({state:'visible'});
-    assert.equal((await motion()).name,'jsb-ui-retour');
+    assert.equal((await motion()).name,'none');
     await page.emulateMedia({reducedMotion:'reduce'});
     await nav.getByRole('button',{name:'Judo',exact:true}).click();
     await page.locator('.page.va-avant').waitFor({state:'visible'});
