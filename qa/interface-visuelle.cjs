@@ -32,32 +32,34 @@ fs.mkdirSync('qa-captures',{recursive:true});
     assert.equal(metrics.length,4);
     for(const m of metrics){assert.ok(m.height>=44&&m.width>=44&&m.visible,JSON.stringify(m));assert.equal(m.font,'12px');}
     await page.getByRole('region',{name:'Tableau de bord'}).waitFor();
-    await page.getByText('Espace administrateur',{exact:true}).waitFor();
-    await page.getByRole('heading',{name:'Catalogue et espaces',exact:true}).waitFor();
+    // Accueil « esprit France Judo » (12/12/2026) : bandeau du prochain cours, chiffres, appels, séances, activités
+    await page.locator('.fj-prochain').waitFor();
+    await page.getByRole('heading',{name:'Le club en chiffres',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'Derniers appels',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'Séances enregistrées',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'Nos activités',exact:true}).waitFor();
     assert.equal(await page.locator('.accueil-catalogue .bloc').filter({hasText:/^(Mes séances|Présences)$/}).count(),0);
     await page.locator('.cx-avatar.petit').click();
     await page.getByRole('menuitem',{name:'Ajouter des exercices',exact:true}).waitFor();
     await page.locator('.cx-avatar.petit').click();
-
-    assert.equal(await page.locator('.aujourdhui .tuile').count(),6);
-    await page.getByRole('heading',{name:'Activité récente',exact:true}).waitFor();
+    assert.equal(await page.locator('.fj-chiffres .fj-chiffre').count(),3);
     const palette=await page.evaluate(()=>{
       const s=getComputedStyle(document.documentElement);
       const read=k=>s.getPropertyValue(k).trim();
-      return {bg:read('--bg'),surface:read('--surface'),navy:read('--jsb-brand-navy'),gold:read('--jsb-brand-gold'),accent:read('--jsb-accent'),accentInk:read('--jsb-accent-ink')};
+      return {bg:read('--bg'),bleu:read('--fj-bleu'),or:read('--fj-or')};
     });
-    assert.equal(palette.navy,'#1f2839');
-    assert.equal(palette.gold,'#dab174');
-    assert.equal(palette.bg,theme==='light'?'#f4f5ef':'#151c29');
-    assert.equal(palette.surface,theme==='light'?'#ffffff':'#1f2839');
-    assert.equal(palette.accent,theme==='light'?'#1f2839':'#dab174');
-    assert.equal(palette.accentInk,theme==='light'?'#76511f':'#dab174');
-    // Vérifier les couleurs effectivement peintes, et leur contraste.
-    const painted=await page.locator('.accueil-preparer > summary').evaluate(n=>{
-      const s=getComputedStyle(n);return {fg:s.color,bg:s.backgroundColor,border:s.borderTopColor};
+    assert.equal(palette.bleu,'#1F2839');
+    assert.equal(palette.or,'#DAB174');
+    // Couleurs effectivement peintes : bandeau bleu nuit, en-tête bleu nuit, bouton principal blanc sur bleu
+    const painted=await page.evaluate(()=>{
+      const c=n=>getComputedStyle(document.querySelector(n));
+      return {bandeau:c('.fj-prochain').backgroundColor,entete:c('.appbar').backgroundColor,pilFg:c('.fj-pil.blanc').color,pilBg:c('.fj-pil.blanc').backgroundColor,fond:getComputedStyle(document.body).backgroundColor};
     });
-    assert.equal(painted.fg,theme==='light'?'rgb(255, 255, 255)':'rgb(244, 245, 239)');
-    assert.equal(painted.border,theme==='light'?'rgb(31, 40, 57)':'rgb(218, 177, 116)');
+    assert.equal(painted.entete,'rgb(31, 40, 57)');
+    assert.equal(painted.bandeau,theme==='light'?'rgb(22, 30, 44)':'rgb(23, 33, 49)');
+    assert.equal(painted.pilBg,'rgb(255, 255, 255)');
+    assert.equal(painted.pilFg,'rgb(31, 40, 57)');
+    assert.equal(painted.fond,theme==='light'?'rgb(255, 255, 255)':'rgb(14, 19, 28)');
     const checkActiveNav=async()=>{
       const active=await nav.locator('button[aria-current="page"]').evaluate(n=>{
         const color=el=>getComputedStyle(el).color;
@@ -66,7 +68,7 @@ fs.mkdirSync('qa-captures',{recursive:true});
           background:innerWidth<960?getComputedStyle(n,'::before').backgroundColor:getComputedStyle(n).backgroundColor,
           buttonBg:getComputedStyle(n).backgroundColor,mobile:innerWidth<960};
       });
-      const fg=theme==='light'?'rgb(118, 81, 31)':'rgb(218, 177, 116)';
+      const fg=theme==='light'?'rgb(31, 40, 57)':'rgb(255, 255, 255)';
       assert.equal(active.button,fg,JSON.stringify(active));
       assert.equal(active.label,fg,JSON.stringify(active));
       assert.equal(active.icon,fg,JSON.stringify(active));
@@ -77,8 +79,7 @@ fs.mkdirSync('qa-captures',{recursive:true});
     assert.equal(await nav.locator('button').count(),4,'Navigation principale à quatre onglets');
     await checkActiveNav();
     await snapshot('01-accueil');
-    await page.locator('.accueil-preparer > summary').click();
-    await page.locator('.accueil-disciplines').getByRole('button',{name:'Taïso',exact:true}).click();
+    await page.locator('.fj-prochain').getByRole('button',{name:'Séance de taïso',exact:true}).click();
     await page.locator('.gn[role="dialog"]').waitFor({state:'visible',timeout:45000});
     await snapshot('09-action-principale');
     await page.goto(base,{waitUntil:'domcontentloaded'});
@@ -182,7 +183,7 @@ fs.mkdirSync('qa-captures',{recursive:true});
     const themeRadio=label=>themes.getByRole('radio',{name:label,exact:true});
     assert.ok(await themeRadio('Système').isChecked());
     const readTheme=()=>page.evaluate(()=>({mode:document.documentElement.getAttribute('data-theme'),bg:getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),scheme:getComputedStyle(document.documentElement).colorScheme}));
-    for(const [label,mode,bg] of [['Clair','light','#f4f5ef'],['Sombre','dark','#151c29']]){
+    for(const [label,mode,bg] of [['Clair','light','#FFFFFF'],['Sombre','dark','#0E131C']]){
       await themeRadio(label).check();
       assert.deepEqual(await readTheme(),{mode,bg,scheme:mode});
       assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('jsb-affichage')).theme),mode);
@@ -192,14 +193,14 @@ fs.mkdirSync('qa-captures',{recursive:true});
     await page.goto(base,{waitUntil:'domcontentloaded'});
     await nav.waitFor({timeout:45000});
     await page.waitForFunction(()=>Array.from(document.styleSheets).some(s=>s.href&&new URL(s.href).pathname.endsWith('/ui/interface.css')&&new URL(s.href).searchParams.has('v')));
-    assert.deepEqual(await readTheme(),{mode:'dark',bg:'#151c29',scheme:'dark'});
+    assert.deepEqual(await readTheme(),{mode:'dark',bg:'#0E131C',scheme:'dark'});
     await page.locator('.cx-avatar.petit').click();
     await page.getByRole('menuitem',{name:'Affichage et accessibilité'}).click();
     assert.ok(await themeRadio('Sombre').isChecked());
     await themeRadio('Système').check();
     const auto=await readTheme();
     assert.equal(auto.mode,null);
-    assert.equal(auto.bg,theme==='light'?'#f4f5ef':'#151c29');
+    assert.equal(auto.bg,theme==='light'?'#FFFFFF':'#0E131C');
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('jsb-affichage')).theme),'system');
     await snapshot('07-reglages');
     // Revenir à une page propre avant de changer la géométrie.
@@ -227,13 +228,13 @@ fs.mkdirSync('qa-captures',{recursive:true});
       for(const b of layout.buttons){
         assert.ok(b.w>=44 && b.h>=44 && b.x>=-1 && b.right<=layout.viewport+1 && b.top>=-1 && b.bottom<=size.height+1 && b.labelFits,JSON.stringify({size,b}));
       }
-      const details=await page.locator('.aujourdhui .tuile small').evaluateAll(nodes=>nodes.map(n=>{
-       const s=getComputedStyle(n),r=n.getBoundingClientRect(),card=n.closest('.tuile').getBoundingClientRect();
-       return {text:n.textContent,wrap:s.whiteSpace,overflow:s.textOverflow,inside:r.left>=card.left-1&&r.right<=card.right+1,
-        fits:n.scrollWidth<=n.clientWidth+2};
+      // Accueil : libellés des chiffres et boutons du bandeau entiers, sans débordement
+      const details=await page.locator('.fj-chiffre span, .fj-prochain .fj-pil').evaluateAll(nodes=>nodes.map(n=>{
+       const r=n.getBoundingClientRect(),boite=(n.closest('.fj-chiffre')||n.closest('.fj-boutons')).getBoundingClientRect();
+       return {text:n.textContent,inside:r.left>=boite.left-1&&r.right<=boite.right+1,fits:n.scrollWidth<=n.clientWidth+2};
       }));
-      assert.ok(details.length>=2,'Descriptions accueil absentes');
-      for(const d of details)assert.ok(d.wrap==='normal'&&d.overflow==='clip'&&d.inside&&d.fits,JSON.stringify({size,d}));
+      assert.ok(details.length>=4,'Descriptions accueil absentes');
+      for(const d of details)assert.ok(d.inside&&d.fits,JSON.stringify({size,d}));
       await snapshot('08-'+size.width+'x'+size.height);
       console.log('PASS responsive',engine,theme,JSON.stringify({size,layout}));
     }
