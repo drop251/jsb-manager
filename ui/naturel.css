@@ -73,8 +73,7 @@
     padding: 0 6px env(safe-area-inset-bottom, 0px) !important; }
   .onglets::after { display: none !important; }
   .onglet-nav, .onglet-nav[aria-current="page"] { position: relative; background: none !important; border-radius: 0 !important; color: var(--muted) !important; }
-  .onglet-nav[aria-current="page"] { color: var(--ink) !important; }
-  .onglet-nav[aria-current="page"] svg { color: var(--ink) !important; }
+  .onglet-nav[aria-current="page"], .onglet-nav[aria-current="page"] svg, .onglet-nav[aria-current="page"] .onglet-txt { color: var(--jsb-accent-ink) !important; }
   .onglet-nav[aria-current="page"]::before { content: ""; position: absolute; top: 0; left: 22%; right: 22%; height: 3px; background: var(--jsb-brand-gold, #dab174); }
   .onglet-nav[aria-current="page"] .onglet-txt { font-weight: 700; }
 }
