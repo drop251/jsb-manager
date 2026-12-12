@@ -3,6 +3,11 @@
    étiquettes or, listes à filets, dates en bloc comme un agenda. Couleurs du logo JSB : bleu nuit, or, blanc/ivoire.
    Version claire et version sombre. Aucune animation décorative. Cibles tactiles ≥ 44 px, onglets à 12 px. */
 
+/* La largeur de l'Archivo intégrée (62 % à 125 %) était bloquée à 100 % par typographie-v12.css (font-variation-settings "wdth" 100) :
+   on la libère pour que font-stretch fonctionne (titres larges, libellés serrés). */
+body, button, input, select, textarea, h1, h2, h3, .bloc-nom, .carte-nom, .sous b, .tuile strong, .appbar-titre strong, .onglets-marque, .onglet-txt,
+.pr-groupe h3, .gestion h2, .gn h2, .sheet h2 { font-variation-settings: normal !important; }
+
 :root {
   --fj-fond: #FFFFFF; --fj-fond2: #F3F4F7; --fj-encre: #141B29; --fj-gris: #5B6378; --fj-filet: #E2E5EC;
   --fj-bleu: #1F2839; --fj-bleu2: #161E2C; --fj-or: #DAB174; --fj-or-txt: #8A6420; --fj-or-plein: #8A6420; --fj-or-sur: #FFFFFF;
@@ -89,7 +94,7 @@ body { background: var(--fj-fond); color: var(--fj-encre); }
 .fj-prochain p { margin: 0; font-size: .875rem; color: rgba(255,255,255,.85); font-weight: 500; }
 .fj-compte { align-self: stretch; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 12px 0 6px; }
 .fj-compte div { border: 1px solid rgba(255,255,255,.25); border-radius: 6px; padding: 8px 10px; }
-.fj-compte b { display: block; font-size: 1.75rem; font-stretch: 125%; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.fj-compte b { display: block; font-size: 1.75rem; font-stretch: 125% !important; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
 .fj-compte span { font-size: .6875rem; text-transform: uppercase; letter-spacing: .06em; color: rgba(255,255,255,.8); font-weight: 600; }
 .fj-seance { align-self: stretch; font-size: .875rem; }
 .fj-seance summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; text-decoration: underline; font-weight: 600; }
@@ -108,16 +113,16 @@ body { background: var(--fj-fond); color: var(--fj-encre); }
 .fj-chiffres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--fj-filet); border-bottom: 1px solid var(--fj-filet); }
 .fj-chiffre { min-height: 72px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; padding: 12px 8px 12px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .fj-chiffre + .fj-chiffre { border-left: 1px solid var(--fj-filet); padding-left: 12px; }
-.fj-chiffre b { font-size: 1.875rem; font-stretch: 125%; font-weight: 800; line-height: 1; color: var(--fj-titre); font-variant-numeric: tabular-nums; }
+.fj-chiffre b { font-size: 1.875rem; font-stretch: 125% !important; font-weight: 800; line-height: 1; color: var(--fj-titre); font-variant-numeric: tabular-nums; }
 .fj-chiffre span { font-size: .6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--fj-gris); }
 .fj-liste { display: flex; flex-direction: column; border-top: 1px solid var(--fj-filet); }
 .fj-ligne { display: flex; align-items: center; gap: 14px; min-height: 76px; padding: 12px 0; border: 0; border-bottom: 1px solid var(--fj-filet); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .fj-date { flex: none; width: 60px; padding: 8px 0; border-radius: 6px; background: var(--fj-fond2); text-align: center; }
-.fj-date b { display: block; font-size: 1.375rem; font-stretch: 125%; font-weight: 800; line-height: 1; color: var(--fj-titre); }
+.fj-date b { display: block; font-size: 1.375rem; font-stretch: 125% !important; font-weight: 800; line-height: 1; color: var(--fj-titre); }
 .fj-date span { font-size: .6875rem; font-weight: 700; text-transform: uppercase; color: var(--fj-gris); }
 .fj-ligne-txt { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .fj-ligne-txt small { font-size: .6875rem; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: var(--fj-or-txt); }
-.fj-ligne-txt b { font-size: .9375rem; font-stretch: 112%; font-weight: 800; text-transform: uppercase; line-height: 1.2; overflow-wrap: anywhere; }
+.fj-ligne-txt b { font-size: .9375rem; font-stretch: 112% !important; font-weight: 800; text-transform: uppercase; line-height: 1.2; overflow-wrap: anywhere; }
 .fj-ligne-txt > span { font-size: .8125rem; color: var(--fj-gris); }
 .fj-fl { flex: none; font-size: 1.5rem; color: var(--fj-titre); }
 .fj-vide { margin: 0; padding: 12px 0; color: var(--fj-gris); font-size: .9375rem; border-top: 1px solid var(--fj-filet); }
@@ -145,7 +150,7 @@ body { background: var(--fj-fond); color: var(--fj-encre); }
 /* ---------- Catalogue (Taïso, Judo) ---------- */
 .catalogue-groupe { background: none !important; border: 0 !important; color: var(--fj-titre) !important; font-size: 1.125rem !important; padding: 18px 0 0 !important; }
 .catalogue-groupe::after { content: ""; display: block; width: 36px; height: 4px; margin-top: 8px; background: var(--fj-or); }
-.catalogue-groupe-nombre { font-stretch: 100%; color: var(--fj-or-txt) !important; font-size: .75rem; }
+.catalogue-groupe-nombre { font-stretch: 100% !important; color: var(--fj-or-txt) !important; font-size: .75rem; }
 .grille.mode-liste { border: 0 !important; border-radius: 0 !important; background: none !important; }
 .mode-liste .carte { border: 0 !important; border-bottom: 1px solid var(--fj-filet) !important; border-radius: 0 !important; background: none !important; }
 .carte { border-radius: 8px !important; border: 1px solid var(--fj-filet) !important; box-shadow: none !important; }
@@ -256,3 +261,28 @@ body { background: var(--fj-page) !important; }
 .fj-titre h2::before, .catalogue-groupe::before { content: ""; display: block; width: 48px; height: 5px; margin-bottom: 10px; border-radius: 3px; background: var(--fj-or); }
 .grille .tag, .grille .pastille { background: var(--fj-page) !important; }
 @media (max-width: 379px) { .fj-chiffres { padding: 0 10px; } .fj-chiffre + .fj-chiffre { padding-left: 8px; } .fj-chiffre span { letter-spacing: 0; font-size: .625rem; } .fj-chiffre b { font-size: 1.5rem; } }
+
+/* ---------- Accueil façon « espace » France Judo (12/12/2026) : bandeau profil + tuiles ---------- */
+.fj-profil { margin: calc(-1 * var(--jsb-ui-gap, 16px) + 4px) -16px 0; padding: 26px 16px 24px; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; color: #fff;
+  background:
+    repeating-linear-gradient(45deg, rgba(255,255,255,.035) 0 2px, transparent 2px 7px),
+    repeating-linear-gradient(-45deg, rgba(255,255,255,.035) 0 2px, transparent 2px 7px),
+    radial-gradient(120% 90% at 75% 10%, #34425F 0%, #1F2839 45%, #131A27 100%); }
+.fj-profil-avatar { width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; margin-bottom: 6px; background: #fff; color: var(--fj-bleu);
+  font-size: 1.625rem; font-weight: 800; font-stretch: 100% !important; box-shadow: 0 0 0 4px var(--fj-or); }
+.fj-profil strong { font-size: 1.5rem; font-weight: 800; font-stretch: 75% !important; text-transform: uppercase; letter-spacing: .01em; line-height: 1.05; overflow-wrap: anywhere; }
+.fj-profil > span:last-child { font-size: .75rem; font-weight: 700; font-stretch: 85% !important; text-transform: uppercase; letter-spacing: .08em; color: var(--fj-or); }
+.fj-prochain { margin: 16px 0 0 !important; border-radius: 16px !important; }
+.fj-tuiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+@media (min-width: 700px) { .fj-tuiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.fj-tuile { min-height: 100px; padding: 14px 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: 8px;
+  background: var(--fj-bleu); color: #fff; font: inherit; text-align: center; cursor: pointer; }
+.fj-tuile svg { width: 26px; height: 26px; stroke-width: 1.6; }
+.fj-tuile span { font-size: 1rem; font-weight: 800; font-stretch: 72% !important; text-transform: uppercase; letter-spacing: .02em; line-height: 1.1; }
+.fj-tuile small { font-size: .6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--fj-or); }
+.fj-tuile.off { opacity: .55; cursor: default; }
+.fj-tuile:focus-visible { outline: 3px solid var(--fj-or); outline-offset: 2px; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .fj-tuile { background: #1F2A40; } }
+:root[data-theme="dark"] .fj-tuile { background: #1F2A40; }
+/* Les espaces sont maintenant dans les tuiles : plus de bloc « Nos activités » en double */
+.accueil-catalogue { display: none !important; }
