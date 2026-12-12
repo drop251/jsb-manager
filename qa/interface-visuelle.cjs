@@ -59,7 +59,7 @@ fs.mkdirSync('qa-captures',{recursive:true});
     assert.equal(painted.bandeau,theme==='light'?'rgb(22, 30, 44)':'rgb(23, 33, 49)');
     assert.equal(painted.pilBg,'rgb(255, 255, 255)');
     assert.equal(painted.pilFg,'rgb(31, 40, 57)');
-    assert.equal(painted.fond,theme==='light'?'rgb(255, 255, 255)':'rgb(14, 19, 28)');
+    assert.equal(painted.fond,theme==='light'?'rgb(242, 243, 245)':'rgb(14, 19, 28)');
     const checkActiveNav=async()=>{
       const active=await nav.locator('button[aria-current="page"]').evaluate(n=>{
         const color=el=>getComputedStyle(el).color;
@@ -183,7 +183,7 @@ fs.mkdirSync('qa-captures',{recursive:true});
     const themeRadio=label=>themes.getByRole('radio',{name:label,exact:true});
     assert.ok(await themeRadio('Système').isChecked());
     const readTheme=()=>page.evaluate(()=>({mode:document.documentElement.getAttribute('data-theme'),bg:getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),scheme:getComputedStyle(document.documentElement).colorScheme}));
-    for(const [label,mode,bg] of [['Clair','light','#FFFFFF'],['Sombre','dark','#0E131C']]){
+    for(const [label,mode,bg] of [['Clair','light','#F2F3F5'],['Sombre','dark','#0E131C']]){
       await themeRadio(label).check();
       assert.deepEqual(await readTheme(),{mode,bg,scheme:mode});
       assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('jsb-affichage')).theme),mode);
@@ -200,7 +200,7 @@ fs.mkdirSync('qa-captures',{recursive:true});
     await themeRadio('Système').check();
     const auto=await readTheme();
     assert.equal(auto.mode,null);
-    assert.equal(auto.bg,theme==='light'?'#FFFFFF':'#0E131C');
+    assert.equal(auto.bg,theme==='light'?'#F2F3F5':'#0E131C');
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('jsb-affichage')).theme),'system');
     await snapshot('07-reglages');
     // Revenir à une page propre avant de changer la géométrie.
