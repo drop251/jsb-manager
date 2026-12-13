@@ -14,6 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - name: Utiliser Node.js 22 LTS
         uses: actions/setup-node@v4
         with:
@@ -32,3 +34,6 @@ jobs:
           fi
       - name: Verifier tous les tests JSB (presences, sauvegardes, pedagogie, PWA)
         run: node --test tests/*.test.cjs
+      - name: Verifier que la version change avec l'application
+        if: github.event_name == 'pull_request'
+        run: node scripts/verifier-version-cache.cjs HEAD^1
