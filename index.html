@@ -2003,13 +2003,15 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
   // ===== Accessibilité et retours (15/10/2026)
   // Réglages propres à cet appareil (aucune donnée personnelle) dans localStorage 'jsb-affichage'.
   var CLE_AFFICHAGE = 'jsb-affichage';
-  var TAILLES_TEXTE = [[0, 'Système'], [100, 'Standard'], [115, 'Grand'], [130, 'Très grand'], [160, 'Énorme'], [200, 'Maximal']];
+  var TEXTE_MIN = 70, TEXTE_MAX = 200, TEXTE_PAS = 5;  // taille du texte en %, réglage libre au curseur
   function lireAffichage() {
     var d = { texte: 100, vibrations: true, contraste: false, animations: false, theme: 'system' };
     try { var x = JSON.parse(localStorage.getItem(CLE_AFFICHAGE) || '{}'); for (var k in d) if (x && x[k] !== undefined) d[k] = x[k];
       if (x && x.v !== 2 && d.texte === 0) d.texte = 100;  // l'ancien réglage par défaut « Système » grossissait trop le texte sur iPhone
     } catch (e) {}
     if (['system', 'light', 'dark'].indexOf(d.theme) < 0) d.theme = 'system';
+    d.texte = Number(d.texte); if (!isFinite(d.texte)) d.texte = 100;
+    if (d.texte) d.texte = Math.min(TEXTE_MAX, Math.max(TEXTE_MIN, d.texte));  // 0 = ancien choix « Système », conservé jusqu'au premier réglage
     return d;
   }
   function appliquerAffichage(a) {
@@ -2071,6 +2073,8 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
   function ReglagesAffichage() {
     var s = React.useState(AFFICHAGE), a = s[0], setA = s[1];
     function maj(x) { changerAffichage(x); setA(AFFICHAGE); }
+    var texte = a.texte || 100;
+    function reglerTexte(v) { maj({ texte: Math.min(TEXTE_MAX, Math.max(TEXTE_MIN, v)) }); }
     function interrupteur(cle, titre, aide) {
       return h('label', { className: 'rg-switch' },
         h('span', null, h('b', null, titre), h('small', null, aide)),
@@ -2084,12 +2088,16 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
         })),
         h('p', { className: 'rg-note' }, 'Système suit automatiquement le thème de ton appareil.')),
       h('fieldset', null, h('legend', null, 'Taille du texte'),
-        h('div', { className: 'rg-tailles' }, TAILLES_TEXTE.map(function (t) {
-          return h('label', { key: t[0], className: 'rg-taille' },
-            h('input', { type: 'radio', name: 'rg-texte', checked: a.texte === t[0], onChange: function () { maj({ texte: t[0] }); annoncer('Taille du texte : ' + t[1]); } }), t[1]);
+        h('div', { className: 'rg-curseur' },
+          h('button', { type: 'button', className: 'rg-pas petit', 'aria-label': 'Réduire le texte', disabled: texte <= TEXTE_MIN, onClick: function () { reglerTexte(texte - TEXTE_PAS); } }, 'A'),
+          h('input', { type: 'range', min: TEXTE_MIN, max: TEXTE_MAX, step: TEXTE_PAS, value: texte, 'aria-label': 'Taille du texte', 'aria-valuetext': texte + ' %', onChange: function (ev) { reglerTexte(Number(ev.target.value)); } }),
+          h('button', { type: 'button', className: 'rg-pas grand', 'aria-label': 'Agrandir le texte', disabled: texte >= TEXTE_MAX, onClick: function () { reglerTexte(texte + TEXTE_PAS); } }, 'A')),
+        h('div', { className: 'rg-reperes', 'aria-hidden': 'true' }, [70, 100, 150, 200].map(function (v) {
+          return h('span', { key: v, className: texte === v ? 'actif' : '', style: { left: ((v - TEXTE_MIN) / (TEXTE_MAX - TEXTE_MIN) * 100) + '%' } }, v + ' %');
         })),
-        h('p', { className: 'rg-apercu' }, 'Aperçu : Ō-soto-gari — grand fauchage extérieur. Le texte de toute l\'application suit ce réglage.'),
-        h('p', { className: 'rg-note' }, '« Système » suit le réglage de taille du texte de ton téléphone.')),
+        h('div', { className: 'rg-valeur' }, h('output', null, texte + ' %'),
+          h('button', { type: 'button', className: 'cs-btn mini', disabled: a.texte === 100, onClick: function () { reglerTexte(100); } }, 'Taille normale')),
+        h('p', { className: 'rg-apercu' }, 'Aperçu : Ō-soto-gari — grand fauchage extérieur. Le texte de toute l\'application suit ce réglage.')),
       h('fieldset', null, h('legend', null, 'Confort'),
         interrupteur('vibrations', 'Vibrations', 'Un retour discret quand tu notes une présence ou ajoutes un exercice.'),
         interrupteur('contraste', 'Contraste renforcé', 'Textes secondaires et contours plus foncés.'),
@@ -7318,6 +7326,6 @@ h1, .hero h1 { font-size: min(var(--t-xxl), 44px); letter-spacing: -.01em; }
 
 
 <link rel="stylesheet" href="./ui/interface.css?v=20261210-v36">
-<link rel="stylesheet" href="./ui/naturel.css?v=20261212-fj6">
+<link rel="stylesheet" href="./ui/naturel.css?v=20261229-fj7">
 </body>
 </html>

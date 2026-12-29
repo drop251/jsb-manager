@@ -305,3 +305,16 @@ body { background: var(--fj-page) !important; }
   .wrap > header.hero h1 { font-size: 1.875rem !important; }
   .wrap > header.hero p { font-size: .875rem !important; }
 }
+
+/* Taille du texte : curseur libre. Dimensions en px pour que le curseur reste stable pendant le réglage */
+.rg-curseur { display: flex; align-items: center; gap: 12px; }
+.rg-curseur input[type=range] { flex: 1; min-width: 0; height: 44px; margin: 0; accent-color: var(--fj-or); cursor: pointer; touch-action: pan-y; }
+.rg-pas { flex: none; width: 44px; height: 44px; padding: 0; border-radius: 50%; border: 1.5px solid var(--fj-filet); background: transparent; color: var(--fj-encre); font-weight: 700; line-height: 1; cursor: pointer; }
+.rg-pas.petit { font-size: 14px; }
+.rg-pas.grand { font-size: 22px; }
+.rg-pas:disabled { opacity: .4; cursor: default; }
+.rg-valeur { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.rg-valeur output { font-weight: 700; font-variant-numeric: tabular-nums; }
+.rg-reperes { position: relative; height: 18px; margin: 0 64px; font-size: 12px; color: var(--muted); }
+.rg-reperes span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.rg-reperes .actif { color: var(--fj-encre); font-weight: 700; }
